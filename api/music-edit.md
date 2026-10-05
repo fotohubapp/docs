@@ -36,7 +36,7 @@ Nothing is hard-coded here. A quote returns the price for your account before yo
 
 - `GET /v1/aiwave/music-edit/config` → `prices` maps each operation to its price key: section and lyric edits use `aiw-music-edit`, soundtracks use `aiw-soundtrack`.
 - Each quote returns `credits`, `usd`, `available`, `eta_s`, `queue_depth` and `payment`.
-- USD wallet rates are listed by [`GET /v1/pricing`](/api/billing): `GET /v1/pricing?model=aiw-music-edit`.
+- USD wallet rates are listed by [`GET /v1/pricing`](/api/billing): `GET /v1/pricing?model=aiw-music-edit`. While the feature is disabled, `GET /v1/pricing?model=aiw-*` answers `404` for its keys.
 
 ## Section edit
 

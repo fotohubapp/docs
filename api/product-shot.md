@@ -46,25 +46,33 @@ Product Shot is rolled out in stages. Until it is enabled for your account, ever
 Prices are not hard-coded in this page. They come from the API:
 
 - `quote` returns `per_image` (credits and USD, plus the `scene` leg for a generated scene) and `total` for the number of aspects you asked for, for **your** account.
-- The USD wallet rates are listed by [`GET /v1/pricing`](/api/billing). The price keys are `aiw-productshot-std` (a Standard image) and `aiw-productshot-premium-fee` (the composite fee that Premium adds to the scene model's own catalogue price): `GET /v1/pricing?model=aiw-productshot-std`.
+- The USD wallet rates are listed by [`GET /v1/pricing`](/api/billing). The price keys are `aiw-productshot-std` (a Standard image) and `aiw-productshot-premium-fee` (the composite fee that Premium adds to the scene model's own catalogue price): `GET /v1/pricing?model=aiw-productshot-std`. While the feature is disabled, `GET /v1/pricing?model=aiw-*` answers `404` for its keys.
 - A Standard image is priced by the scene backend that will actually run, which the quote names. If an option cannot be sold at a sustainable price, the quote answers `available: false` with a `reason` instead.
 
 ## Processing location and consent (read this first)
 
-**Background removal for Product Shot runs on FOTOhub AI servers in the United States (Google Cloud, us-central1).** Your product photo is sent there for processing only, and the finished images are stored in the EU (FOTOhub storage, Poland). Generated backgrounds are created by FOTOhub AI image models, which may also run outside the EU (in the EU, Switzerland or the United States, or at a partner provider).
+**Two steps of Product Shot run in the United States.** Background removal runs on FOTOhub AI servers (Google Cloud, us-central1), and the image review (a quality check) sends a reduced-size (768 px) preview of each finished image to an AI vision model hosted in the United States. Your product photo is sent there for processing only, and the finished images are stored in the EU (FOTOhub storage, Poland). Generated backgrounds are created by FOTOhub AI image models, which may also run outside the EU (in the EU, Switzerland or the United States, or at a partner provider).
 
 Because of that, creating jobs requires an explicit consent flag. `GET /config` returns it as `residency`:
 
 ```json
 {
-  "consent_version": "2026-10-04",
+  "consent_version": "2026-10-05",
   "cutout":  {"region": "US", "location": "Google Cloud us-central1 (United States)"},
+  "review":  {"region": "US", "location": "AI vision model hosted in the United States"},
   "storage": {"region": "EU", "location": "Azure Poland Central"},
-  "text": "Background removal for Product Shot runs on FOTOhub AI servers in the United States ..."
+  "text": "Two steps of Product Shot run in the United States ..."
 }
 ```
 
-Show `text` to whoever decides, then send `consent_us_processing: true` and `consent_version` (the value from the config) with `POST /jobs` and `POST /batches`. Without it the API answers `422 consent_required` and charges nothing. If you resell Product Shot, pass the notice on to your users and say in your privacy policy that cut-outs are processed in the United States.
+Show `text` to whoever decides, then send `consent_us_processing: true` and `consent_version` (the value from the config) with `POST /jobs` and `POST /batches`. Without it the API answers `422 consent_required` and charges nothing. If you resell Product Shot, pass the notice on to your users and say in your privacy policy that cut-outs and image reviews are processed in the United States. The consent version changed to `2026-10-05` when the image review was added to the notice; send the current value from `GET /config`, a stale one answers `422 consent_required`.
+
+| Step | Where it runs |
+|---|---|
+| Background removal (cut-out) | **United States** (Google Cloud us-central1) |
+| Image review (768 px preview) | **United States** (AI vision model hosted in the United States) |
+| Background generation | FOTOhub AI image models (EU, Switzerland or United States) or a partner provider |
+| Storage of photos and results | EU (FOTOhub storage, Poland) |
 
 ## Create images
 
@@ -122,7 +130,7 @@ curl https://apis.fotohub.app/v1/aiwave/product-shot/jobs \
     "preset_id": "studio_white",
     "aspects": ["1:1", "4:5"],
     "consent_us_processing": true,
-    "consent_version": "2026-10-04",
+    "consent_version": "2026-10-05",
     "request_id": "6f1d3c52-8a0e-4b49-9c1f-0a2b3c4d5e6f"
   }'
 ```

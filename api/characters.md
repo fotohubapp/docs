@@ -41,7 +41,7 @@ Character Studio is rolled out in stages. Until it is enabled for your account, 
 Prices are never hard-coded in this page. They come from the API:
 
 - Every `quote` answers the exact price for **your** account in `credits` and `usd`, before anything is charged.
-- The USD wallet rates are listed by [`GET /v1/pricing`](/api/billing): the price keys are `aiw-character-create` (a new sheet) and `aiw-character-lock` (the fee on top of a generation). Ask for one with `GET /v1/pricing?model=aiw-character-create`.
+- The USD wallet rates are listed by [`GET /v1/pricing`](/api/billing): the price keys are `aiw-character-create` (a new sheet) and `aiw-character-lock` (the fee on top of a generation). Ask for one with `GET /v1/pricing?model=aiw-character-create`. While the feature is disabled, `GET /v1/pricing?model=aiw-*` answers `404` for its keys.
 - A generation costs **the chosen model's own price** (charged when you submit) plus the **lock fee**, which is charged only when the identity check accepts the image. `quote_generation` returns both and their `total`.
 
 ## Create a character

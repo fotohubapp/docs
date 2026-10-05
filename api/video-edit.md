@@ -41,7 +41,7 @@ Video Edit by Chat is rolled out in stages. Until it is enabled for your account
 Nothing is hard-coded in this page: the price comes from the API, and you see it before you pay.
 
 - `POST /sessions/{id}/quote` returns `price_key`, `units`, `credits`, `usd`, `available`, the `plan` (route, billable seconds, price multiplier) and `payment` (how **you** pay: `credits_or_wallet` or `wallet`).
-- The unit is a **billable second** of the edited range, multiplied by the price multiplier of the route that will run (`config().price_multipliers`, keyed by the public route names below). The USD wallet rate of the price key `aiw-videoedit-s` is listed by [`GET /v1/pricing`](/api/billing): `GET /v1/pricing?model=aiw-videoedit-s`.
+- The unit is a **billable second** of the edited range, multiplied by the price multiplier of the route that will run (`config().price_multipliers`, keyed by the public route names below). The USD wallet rate of the price key `aiw-videoedit-s` is listed by [`GET /v1/pricing`](/api/billing): `GET /v1/pricing?model=aiw-videoedit-s`. While the feature is disabled, `GET /v1/pricing?model=aiw-*` answers `404` for its keys.
 - The quote always names the route that will actually run. If the preferred route cannot be offered at a sustainable price, the fallback route is quoted instead, and `plan.fallback` says so.
 
 ### Routes
