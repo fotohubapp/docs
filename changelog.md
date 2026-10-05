@@ -4,6 +4,24 @@ Track new models, features, and improvements to the FOTOhub API.
 
 ---
 
+## October 2026
+
+### Character Studio, Product Shot, Video Edit by Chat and Music Edits <Badge type="tip" text="NEW" />
+
+Four new APIs, all under the same key, all priced from the API itself and all **refunded when they fail**. They are rolling out in stages: until a feature is enabled for your account its routes answer `403 feature_disabled` and nothing is charged.
+
+- **[Character Studio](/api/characters)** (`/v1/characters`). Create a person, mascot or product character from 1-5 photos (with a consent declaration) or from a description. FOTOhub AI builds an identity sheet, checks every view, and you generate with `character_id` in any image model that accepts reference images. A sheet with too few accepted views is refunded in full; the character-lock fee is charged only when the identity check accepts the image.
+- **[Product Shot](/api/product-shot)** (`/v1/aiwave/product-shot`). A product photo on a studio or generated background, with the product's own pixels preserved, marketplace-compliant white backgrounds, 1:1 / 4:5 / 16:9 outputs, saved presets and **batches** with per-image charge, refund, retry and a results zip. **Background removal runs in the United States**, so creating jobs needs a consent flag (`consent_us_processing` with the `consent_version` from `GET /config`).
+- **[Video Edit by Chat](/api/video-edit)** (`/v1/aiwave/video-edit`). Sessions of plain-language edits on a selected range of a clip, with follow-ups, extensions, undo and revert. The edited range is spliced back into your original; the quote names the route and the billable seconds before you pay. The edited range is AI generated and the response carries the disclosure.
+- **[Music Edits](/api/music-edit)** (`/v1/aiwave/music-edit`). Regenerate a section of a song, re-sing one lyric line, or get a soundtrack for a video or an image. Everything outside the edit stays sample-identical.
+
+Both SDKs gain the same four namespaces in version **1.12.0**: `client.characters`, `client.product_shot` (with `.batches`), `client.video_edit`, `client.music_edit` in Python, and `client.characters`, `client.productShot`, `client.videoEdit`, `client.musicEdit` in TypeScript. Charged calls take a `request_id`; the SDKs generate one and re-send it on retries, so a timeout never bills twice.
+
+- **Prices are not listed in these pages.** Every `quote` returns the exact price for your account, and [`GET /v1/pricing`](/api/billing) lists the USD rates under the keys `aiw-character-create`, `aiw-character-lock`, `aiw-productshot-std`, `aiw-productshot-premium-fee`, `aiw-videoedit-s`, `aiw-music-edit` and `aiw-soundtrack`.
+- **Processing locations are stated per feature.** Parts of Character Studio and Product Shot run in the United States and video edits run at provider partners outside the EU; results are stored in the EU. Do not describe these features as EU-only processing in your own copy.
+
+---
+
 ## September 2026
 
 ### MAI-Image 2.5 Pro is priced from Microsoft's meter <Badge type="warning" text="BREAKING" />

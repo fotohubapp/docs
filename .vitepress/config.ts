@@ -69,11 +69,14 @@ export default defineConfig({
           items: [
             { text: 'Image Generation', link: '/api/image-generation' },
             { text: 'Virtual Try-On', link: '/api/tryon' },
+            { text: 'Character Studio', link: '/api/characters' },
+            { text: 'Product Shot', link: '/api/product-shot' },
             { text: 'IDA Q 1.0', link: '/api/ida-q' },
             { text: 'Video Generation', link: '/api/video-generation' },
             { text: 'Avatar & Motion Transfer', link: '/api/avatar-motion' },
             { text: '3D Generation', link: '/api/3d-generation' },
             { text: 'Music & Audio', link: '/api/music-audio' },
+            { text: 'Music Edits', link: '/api/music-edit' },
             { text: 'Voice Agents', link: '/api/voice-agents' },
             { text: 'Realtime Voice', link: '/api/realtime-voice' },
             { text: 'Chat / LLM', link: '/api/chat-llm' },
@@ -88,6 +91,7 @@ export default defineConfig({
           items: [
             { text: 'Video Editing', link: '/api/video-editing' },
             { text: 'Video Timeline API', link: '/api/video-timeline' },
+            { text: 'Video Edit by Chat', link: '/api/video-edit' },
             { text: 'Shorts & Clips', link: '/api/shorts-clips' },
             { text: 'Shorts Console', link: '/api/shorts-console' },
             { text: 'Story Studio', link: '/api/story-studio' },

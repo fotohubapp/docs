@@ -3713,6 +3713,45 @@ curl -X POST https://apis.fotohub.app/v1/ai/document/analyze-expense \
 ```
 :::
 
+### AI Wave 1: Characters, Product Shot, Video Edit, Music Edits
+
+Version 1.12.0 adds four namespaces on the client: `client.characters`, `client.productShot` (with `client.productShot.batches`), `client.videoEdit` and `client.musicEdit`. See [Character Studio](/api/characters), [Product Shot](/api/product-shot), [Video Edit by Chat](/api/video-edit) and [Music Edits](/api/music-edit) for the endpoints, fields and errors.
+
+```typescript
+import { FotoHub } from "fotohub";
+
+const client = new FotoHub({ apiKey: process.env.FOTOHUB_API_KEY! });
+
+// quote is free and returns the price for your account; nothing is hard-coded in the SDK
+const quote = await client.productShot.quote({
+  imagePath: "photos/<your-user-id>/shoe.jpg",
+  presetId: "studio_white",
+});
+
+const cfg = (await client.productShot.config()) as any;
+const created = (await client.productShot.create({
+  imagePath: "photos/<your-user-id>/shoe.jpg",
+  presetId: "studio_white",
+  consentUsProcessing: true, // cut-outs are processed in the United States
+  consentVersion: cfg.residency.consent_version,
+})) as any;
+const job = await client.productShot.waitForJob(created.jobs[0].job_id);
+console.log((job.result as any).outputs.delivery.url);
+```
+
+| Namespace | Methods |
+|---|---|
+| `client.characters` | `config`, `quote`, `create`, `list`, `get`, `update`, `delete`, `regenerateSheet`, `resolve`, `quoteGeneration`, `generate`, `jobs`, `getJob`, `cancelJob`, `waitForJob` |
+| `client.productShot` | `config`, `quote`, `create`, `listJobs`, `getJob`, `cancelJob`, `waitForJob`, `presets`, `createPreset`, `deletePreset` |
+| `client.productShot.batches` | `quote`, `create`, `list`, `get`, `items`, `cancel`, `retryFailed`, `resume`, `buildArchive`, `getArchive`, `wait` |
+| `client.videoEdit` | `config`, `createSession`, `sessions`, `getSession`, `archiveSession`, `quote`, `edit`, `undo`, `revert`, `getTurn`, `cancelTurn`, `waitForTurn` |
+| `client.musicEdit` | `config`, `quoteSection`, `editSection`, `quoteLyrics`, `editLyrics`, `quoteSoundtrack`, `soundtrack`, `jobs`, `getJob`, `cancelJob`, `waitForJob` |
+
+- **Idempotency.** Every charged method takes `requestId`. When you omit it the SDK mints a UUID and re-sends the same body on each of its own retries, so a timeout or a 5xx never bills twice.
+- **Waiting.** `waitForJob` / `waitForTurn` resolve with the finished view, throw `AiWaveJobError` when the job failed or was cancelled (`error.job` says whether it was refunded) and `JobTimeoutError` when `maxWait` passes (the job keeps running). `batches.wait` resolves with a finished batch even when some images failed.
+- **Errors.** `403 feature_disabled` is a `PermissionError`, `402` an `InsufficientFundsError`, `422` a `ValidationError` (nothing charged), `429` a `RateLimitError`.
+- **Selections.** `videoEdit.edit(id, { instruction, selection: [2, 6] })` or `selection: { startS: 2, endS: 6 }`.
+
 ### Virtual Try-On
 
 The real method is the flat `client.tryOn()` / `client.getTryOnStatus()` — there is no `client.tryon`

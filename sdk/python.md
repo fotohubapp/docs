@@ -1247,6 +1247,42 @@ def fotohub_webhook():
 
 ---
 
+## AI Wave 1: Characters, Product Shot, Video Edit, Music Edits
+
+Version 1.12.0 adds four namespaces. They are the same objects on `FotoHub` and `AsyncFotoHub` (on the async client every method returns an awaitable).
+
+| Namespace | Page | Main methods |
+|---|---|---|
+| `client.characters` | [Character Studio](/api/characters) | `config`, `quote`, `create`, `list`, `get`, `update`, `delete`, `regenerate_sheet`, `resolve`, `quote_generation`, `generate`, `jobs`, `get_job`, `cancel_job`, `wait_for_job` |
+| `client.product_shot` | [Product Shot](/api/product-shot) | `config`, `quote`, `create`, `list_jobs`, `get_job`, `cancel_job`, `wait_for_job`, `presets`, `create_preset`, `delete_preset` |
+| `client.product_shot.batches` | [Product Shot](/api/product-shot#batches) | `quote`, `create`, `list`, `get`, `items`, `cancel`, `retry_failed`, `resume`, `build_archive`, `get_archive`, `wait` |
+| `client.video_edit` | [Video Edit by Chat](/api/video-edit) | `config`, `create_session`, `sessions`, `get_session`, `archive_session`, `quote`, `edit`, `undo`, `revert`, `get_turn`, `cancel_turn`, `wait_for_turn` |
+| `client.music_edit` | [Music Edits](/api/music-edit) | `config`, `quote_section`, `edit_section`, `quote_lyrics`, `edit_lyrics`, `quote_soundtrack`, `soundtrack`, `jobs`, `get_job`, `cancel_job`, `wait_for_job` |
+
+```python
+from fotohub import FotoHub
+
+client = FotoHub()
+
+# quote is free and returns the price for your account; nothing is hard-coded in the SDK
+q = client.product_shot.quote("photos/<your-user-id>/shoe.jpg", preset_id="studio_white")
+print(q["total"], q["available"])
+
+created = client.product_shot.create(
+    "photos/<your-user-id>/shoe.jpg",
+    preset_id="studio_white",
+    consent_us_processing=True,      # cut-outs are processed in the United States
+    consent_version=client.product_shot.config()["residency"]["consent_version"],
+)
+job = client.product_shot.wait_for_job(created["jobs"][0]["job_id"])
+print(job["result"]["outputs"]["delivery"]["url"])
+```
+
+- **Idempotency.** Every charged method takes `request_id`. When you omit it the SDK mints a UUID and re-sends the same body on each of its own retries, so a timeout or a 5xx never bills twice. Pass your own to make a retry safe across process restarts.
+- **Waiting.** `wait_for_job` / `wait_for_turn` return the finished view, raise `FotoHubError` when a job failed or was cancelled (`exc.response_body` is the view and says whether it was refunded) and raise `TimeoutError` when `timeout` passes (the job keeps running). `batches.wait` returns a finished batch even when some images failed: read `counts` and call `retry_failed`.
+- **Errors.** `403 feature_disabled` is an `AuthError`, `402` an `InsufficientFundsError`, `422` a `ValidationError` (nothing charged), `429` a `RateLimitError` with `retry_after`.
+- **Selections.** `video_edit.edit(..., selection=(2.0, 6.0))` or `selection={"start_s": 2.0, "end_s": 6.0}`.
+
 ## Error Handling & Exception Hierarchy
 
 All SDK operations raise distinct, typed exceptions inheriting from `FotoHubError`. This enables granular, zero-guessing error handling:

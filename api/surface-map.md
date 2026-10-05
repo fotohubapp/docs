@@ -70,6 +70,17 @@ first-party session JWT. **If you hold an API key, use `/v1/ugc/*`.**
 See [Quickstart §4](/guides/quickstart#_4-the-only-two-response-shapes) for what
 "synchronous" and "async" mean for your code.
 
+## AI Wave 1 — staged rollout
+
+Documented from the route source, **not yet verified against production** (the features are enabled per account; a path that exists but is not enabled for you answers `403`, not `404`).
+
+| Endpoints | Page |
+|---|---|
+| `/v1/characters` (config, quote, create, list, get, patch, delete, sheet, resolve, generations, jobs) | [Character Studio](/api/characters) |
+| `/v1/aiwave/product-shot` (config, quote, jobs, presets) and `/v1/aiwave/product-shot/batches` | [Product Shot](/api/product-shot) |
+| `/v1/aiwave/video-edit` (config, sessions, quote, turns, undo, revert) | [Video Edit by Chat](/api/video-edit) |
+| `/v1/aiwave/music-edit` (config, section, lyrics, soundtrack, jobs) | [Music Edits](/api/music-edit) |
+
 ## Image operations — `/v1/images/*` and `/stability/*`
 
 Fourteen image operations sit under `/v1/images/`, all `POST`:
