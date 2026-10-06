@@ -6,6 +6,15 @@ Track new models, features, and improvements to the FOTOhub API.
 
 ## October 2026
 
+### `sora-2-pro` is 1080p-only and billed at 1080p
+
+`sora-2-pro` always renders a 1080p frame (1920x1080, 1080x1920 or 1080x1080, chosen
+by `aspect_ratio`), but a request with `"resolution": "720p"` or `"1024p"` used to be
+billed that lower tier. Every `sora-2-pro` render is now billed what it renders,
+**$0.70/s**, and the response (and `POST /v1/billing/estimate`) returns
+`"resolution": "1080p"` with `"resolution_requested"` when you asked for something
+else. The listed rate is unchanged.
+
 ### Character Studio, Product Shot, Video Edit by Chat and Music Edits <Badge type="tip" text="NEW" />
 
 Four new APIs, all under the same key, all priced from the API itself and all **refunded when they fail**. They are rolling out in stages: until a feature is enabled for your account its routes answer `403 feature_disabled` and nothing is charged.

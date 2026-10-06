@@ -102,11 +102,10 @@ render before you are billed, so you pay for the clip you receive.
 | OpenAI Sora 2 | `sora-2` | $0.13 | $0.65 | OpenAI |
 | Grok Video 1.5 | `grok-imagine-video-1.5` | $0.14 | $0.70 | xAI |
 | **Google Veo 3.1** | `veo-3.1-generate-001` | **$0.20** | $1.00 | Google |
-| OpenAI Sora 2 Pro | `sora-2-pro` | $0.30 / $0.50 / $0.70 | $1.50 at 720p | OpenAI |
+| OpenAI Sora 2 Pro | `sora-2-pro` | $0.70 (1080p only) | $3.50 | OpenAI |
 
-`sora-2-pro` prices per resolution ($0.30 at 720p, $0.50 at 1024p, $0.70 at
-1080p). Send `resolution` and you are billed that tier. Omit it and you get the
-1080p rate, so always send it.
+`sora-2-pro` renders 1080p only, so it is always billed its 1080p rate ($0.70/s),
+whatever `resolution` you send; the response reports `"resolution": "1080p"`.
 
 See the [full catalog](/api/models#video-generation-models) for every variant, or
 `GET /v1/pricing?model=<id>` for one.
@@ -273,7 +272,7 @@ clip. The same applies within Seedance: draft at 480p, deliver at 720p.
 
 ### 3. Send the resolution you actually want
 
-Twelve image models and `sora-2-pro` price per resolution, and omitting the field
+Twelve image models price per resolution, and omitting the field
 bills the **top** tier. A 1K `flux-2-pro` render is $0.03 with `image_size` set
 and $0.255 without it.
 

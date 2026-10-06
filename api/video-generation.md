@@ -31,7 +31,7 @@ POST /v1/ai/generate/video
 | `duration` | integer | No | `5` | Whole seconds. Providers each accept their own set of lengths, so this is snapped to the nearest one they will render — and you are billed for the snapped value, never for what you asked. See [Duration is snapped before it is billed](#duration-is-snapped-before-it-is-billed). |
 | `aspect_ratio` | string | No | `"16:9"` | Output aspect ratio. Options: `"16:9"` (landscape), `"9:16"` (portrait/vertical), `"1:1"` (square). |
 | `image_url` | string | No | — | URL of a source image for image-to-video generation. When provided, the video will animate from this starting frame. Must be a publicly accessible URL or a FOTOhub storage URL. |
-| `resolution` | string | No | `"1080p"` | Output video resolution. Options: `"720p"`, `"1080p"`, `"4k"` — availability depends on model (e.g. `veo-2.0-generate-001` is 720p-only; `gemini-omni-flash` is fixed at 720p). |
+| `resolution` | string | No | `"1080p"` | Output video resolution. Options: `"720p"`, `"1080p"`, `"4k"` — availability depends on model (e.g. `veo-2.0-generate-001` is 720p-only; `gemini-omni-flash` is fixed at 720p; `sora-2-pro` is 1080p-only). |
 
 ## Response Format
 
@@ -131,15 +131,17 @@ Pricing for the most commonly used model per provider (see the [full catalog](/a
 | OpenAI Sora 2 | `sora-2` | $0.13 | 5s → $0.65 | OpenAI | |
 | Grok Video 1.5 | `grok-imagine-video-1.5` | $0.14 | 5s → $0.70 | xAI | lip-sync |
 | **Google Veo 3.1** | `veo-3.1-generate-001` | **$0.20** | 4s → $0.80 | Google | native audio, up to 4K |
-| OpenAI Sora 2 Pro | `sora-2-pro` | $0.30 / $0.50 / $0.70 | 5s → $1.50 at 720p | OpenAI | priced per resolution |
+| OpenAI Sora 2 Pro | `sora-2-pro` | $0.70 (1080p) | 5s → $3.50 | OpenAI | 1080p only |
 
 The third column is the **snapped** duration and what it actually costs: Veo will
 not render 5 seconds and Hailuo will not render fewer than 6, so those two bill a
 different length than you asked for (see
 [below](#duration-is-snapped-before-it-is-billed)).
 
-`sora-2-pro` charges $0.30/s at 720p, $0.50/s at 1024p and $0.70/s at 1080p —
-send `resolution` or you are billed the 1080p rate.
+`sora-2-pro` renders **1080p only** (1920x1080, 1080x1920 or 1080x1080, picked by
+`aspect_ratio`) and is billed at its 1080p rate, $0.70/s, whatever `resolution` you
+send. The response carries `"resolution": "1080p"`, plus `"resolution_requested"`
+when you asked for something else; `POST /v1/billing/estimate` quotes the same way.
 
 **Seedance is metered per 1000 output tokens**, not per second, because that is how
 ByteDance bills it. A 5-second 720p render is $0.38115 on `seedance-2-0-mini` and
