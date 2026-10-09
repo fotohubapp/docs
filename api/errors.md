@@ -453,8 +453,8 @@ charged as measured.
 dub, `quote_credits` is the total across all languages). Refused when your figure is more
 than 0.5 credit away from the current price, in either direction. `quote_credits` must be
 a JSON number: any other value (a word, an object) is rejected by request validation with
-`422`. A `NaN` or `Infinity` passes validation and gets the same 409, with your value echoed
-in `quoted_credits`.
+`422`. Send a finite, non-negative number; `NaN` and `Infinity` are not valid JSON and are
+not supported.
 
 ```json
 {
