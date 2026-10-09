@@ -1,6 +1,6 @@
 # Our AI Models
 
-FOTOhub develops proprietary AI systems that power core platform capabilities. These models run on our dedicated GPU infrastructure across European data centers, providing low-latency inference, full data sovereignty, and cost advantages over cloud-only providers.
+FOTOhub develops proprietary AI systems that power core platform capabilities. These models run on FOTOhub-operated GPU infrastructure, mostly in European data centers (see [Infrastructure](#infrastructure) for the workloads processed in the United States), providing low-latency inference, control over where your data goes, and cost advantages over cloud-only providers.
 
 ## Gabriel AI Orchestrator
 
@@ -289,14 +289,17 @@ Beyond dedicated models, FOTOhub's AI layer provides:
 
 ## Infrastructure
 
-Most proprietary models run on FOTOhub's dedicated GPU cluster in the EU. The one
-exception is textured 3D generation, which runs on a GPU in the US — no EU cloud
-zone had the required GPU capacity available, so that specific workload is not
-EU-hosted.
+Your files and generated results are stored in the EU, and most proprietary models
+run on FOTOhub-operated GPU servers in the EU. Image and video analysis —
+segmentation, matting, background removal, inpainting, depth estimation, OCR, face
+detection, object tracking and video object removal — and textured 3D generation are
+processed on FOTOhub-operated GPU servers in the **United States** (Google Cloud),
+because the required GPU capacity was not available in any EU cloud zone. Those
+workloads are not EU-hosted; their results are stored in the EU.
 
 | Resource | Specification |
 |----------|--------------|
-| **Location** | EU (Frankfurt, eu-central-1), except textured 3D generation (US) |
+| **Location** | Storage: EU. Processing: EU, except image/video analysis tools and textured 3D generation (United States) |
 | **Inference** | Custom optimized pipeline |
 | **Reliability** | Multi-model failover — a failed generation retries against a healthy alternative and is refunded rather than left to fail silently. No uptime SLA is published. |
 | **Data** | GDPR-compliant, no training on user data |
@@ -306,7 +309,7 @@ EU-hosted.
 | Advantage | Benefit |
 |-----------|---------|
 | **Cost** | 60–80% lower per-inference cost vs cloud APIs |
-| **Latency** | Direct EU routing, no transcontinental hops |
+| **Latency** | Most inference runs in the EU, close to EU users |
 | **Privacy** | Data never leaves FOTOhub infrastructure |
 | **Control** | Custom quality tuning, no provider deprecation risk |
 | **Rate Limits** | No external throttling — capacity scales with demand |
@@ -325,7 +328,7 @@ EU-hosted.
 | Model selection | Automatic, 50+ models | Manual, 1 provider |
 | Prompt enhancement | Free, per-model optimized | Not available |
 | Multi-step workflows | Orchestrated by Gabriel | Manual chaining |
-| EU data residency | Default | Extra cost / unavailable |
+| EU data storage | Default | Extra cost / unavailable |
 
 ::: info Continuous Improvement
 Our proprietary models are continuously improved through architecture upgrades, training data curation, and inference optimization. Updates are deployed seamlessly — no API changes required.

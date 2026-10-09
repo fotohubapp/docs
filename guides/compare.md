@@ -15,7 +15,7 @@ Side-by-side comparison of FOTOhub with common AI API providers.
 | 1:1 Provider pricing | Yes | No | No | No | No |
 | Auto-failover | Yes | No | No | No | No |
 | Gabriel AI routing | Yes | No | No | No | No |
-| EU data residency | Yes | No | No | No | No |
+| EU data storage | Yes | No | No | No | No |
 | Self-hosted option | Yes | No | No | No | No |
 | Webhooks | Yes | Yes | No | No | Yes |
 | SDK languages | 3 | 2 | 2 | 4 | 2 |
@@ -79,9 +79,12 @@ seedream-5-0-260128 (primary) → flux-2-pro (fallback) → grok-imagine-image (
 
 Your users never see errors — they get a result from the next best model.
 
-### 3. EU Data Residency
+### 3. EU Data Storage
 
-All data processed and stored in `eu-central-1` (Frankfurt). No data leaves the EU unless you explicitly use a US-only model.
+Your files and generated results are stored in the EU, and most processing on FOTOhub's own infrastructure runs in the EU. Two exceptions:
+
+- **Image and video analysis tools and textured 3D** — segmentation, matting, background removal, inpainting, depth estimation, OCR, face detection, object tracking, video object removal and textured 3D generation — are processed on FOTOhub-operated GPU servers in the **United States** (Google Cloud). The results are stored in the EU.
+- **Third-party models** are processed by the model's provider, in the regions that provider operates.
 
 ### 4. Gabriel AI — Smart Routing
 
