@@ -81,6 +81,21 @@ Documented from the route source, **not yet verified against production** (the f
 | `/v1/aiwave/video-edit` (config, sessions, quote, turns, undo, revert) | [Video Edit by Chat](/api/video-edit) |
 | `/v1/aiwave/music-edit` (config, section, lyrics, soundtrack, jobs) | [Music Edits](/api/music-edit) |
 
+## October 2026 additions
+
+Documented from the route source on 2026-10-09, **not yet verified against production**. Each family accepts an `fh_live_*` key, with the exceptions its page states.
+
+| Endpoints | Shape | Page |
+|---|---|---|
+| `/v1/upscale/pro/{image,video,quote}`, `GET /v1/upscale/pro/jobs[/{id}]`, `POST .../jobs/{id}/cancel` | async | [Upscale Pro](/api/upscale-pro) |
+| `POST /v1/video/generations`, `/v1/video/avatar`, `/v1/video/dub` → `GET /v1/video/generations/{id}` | async | [AI Video](/api/ai-video) |
+| `/v1/jobs` (quote, submit, list, get, cancel, retry, redo, events), `/v1/job-graphs`, `/v1/schedules`, `/v1/console/webhooks/job-secret` | async (`202`), SSE, webhooks | [Compute Jobs](/api/compute-jobs) |
+| `POST /v1/render`, `/v1/render/bulk` → `GET /v1/render/{id}`; `/v1/templates`; `/v1/render/webhook-secret` | async (`202`), or `sync: true` | [Render API](/api/render) |
+| `/v1/documents/*`, `/v1/convert/*`, `/v1/codes/*`, `/v1/files/*` | async (`200` + poll) | [CPU Tools: simple file tools](/api/cpu-tools#simple-file-tools) |
+| `/v1/cpu/*` (about 200 routes: media, PDF, images, documents, audio, video, photo, print, translation, library, publishing, e-signature, bulk) → `GET /v1/cpu/jobs/{id}` | async (`200` + poll) | [CPU Tools: full family](/api/cpu-tools#full-tool-family) |
+
+Not public, even though they share these prefixes: `/v1/aiwave/admin/*`, the `/internal/*` routes, the link-token signer routes `/v1/esign/*`, and the browser-only free tools `/v1/tools/guest/*`.
+
 ## Image operations — `/v1/images/*` and `/stability/*`
 
 Fourteen image operations sit under `/v1/images/`, all `POST`:

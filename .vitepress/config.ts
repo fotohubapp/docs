@@ -96,6 +96,7 @@ export default defineConfig({
             { text: 'Shorts Console', link: '/api/shorts-console' },
             { text: 'Story Studio', link: '/api/story-studio' },
             { text: 'Lip-Sync', link: '/api/lip-sync' },
+            { text: 'AI Video (Motion, Avatar, Dub)', link: '/api/ai-video' },
           ],
         },
         {
@@ -104,11 +105,15 @@ export default defineConfig({
             { text: 'Image Processing', link: '/api/image-processing' },
             { text: 'Voice Cloning', link: '/api/voice-cloning' },
             { text: 'OCR & Documents', link: '/api/ocr-documents' },
+            { text: 'Upscale Pro', link: '/api/upscale-pro' },
+            { text: 'Render API', link: '/api/render' },
+            { text: 'CPU Tools', link: '/api/cpu-tools' },
           ],
         },
         {
           text: 'Platform',
           items: [
+            { text: 'Compute Jobs', link: '/api/compute-jobs' },
             { text: 'Gabriel AI', link: '/api/gabriel-ai' },
             { text: 'Agent Workflows', link: '/api/agents' },
             { text: 'Agent Nodes Catalog (198 Nodes)', link: '/api/agent-nodes' },
