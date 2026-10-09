@@ -1,22 +1,22 @@
 # Video Editing
 
-Professional video editing and processing API. Transcode formats, merge clips, adjust speed, stabilize shaky footage, generate subtitles, apply effects, add watermarks, AI upscale, and let AI direct your edits — all through a single REST API.
+Video processing API: transcode, merge clips, change speed, stabilize, burn in subtitles you provide, apply colour effects, add a text watermark, upscale, and plan or remix edits with the AI Director — all through one REST API.
 
-All endpoints accept video URLs (publicly accessible) and return processed video URLs. Results are stored for 48 hours.
+Each operation takes a public `https://` video URL, processes it synchronously and answers with the URL of the finished file. The request waits until the file is ready (up to 5 minutes for most operations, 10 for merge and subtitles, 15 for stabilize, upscale, AI Director and effects with `stabilize: true`), so use a long client timeout.
 
 ## Endpoints
 
 | Endpoint | Description | Credits |
 |----------|-------------|---------|
-| `POST /v1/video/transcode` | Convert format/codec | 1 |
-| `POST /v1/video/merge` | Merge multiple videos | 2 |
-| `POST /v1/video/speed` | Change speed / slow-mo | 2 |
-| `POST /v1/video/stabilize` | AI stabilization | 3 |
-| `POST /v1/video/subtitles` | Generate & embed subtitles | 3 |
-| `POST /v1/video/effects` | Apply video effects | 2 |
-| `POST /v1/video/watermark` | Add watermark | 2 |
-| `POST /v1/video/upscale` | AI upscaling 2x-4x; `quality: "pro"` starts an [Upscale Pro](/api/upscale-pro) job | 4 (`pro`: per second, see [Upscale Pro](/api/upscale-pro#pricing)) |
-| `POST /v1/video/ai-director` | AI plan & remix | 5 |
+| `POST /v1/video/transcode` | Change container, codec, encode quality or resolution | 1 |
+| `POST /v1/video/merge` | Join 2-20 clips, with optional transitions | 2 |
+| `POST /v1/video/speed` | Slow motion or speed-up | 2 |
+| `POST /v1/video/stabilize` | Remove camera shake | 3 |
+| `POST /v1/video/subtitles` | Burn subtitles you provide (SRT) into the video | 3 |
+| `POST /v1/video/effects` | Colour adjustments, looks, sharpen, blur, denoise | 2 |
+| `POST /v1/video/watermark` | Burn in a text watermark | 2 |
+| `POST /v1/video/upscale` | Upscale 2x-4x; `quality: "pro"` starts an [Upscale Pro](/api/upscale-pro) job | 4 (`pro`: per second, see [Upscale Pro](/api/upscale-pro#pricing)) |
+| `POST /v1/video/ai-director` | Shot plan, remix plan, or a rendered remix of your clips | 5 |
 | `POST /v1/video/remove-object` | [Remove Object Pro](#remove-object-pro): remove an object from a video window (async job) | per started 5 s, see [quote](#remove-object-pro-quote) |
 | `POST /v1/video/remove-object/quote` | Free price, limits and ETA for a removal | free |
 | `GET /v1/video/remove-object/jobs` | Your recent removals | free |
@@ -26,49 +26,48 @@ All endpoints accept video URLs (publicly accessible) and return processed video
 **Authentication:** Bearer token (API key)  
 **Base URL:** `https://apis.fotohub.app`
 
----
+::: warning Field names are checked, unknown fields are not
+Every request body below is validated: a wrong type, a value outside the listed range or a value that is not in the listed set answers `422` before anything is charged. A field that the operation does not know, however, is **silently ignored** — a misspelled `output_format` (for example `format`) is not an error, the default is used instead. Send only the fields in each Parameters table.
+:::
 
-## Transcode
+### Response format
 
-```
-POST /v1/video/transcode
-```
-
-Convert a video to a different format, codec, resolution, or bitrate. Supports all major containers (MP4, MOV, WebM, MKV) and codecs (H.264, H.265/HEVC, VP9, AV1).
-
-### Parameters
-
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| `video_url` | string | Yes | — | URL of the video to transcode. Must be publicly accessible. Max 2GB. |
-| `format` | string | No | `mp4` | Output container format: `mp4`, `mov`, `webm`, `mkv`. |
-| `codec` | string | No | `h264` | Video codec: `h264`, `h265`, `vp9`, `av1`. |
-| `resolution` | string | No | `original` | Output resolution: `original`, `4k`, `1080p`, `720p`, `480p`, or custom `WxH` (e.g. `1920x1080`). |
-| `bitrate` | string | No | `auto` | Target bitrate: `auto`, or specific value like `5M`, `10M`, `20M` (megabits/s). |
-| `audio_codec` | string | No | `aac` | Audio codec: `aac`, `opus`, `mp3`, `copy` (passthrough). |
-| `fps` | number | No | `original` | Output frame rate: `original`, `24`, `25`, `30`, `60`. |
-
-### Response
+The operations from transcode to AI Director (except `upscale` with `quality: "pro"`) answer `200` with the same shape:
 
 ```json
 {
-  "output_url": "https://s1.fotohub.app/storage/v1/object/public/videos/processed/transcode_a1b2c3d4.mp4",
-  "usd_charged": 1,
+  "operation": "transcode",
+  "cost_usd": 0.053591,
+  "currency": "USD",
   "billing": {
+    "cost_usd": 0.053591,
+    "balance_usd": 18.42,
+    "currency": "USD",
     "method": "wallet",
-    "usd_charged": 1,
-    "usd_charged": 0,
+    "model": "prepaid"
   },
-  "duration_seconds": 42.5,
-  "file_size_bytes": 15728640,
-  "output_format": "mp4",
-  "output_codec": "h264",
-  "output_resolution": "1920x1080",
-  "processing_time_ms": 8200
+  "success": true,
+  "output_url": "https://s1.fotohub.app/storage/v1/object/public/videos/...",
+  "output_size": 15728640,
+  "duration": 42.5,
+  "metadata": null
 }
 ```
 
-### Code Examples
+| Field | Description |
+|-------|-------------|
+| `operation` | The operation name: `transcode`, `merge`, `speed`, `stabilize`, `subtitles`, `effects`, `watermark`, `upscale`, `ai-director` |
+| `cost_usd`, `currency`, `billing` | What this call charged your wallet |
+| `output_url` | The finished file |
+| `output_size` | File size in bytes |
+| `duration` | Length of the output in seconds (not returned by every operation) |
+| `metadata` | Operation-specific details, listed in each section; `null` when there are none |
+
+The AI Director adds `mode`, and its `plan` and `remix` modes return a plan instead of a file (see [AI Director](#ai-director)).
+
+### Calling the endpoints
+
+The examples on this page use these small helpers. The SDKs have no dedicated methods for these routes (see [SDK Reference](#sdk-reference)).
 
 ::: code-group
 
@@ -79,20 +78,9 @@ API = "https://apis.fotohub.app/v1/video"
 H = {"Authorization": "Bearer fh_live_your_api_key"}
 
 def video_op(op, **body):
-    r = requests.post(f"{API}/{op}", headers=H, json=body, timeout=600)
+    r = requests.post(f"{API}/{op}", headers=H, json=body, timeout=960)
     r.raise_for_status()
     return r.json()
-
-result = video_op("transcode",
-    video_url="https://example.com/raw-footage.mov",
-    format="mp4",
-    codec="h265",
-    resolution="1080p",
-    bitrate="10M",
-)
-
-print(f"Transcoded: {result['output_url']}")
-print(f"File size: {result['file_size_bytes'] / 1024 / 1024:.1f} MB")
 ```
 
 ```typescript [TypeScript]
@@ -104,17 +92,6 @@ async function videoOp(op: string, body: Record<string, unknown>): Promise<any> 
   if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
   return res.json();
 }
-
-const result = await videoOp("transcode", {
-  video_url: "https://example.com/raw-footage.mov",
-  format: "mp4",
-  codec: "h265",
-  resolution: "1080p",
-  bitrate: "10M",
-});
-
-console.log(`Transcoded: ${result.output_url}`);
-console.log(`File size: ${(result.file_size_bytes / 1024 / 1024).toFixed(1)} MB`);
 ```
 
 ```go [Go]
@@ -126,31 +103,103 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"time"
 )
 
-func main() {
-	payload := map[string]interface{}{
-		"video_url":  "https://example.com/raw-footage.mov",
-		"format":     "mp4",
-		"codec":      "h265",
-		"resolution": "1080p",
-		"bitrate":    "10M",
-	}
-	body, _ := json.Marshal(payload)
+var client = &http.Client{Timeout: 16 * time.Minute}
 
-	req, _ := http.NewRequest("POST", "https://apis.fotohub.app/v1/video/transcode", bytes.NewReader(body))
+func videoOp(op string, body map[string]interface{}) (map[string]interface{}, error) {
+	payload, _ := json.Marshal(body)
+	req, _ := http.NewRequest("POST", "https://apis.fotohub.app/v1/video/"+op, bytes.NewReader(payload))
 	req.Header.Set("Authorization", "Bearer fh_live_your_api_key")
 	req.Header.Set("Content-Type", "application/json")
-
-	resp, _ := http.DefaultClient.Do(req)
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
 	defer resp.Body.Close()
-	respBody, _ := io.ReadAll(resp.Body)
-
+	raw, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode >= 400 {
+		return nil, fmt.Errorf("%d %s", resp.StatusCode, raw)
+	}
 	var result map[string]interface{}
-	json.Unmarshal(respBody, &result)
-	fmt.Printf("Transcoded: %s\n", result["output_url"])
-	fmt.Printf("File size: %.1f MB\n", result["file_size_bytes"].(float64)/1024/1024)
+	err = json.Unmarshal(raw, &result)
+	return result, err
 }
+
+func main() {
+	result, err := videoOp("transcode", map[string]interface{}{
+		"video_url":     "https://example.com/raw-footage.mov",
+		"output_format": "mp4",
+		"codec":         "h265",
+		"resolution":    "1080p",
+	})
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(result["output_url"])
+}
+```
+
+:::
+
+---
+
+## Transcode
+
+```
+POST /v1/video/transcode
+```
+
+Convert a video to another container or codec, change the encode quality, or scale it down to a standard resolution.
+
+### Parameters
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `video_url` | string | Yes | — | Public `https://` URL of the source video (otherwise `400 url_blocked`). |
+| `output_format` | string | No | `mp4` | `mp4`, `mov`, `webm`, `gif` or `prores` (ProRes in a `.mov` file). |
+| `codec` | string | No | H.264 | `h264`, `h265`, `vp9` or `prores`. Omit for H.264. |
+| `quality` | string | No | `high` | Encode quality: `draft` (fastest, lowest quality), `standard`, `high`, `ultra` (slowest, best). |
+| `resolution` | string | No | source | `480p`, `720p`, `1080p`, `1440p` or `4K` (capital K). The video is fitted inside that size with its aspect ratio kept and is never enlarged. Omit to keep the source resolution. |
+
+Notes:
+
+- Audio is re-encoded to AAC, 48 kHz stereo.
+- `gif` is always 15 fps and 480 px wide, without audio; `codec`, `quality` and `resolution` do not apply.
+- `prores` (as `output_format` or `codec`) encodes ProRes; `quality` does not apply. Use it with `output_format` `mov` or `prores`.
+- `webm` needs `codec: "vp9"`, and currently succeeds only for a source **without** an audio track (the AAC audio track is not allowed in WebM). A failed call is refunded.
+
+Response: the [common shape](#response-format), `metadata` is `null`.
+
+### Code Examples
+
+::: code-group
+
+```python [Python]
+result = video_op("transcode",
+    video_url="https://example.com/raw-footage.mov",
+    output_format="mp4",
+    codec="h265",
+    quality="high",
+    resolution="1080p",
+)
+
+print(f"Transcoded: {result['output_url']}")
+print(f"File size: {result['output_size'] / 1024 / 1024:.1f} MB")
+```
+
+```typescript [TypeScript]
+const result = await videoOp("transcode", {
+  video_url: "https://example.com/raw-footage.mov",
+  output_format: "mp4",
+  codec: "h265",
+  quality: "high",
+  resolution: "1080p",
+});
+
+console.log(`Transcoded: ${result.output_url}`);
+console.log(`File size: ${(result.output_size / 1024 / 1024).toFixed(1)} MB`);
 ```
 
 ```bash [cURL]
@@ -159,10 +208,10 @@ curl -X POST "https://apis.fotohub.app/v1/video/transcode" \
   -H "Content-Type: application/json" \
   -d '{
     "video_url": "https://example.com/raw-footage.mov",
-    "format": "mp4",
+    "output_format": "mp4",
     "codec": "h265",
-    "resolution": "1080p",
-    "bitrate": "10M"
+    "quality": "high",
+    "resolution": "1080p"
   }'
 ```
 
@@ -176,53 +225,24 @@ curl -X POST "https://apis.fotohub.app/v1/video/transcode" \
 POST /v1/video/merge
 ```
 
-Merge multiple video clips into a single video. Clips are concatenated in the order provided. Supports transition effects between clips and automatic audio normalization.
+Join clips into one video, in the order given, with an optional transition between consecutive clips. When some clips have audio and others do not, the silent ones get a silent track so the sound stays in sync.
 
 ### Parameters
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `video_urls` | array | Yes | — | Array of video URLs to merge, in order. Minimum 2, maximum 20 clips. Each must be publicly accessible. |
-| `transition` | string | No | `none` | Transition between clips: `none`, `crossfade`, `fade_black`, `fade_white`, `dissolve`, `wipe_left`, `wipe_right`. |
-| `transition_duration` | number | No | `0.5` | Transition duration in seconds (0.1-3.0). Only used when `transition` is not `none`. |
-| `normalize_audio` | boolean | No | `true` | Normalize audio levels across all clips to prevent volume jumps. |
-| `output_format` | string | No | `mp4` | Output format: `mp4`, `mov`, `webm`. |
-| `resolution` | string | No | `auto` | Output resolution: `auto` (uses first clip's resolution), `4k`, `1080p`, `720p`, or custom `WxH`. |
+| `video_urls` | array of strings | Yes | — | 2 to 20 public `https://` URLs, in playback order. A blocked URL answers `400 url_blocked` with `field` such as `video_urls[2]`. |
+| `transition` | string | No | `none` | `none` (hard cut), `dissolve`, `fade`, `crossfade`, `wipeleft`, `wiperight`, `slidedown` or `slideup`. |
+| `transition_duration` | number | No | `0.5` | Transition length in seconds, `0.1`-`3.0`. Used only when `transition` is not `none`. |
+| `output_format` | string | No | `mp4` | `mp4` or `mov`. `webm` is accepted but currently fails (the call is refunded). |
 
-### Response
-
-```json
-{
-  "output_url": "https://s1.fotohub.app/storage/v1/object/public/videos/processed/merge_x9y8z7w6.mp4",
-  "usd_charged": 2,
-  "billing": {
-    "method": "wallet",
-    "usd_charged": 2,
-    "usd_charged": 0,
-  },
-  "duration_seconds": 128.4,
-  "clips_merged": 4,
-  "file_size_bytes": 52428800,
-  "output_resolution": "1920x1080",
-  "processing_time_ms": 15400
-}
-```
+Response: the [common shape](#response-format), `metadata` is `null`.
 
 ### Code Examples
 
 ::: code-group
 
 ```python [Python]
-import requests
-
-API = "https://apis.fotohub.app/v1/video"
-H = {"Authorization": "Bearer fh_live_your_api_key"}
-
-def video_op(op, **body):
-    r = requests.post(f"{API}/{op}", headers=H, json=body, timeout=600)
-    r.raise_for_status()
-    return r.json()
-
 result = video_op("merge",
     video_urls=[
         "https://example.com/intro.mp4",
@@ -231,24 +251,13 @@ result = video_op("merge",
     ],
     transition="crossfade",
     transition_duration=1.0,
-    normalize_audio=True,
 )
 
 print(f"Merged video: {result['output_url']}")
-print(f"Total duration: {result['duration_seconds']}s")
-print(f"Clips merged: {result['clips_merged']}")
+print(f"Total duration: {result['duration']}s")
 ```
 
 ```typescript [TypeScript]
-const API = "https://apis.fotohub.app/v1/video";
-const H = { Authorization: "Bearer fh_live_your_api_key", "Content-Type": "application/json" };
-
-async function videoOp(op: string, body: Record<string, unknown>): Promise<any> {
-  const res = await fetch(`${API}/${op}`, { method: "POST", headers: H, body: JSON.stringify(body) });
-  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
-  return res.json();
-}
-
 const result = await videoOp("merge", {
   video_urls: [
     "https://example.com/intro.mp4",
@@ -257,52 +266,10 @@ const result = await videoOp("merge", {
   ],
   transition: "crossfade",
   transition_duration: 1.0,
-  normalize_audio: true,
 });
 
 console.log(`Merged video: ${result.output_url}`);
-console.log(`Total duration: ${result.duration_seconds}s`);
-console.log(`Clips merged: ${result.clips_merged}`);
-```
-
-```go [Go]
-package main
-
-import (
-	"bytes"
-	"encoding/json"
-	"fmt"
-	"io"
-	"net/http"
-)
-
-func main() {
-	payload := map[string]interface{}{
-		"video_urls": []string{
-			"https://example.com/intro.mp4",
-			"https://example.com/main-content.mp4",
-			"https://example.com/outro.mp4",
-		},
-		"transition":          "crossfade",
-		"transition_duration": 1.0,
-		"normalize_audio":     true,
-	}
-	body, _ := json.Marshal(payload)
-
-	req, _ := http.NewRequest("POST", "https://apis.fotohub.app/v1/video/merge", bytes.NewReader(body))
-	req.Header.Set("Authorization", "Bearer fh_live_your_api_key")
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, _ := http.DefaultClient.Do(req)
-	defer resp.Body.Close()
-	respBody, _ := io.ReadAll(resp.Body)
-
-	var result map[string]interface{}
-	json.Unmarshal(respBody, &result)
-	fmt.Printf("Merged video: %s\n", result["output_url"])
-	fmt.Printf("Total duration: %.1fs\n", result["duration_seconds"])
-	fmt.Printf("Clips merged: %.0f\n", result["clips_merged"])
-}
+console.log(`Total duration: ${result.duration}s`);
 ```
 
 ```bash [cURL]
@@ -316,8 +283,7 @@ curl -X POST "https://apis.fotohub.app/v1/video/merge" \
       "https://example.com/outro.mp4"
     ],
     "transition": "crossfade",
-    "transition_duration": 1.0,
-    "normalize_audio": true
+    "transition_duration": 1.0
   }'
 ```
 
@@ -331,132 +297,54 @@ curl -X POST "https://apis.fotohub.app/v1/video/merge" \
 POST /v1/video/speed
 ```
 
-Change video playback speed or create slow-motion effects. Supports speed factors from 0.1x (10x slower) to 8x. Audio pitch correction is applied automatically when slowing down or speeding up.
+Slow a video down or speed it up. The audio is time-stretched to the new speed with its pitch kept. The output is MP4.
 
 ### Parameters
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `video_url` | string | Yes | — | URL of the video to process. Max 2GB. |
-| `speed` | number | Yes | — | Speed multiplier: `0.1` to `8.0`. Values < 1.0 = slow motion, > 1.0 = speed up. |
-| `preserve_audio_pitch` | boolean | No | `true` | Correct audio pitch when changing speed. Set `false` for chipmunk/deep effects. |
-| `interpolation` | string | No | `optical_flow` | Frame interpolation for slow-mo: `optical_flow` (best quality, AI-powered), `blend` (fast, slight blur), `duplicate` (fastest, choppy at extreme slow-mo). |
-| `output_format` | string | No | `mp4` | Output format: `mp4`, `mov`, `webm`. |
+| `video_url` | string | Yes | — | Public `https://` URL of the source video. |
+| `speed` | number | Yes | — | Speed multiplier, `0.1`-`10.0`: `0.25` = 4x slower, `2.0` = 2x faster. |
+| `interpolation` | string | No | `blend` | How new frames are made when slowing down (`speed` below 1; ignored otherwise): `none` (repeat frames, choppy at strong slow motion), `blend` (blend neighbouring frames, output 60 fps), `mci` (motion-compensated, output 60 fps, smoothest and slowest). |
 
-### Response
-
-```json
-{
-  "output_url": "https://s1.fotohub.app/storage/v1/object/public/videos/processed/speed_f5e4d3c2.mp4",
-  "usd_charged": 2,
-  "billing": {
-    "method": "wallet",
-    "usd_charged": 2,
-    "usd_charged": 0,
-  },
-  "original_duration_seconds": 10.0,
-  "output_duration_seconds": 40.0,
-  "speed_factor": 0.25,
-  "interpolation": "optical_flow",
-  "processing_time_ms": 12600
-}
-```
+Response: the [common shape](#response-format), `metadata` is `null`.
 
 ### Code Examples
 
 ::: code-group
 
 ```python [Python]
-import requests
-
-API = "https://apis.fotohub.app/v1/video"
-H = {"Authorization": "Bearer fh_live_your_api_key"}
-
-def video_op(op, **body):
-    r = requests.post(f"{API}/{op}", headers=H, json=body, timeout=600)
-    r.raise_for_status()
-    return r.json()
-
-# Slow motion (4x slower)
+# Slow motion (4x slower), motion-compensated
 result = video_op("speed",
     video_url="https://example.com/action-clip.mp4",
     speed=0.25,
-    interpolation="optical_flow",
+    interpolation="mci",
 )
-
-print(f"Slow-mo: {result['output_url']}")
-print(f"Duration: {result['original_duration_seconds']}s -> {result['output_duration_seconds']}s")
+print(f"Slow-mo: {result['output_url']} ({result['duration']}s)")
 
 # Speed up (2x faster)
 result = video_op("speed",
-    video_url="https://example.com/tutorial.mp4",
+    video_url="https://example.com/long-tutorial.mp4",
     speed=2.0,
-    preserve_audio_pitch=True,
 )
+print(f"Sped up: {result['output_url']}")
 ```
 
 ```typescript [TypeScript]
-const API = "https://apis.fotohub.app/v1/video";
-const H = { Authorization: "Bearer fh_live_your_api_key", "Content-Type": "application/json" };
-
-async function videoOp(op: string, body: Record<string, unknown>): Promise<any> {
-  const res = await fetch(`${API}/${op}`, { method: "POST", headers: H, body: JSON.stringify(body) });
-  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
-  return res.json();
-}
-
-// Slow motion (4x slower)
-const result = await videoOp("speed", {
+// Slow motion (4x slower), motion-compensated
+const slow = await videoOp("speed", {
   video_url: "https://example.com/action-clip.mp4",
   speed: 0.25,
-  interpolation: "optical_flow",
+  interpolation: "mci",
 });
-
-console.log(`Slow-mo: ${result.output_url}`);
-console.log(`Duration: ${result.original_duration_seconds}s -> ${result.output_duration_seconds}s`);
+console.log(`Slow-mo: ${slow.output_url} (${slow.duration}s)`);
 
 // Speed up (2x faster)
 const fast = await videoOp("speed", {
-  video_url: "https://example.com/tutorial.mp4",
+  video_url: "https://example.com/long-tutorial.mp4",
   speed: 2.0,
-  preserve_audio_pitch: true,
 });
-```
-
-```go [Go]
-package main
-
-import (
-	"bytes"
-	"encoding/json"
-	"fmt"
-	"io"
-	"net/http"
-)
-
-func main() {
-	// Slow motion (4x slower)
-	payload := map[string]interface{}{
-		"video_url":     "https://example.com/action-clip.mp4",
-		"speed":         0.25,
-		"interpolation": "optical_flow",
-	}
-	body, _ := json.Marshal(payload)
-
-	req, _ := http.NewRequest("POST", "https://apis.fotohub.app/v1/video/speed", bytes.NewReader(body))
-	req.Header.Set("Authorization", "Bearer fh_live_your_api_key")
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, _ := http.DefaultClient.Do(req)
-	defer resp.Body.Close()
-	respBody, _ := io.ReadAll(resp.Body)
-
-	var result map[string]interface{}
-	json.Unmarshal(respBody, &result)
-	fmt.Printf("Slow-mo: %s\n", result["output_url"])
-	fmt.Printf("Duration: %.1fs -> %.1fs\n",
-		result["original_duration_seconds"], result["output_duration_seconds"])
-}
+console.log(`Sped up: ${fast.output_url}`);
 ```
 
 ```bash [cURL]
@@ -466,7 +354,7 @@ curl -X POST "https://apis.fotohub.app/v1/video/speed" \
   -d '{
     "video_url": "https://example.com/action-clip.mp4",
     "speed": 0.25,
-    "interpolation": "optical_flow"
+    "interpolation": "mci"
   }'
 ```
 
@@ -474,129 +362,45 @@ curl -X POST "https://apis.fotohub.app/v1/video/speed" \
 
 ---
 
-## AI Stabilization
+## Stabilize
 
 ```
 POST /v1/video/stabilize
 ```
 
-AI-powered video stabilization that removes camera shake and jitter. Uses deep learning motion estimation to produce smooth, cinematic results even from handheld or action camera footage.
+Remove camera shake and jitter from handheld or action footage. Two passes (motion analysis, then correction), so this is the slowest operation on the page: allow up to 15 minutes.
 
 ### Parameters
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `video_url` | string | Yes | — | URL of the video to stabilize. Max 2GB. |
-| `strength` | string | No | `medium` | Stabilization strength: `light` (subtle, preserves natural motion), `medium` (balanced), `heavy` (maximum stability, may crop more). |
-| `crop_mode` | string | No | `auto` | How to handle stabilization crop: `auto` (AI decides), `fixed` (constant border crop), `dynamic` (variable crop per frame), `none` (allow black borders). |
-| `smoothness` | number | No | `0.7` | Motion smoothness factor (0.1-1.0). Lower = allows more natural camera movement. Higher = locked-off tripod feel. |
-| `output_format` | string | No | `mp4` | Output format: `mp4`, `mov`, `webm`. |
+| `video_url` | string | Yes | — | Public `https://` URL of the source video. |
+| `preset` | string | No | `smooth` | Strength: `smooth`, `very_smooth`, `cinematic` or `action`. |
 
-### Response
-
-```json
-{
-  "output_url": "https://s1.fotohub.app/storage/v1/object/public/videos/processed/stabilize_b1c2d3e4.mp4",
-  "usd_charged": 3,
-  "billing": {
-    "method": "wallet",
-    "usd_charged": 3,
-    "usd_charged": 0,
-  },
-  "stability_score": {
-    "before": 0.32,
-    "after": 0.91
-  },
-  "crop_percentage": 8.5,
-  "duration_seconds": 25.0,
-  "processing_time_ms": 18700
-}
-```
+Response: the [common shape](#response-format), with `metadata: {"preset": "smooth"}`.
 
 ### Code Examples
 
 ::: code-group
 
 ```python [Python]
-import requests
-
-API = "https://apis.fotohub.app/v1/video"
-H = {"Authorization": "Bearer fh_live_your_api_key"}
-
-def video_op(op, **body):
-    r = requests.post(f"{API}/{op}", headers=H, json=body, timeout=600)
-    r.raise_for_status()
-    return r.json()
-
 result = video_op("stabilize",
-    video_url="https://example.com/handheld-footage.mp4",
-    strength="heavy",
-    smoothness=0.9,
-    crop_mode="auto",
+    video_url="https://example.com/shaky-handheld.mp4",
+    preset="cinematic",
 )
 
 print(f"Stabilized: {result['output_url']}")
-print(f"Stability score: {result['stability_score']['before']} -> {result['stability_score']['after']}")
-print(f"Crop applied: {result['crop_percentage']}%")
+print(f"Preset: {result['metadata']['preset']}")
 ```
 
 ```typescript [TypeScript]
-const API = "https://apis.fotohub.app/v1/video";
-const H = { Authorization: "Bearer fh_live_your_api_key", "Content-Type": "application/json" };
-
-async function videoOp(op: string, body: Record<string, unknown>): Promise<any> {
-  const res = await fetch(`${API}/${op}`, { method: "POST", headers: H, body: JSON.stringify(body) });
-  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
-  return res.json();
-}
-
 const result = await videoOp("stabilize", {
-  video_url: "https://example.com/handheld-footage.mp4",
-  strength: "heavy",
-  smoothness: 0.9,
-  crop_mode: "auto",
+  video_url: "https://example.com/shaky-handheld.mp4",
+  preset: "cinematic",
 });
 
 console.log(`Stabilized: ${result.output_url}`);
-console.log(`Stability: ${result.stability_score.before} -> ${result.stability_score.after}`);
-console.log(`Crop applied: ${result.crop_percentage}%`);
-```
-
-```go [Go]
-package main
-
-import (
-	"bytes"
-	"encoding/json"
-	"fmt"
-	"io"
-	"net/http"
-)
-
-func main() {
-	payload := map[string]interface{}{
-		"video_url":  "https://example.com/handheld-footage.mp4",
-		"strength":   "heavy",
-		"smoothness": 0.9,
-		"crop_mode":  "auto",
-	}
-	body, _ := json.Marshal(payload)
-
-	req, _ := http.NewRequest("POST", "https://apis.fotohub.app/v1/video/stabilize", bytes.NewReader(body))
-	req.Header.Set("Authorization", "Bearer fh_live_your_api_key")
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, _ := http.DefaultClient.Do(req)
-	defer resp.Body.Close()
-	respBody, _ := io.ReadAll(resp.Body)
-
-	var result map[string]interface{}
-	json.Unmarshal(respBody, &result)
-	fmt.Printf("Stabilized: %s\n", result["output_url"])
-	score := result["stability_score"].(map[string]interface{})
-	fmt.Printf("Stability: %.2f -> %.2f\n", score["before"], score["after"])
-	fmt.Printf("Crop applied: %.1f%%\n", result["crop_percentage"])
-}
+console.log(`Preset: ${result.metadata.preset}`);
 ```
 
 ```bash [cURL]
@@ -604,10 +408,8 @@ curl -X POST "https://apis.fotohub.app/v1/video/stabilize" \
   -H "Authorization: Bearer fh_live_your_api_key" \
   -H "Content-Type: application/json" \
   -d '{
-    "video_url": "https://example.com/handheld-footage.mp4",
-    "strength": "heavy",
-    "smoothness": 0.9,
-    "crop_mode": "auto"
+    "video_url": "https://example.com/shaky-handheld.mp4",
+    "preset": "cinematic"
   }'
 ```
 
@@ -615,156 +417,68 @@ curl -X POST "https://apis.fotohub.app/v1/video/stabilize" \
 
 ---
 
-## Generate & Embed Subtitles
+## Burn In Subtitles
 
 ```
 POST /v1/video/subtitles
 ```
 
-Automatically transcribes speech in the video using AI speech recognition and embeds styled subtitles. Supports 50+ languages with auto-detection. Returns both the subtitled video and an SRT file.
+Burn subtitles **you provide** into the video. This route does not transcribe speech and does not translate: send the subtitles as SRT text in `srt_content`. The text is white.
 
 ### Parameters
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `video_url` | string | Yes | — | URL of the video to subtitle. Max 2GB. |
-| `language` | string | No | `auto` | Source language: `auto` (auto-detect), or ISO 639-1 code (`en`, `pl`, `de`, `fr`, `es`, `ja`, `zh`, `ko`, etc.). |
-| `translate_to` | string | No | `null` | Translate subtitles to another language. ISO 639-1 code. Set to translate while keeping original audio. |
-| `style` | string | No | `default` | Subtitle style: `default`, `minimal`, `bold`, `outline`, `karaoke` (word-by-word highlight), `tiktok` (centered, large). |
-| `font_size` | integer | No | `24` | Font size in pixels (12-72). |
-| `font_color` | string | No | `#ffffff` | Text color as hex code. |
-| `background_color` | string | No | `#000000aa` | Background box color with alpha (hex + alpha, e.g. `#000000aa`). Set `transparent` for no background. |
-| `position` | string | No | `bottom` | Subtitle position: `top`, `center`, `bottom`. |
-| `max_words_per_line` | integer | No | `12` | Maximum words per subtitle line (5-25). Shorter = more readable on mobile. |
-| `burn_in` | boolean | No | `true` | Burn subtitles into video (hardcoded). Set `false` to only return SRT/VTT file without modifying video. |
+| `video_url` | string | Yes | — | Public `https://` URL of the source video. |
+| `srt_content` | string | Yes | — | The subtitles in SRT format (not empty). Content that is not subtitles (for example a playlist) is refused with `422` and the call is refunded. |
+| `font` | string | No | `Arial` | Font family name, up to 64 characters: letters, digits, space, `_` and `-` only. |
+| `font_size` | integer | No | `24` | Font size in points, `10`-`120`. |
+| `position` | string | No | `bottom` | `top`, `center` or `bottom`. |
 
-### Response
-
-```json
-{
-  "output_url": "https://s1.fotohub.app/storage/v1/object/public/videos/processed/subtitles_m4n5o6p7.mp4",
-  "srt_url": "https://s1.fotohub.app/storage/v1/object/public/videos/processed/subtitles_m4n5o6p7.srt",
-  "vtt_url": "https://s1.fotohub.app/storage/v1/object/public/videos/processed/subtitles_m4n5o6p7.vtt",
-  "usd_charged": 3,
-  "billing": {
-    "method": "wallet",
-    "usd_charged": 3,
-    "usd_charged": 0,
-  },
-  "language_detected": "en",
-  "segments": 47,
-  "total_words": 312,
-  "duration_seconds": 95.2,
-  "processing_time_ms": 22400
-}
-```
+Response: the [common shape](#response-format), `metadata` is `null`.
 
 ### Code Examples
 
 ::: code-group
 
 ```python [Python]
-import requests
+srt = """1
+00:00:00,000 --> 00:00:02,500
+Welcome to the product tour.
 
-API = "https://apis.fotohub.app/v1/video"
-H = {"Authorization": "Bearer fh_live_your_api_key"}
+2
+00:00:02,500 --> 00:00:05,000
+Let's start with the dashboard.
+"""
 
-def video_op(op, **body):
-    r = requests.post(f"{API}/{op}", headers=H, json=body, timeout=600)
-    r.raise_for_status()
-    return r.json()
-
-# Auto-detect language, embed styled subtitles
 result = video_op("subtitles",
-    video_url="https://example.com/interview.mp4",
-    style="bold",
-    font_size=28,
+    video_url="https://example.com/product-tour.mp4",
+    srt_content=srt,
+    font_size=32,
     position="bottom",
-    max_words_per_line=8,
 )
 
 print(f"Subtitled video: {result['output_url']}")
-print(f"SRT file: {result['srt_url']}")
-print(f"Language: {result['language_detected']}")
-print(f"Segments: {result['segments']}")
-
-# Translate subtitles to English
-result = video_op("subtitles",
-    video_url="https://example.com/polish-video.mp4",
-    language="pl",
-    translate_to="en",
-    style="tiktok",
-)
 ```
 
 ```typescript [TypeScript]
-const API = "https://apis.fotohub.app/v1/video";
-const H = { Authorization: "Bearer fh_live_your_api_key", "Content-Type": "application/json" };
+const srt = `1
+00:00:00,000 --> 00:00:02,500
+Welcome to the product tour.
 
-async function videoOp(op: string, body: Record<string, unknown>): Promise<any> {
-  const res = await fetch(`${API}/${op}`, { method: "POST", headers: H, body: JSON.stringify(body) });
-  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
-  return res.json();
-}
+2
+00:00:02,500 --> 00:00:05,000
+Let's start with the dashboard.
+`;
 
-// Auto-detect language, embed styled subtitles
 const result = await videoOp("subtitles", {
-  video_url: "https://example.com/interview.mp4",
-  style: "bold",
-  font_size: 28,
+  video_url: "https://example.com/product-tour.mp4",
+  srt_content: srt,
+  font_size: 32,
   position: "bottom",
-  max_words_per_line: 8,
 });
 
 console.log(`Subtitled video: ${result.output_url}`);
-console.log(`SRT file: ${result.srt_url}`);
-console.log(`Language: ${result.language_detected}`);
-
-// Translate subtitles
-const translated = await videoOp("subtitles", {
-  video_url: "https://example.com/polish-video.mp4",
-  language: "pl",
-  translate_to: "en",
-  style: "tiktok",
-});
-```
-
-```go [Go]
-package main
-
-import (
-	"bytes"
-	"encoding/json"
-	"fmt"
-	"io"
-	"net/http"
-)
-
-func main() {
-	payload := map[string]interface{}{
-		"video_url":          "https://example.com/interview.mp4",
-		"style":             "bold",
-		"font_size":         28,
-		"position":          "bottom",
-		"max_words_per_line": 8,
-	}
-	body, _ := json.Marshal(payload)
-
-	req, _ := http.NewRequest("POST", "https://apis.fotohub.app/v1/video/subtitles", bytes.NewReader(body))
-	req.Header.Set("Authorization", "Bearer fh_live_your_api_key")
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, _ := http.DefaultClient.Do(req)
-	defer resp.Body.Close()
-	respBody, _ := io.ReadAll(resp.Body)
-
-	var result map[string]interface{}
-	json.Unmarshal(respBody, &result)
-	fmt.Printf("Subtitled video: %s\n", result["output_url"])
-	fmt.Printf("SRT file: %s\n", result["srt_url"])
-	fmt.Printf("Language: %s\n", result["language_detected"])
-	fmt.Printf("Segments: %.0f\n", result["segments"])
-}
 ```
 
 ```bash [cURL]
@@ -772,11 +486,10 @@ curl -X POST "https://apis.fotohub.app/v1/video/subtitles" \
   -H "Authorization: Bearer fh_live_your_api_key" \
   -H "Content-Type: application/json" \
   -d '{
-    "video_url": "https://example.com/interview.mp4",
-    "style": "bold",
-    "font_size": 28,
-    "position": "bottom",
-    "max_words_per_line": 8
+    "video_url": "https://example.com/product-tour.mp4",
+    "srt_content": "1\n00:00:00,000 --> 00:00:02,500\nWelcome to the product tour.\n\n2\n00:00:02,500 --> 00:00:05,000\nLet'\''s start with the dashboard.\n",
+    "font_size": 32,
+    "position": "bottom"
   }'
 ```
 
@@ -790,141 +503,58 @@ curl -X POST "https://apis.fotohub.app/v1/video/subtitles" \
 POST /v1/video/effects
 ```
 
-Apply visual effects and filters to a video. Supports color grading, cinematic looks, stylization, and compositing effects. Multiple effects can be applied in a single call.
+Colour-grade and filter a video in one pass: pick a `preset` look, set individual adjustments, or both (the preset is applied on top of the adjustments). Every adjustment is a top-level field; leave a field out to keep it unchanged. The audio is copied unchanged.
 
 ### Parameters
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `video_url` | string | Yes | — | URL of the video to process. Max 2GB. |
-| `effects` | array | Yes | — | Array of effects to apply in order. Each effect has a `type` and optional parameters. |
-| `output_format` | string | No | `mp4` | Output format: `mp4`, `mov`, `webm`. |
+| `video_url` | string | Yes | — | Public `https://` URL of the source video. |
+| `preset` | string | No | none | `vintage`, `noir`, `warm`, `cool`, `cinematic` or `hdr`. |
+| `brightness` | number | No | `0.0` | `-1.0`-`1.0`; `0` = unchanged. |
+| `contrast` | number | No | `1.0` | Multiplier, `0.0`-`3.0`; `1.0` = unchanged. |
+| `saturation` | number | No | `1.0` | Multiplier, `0.0`-`3.0`; `0` = greyscale, `1.0` = unchanged. |
+| `hue` | number | No | `0.0` | Hue rotation in degrees, `-180`-`180`. |
+| `gamma` | number | No | `1.0` | `0.1`-`10.0`; `1.0` = unchanged. |
+| `sharpen` | number | No | `0.0` | Sharpening strength, `0`-`10`. |
+| `blur` | number | No | `0.0` | Blur strength, `0`-`20`. |
+| `denoise` | boolean | No | `false` | Reduce noise. |
+| `stabilize` | boolean | No | `false` | Also stabilize (two passes; the call can take up to 15 minutes). |
+| `output_format` | string | No | `mp4` | `mp4` or `mov`. `webm` is accepted but currently fails (the call is refunded). |
+| `quality` | string | No | `standard` | Encode quality: `draft`, `standard`, `high` or `ultra`. |
 
-### Effects Array
-
-Each effect in the array is an object with `type` and effect-specific parameters:
-
-| Effect Type | Parameters | Description |
-|-------------|-----------|-------------|
-| `color_grade` | `preset`: `cinematic`, `warm`, `cool`, `vintage`, `noir`, `teal_orange`, `pastel` | Apply a color grading LUT/preset |
-| `brightness` | `value`: -100 to 100 | Adjust brightness |
-| `contrast` | `value`: -100 to 100 | Adjust contrast |
-| `saturation` | `value`: -100 to 100 | Adjust color saturation (-100 = grayscale) |
-| `blur` | `radius`: 1-50 | Apply Gaussian blur to entire frame |
-| `vignette` | `intensity`: 0.1-1.0 | Add dark vignette around edges |
-| `sharpen` | `amount`: 0.1-3.0 | Sharpen video (useful after upscaling) |
-| `denoise` | `strength`: `light`, `medium`, `heavy` | AI noise reduction |
-| `letterbox` | `ratio`: `2.35:1`, `2.39:1`, `1.85:1`, `16:9` | Add cinematic letterbox bars |
-| `film_grain` | `intensity`: 0.1-1.0, `size`: `fine`, `medium`, `coarse` | Add analog film grain texture |
-| `glitch` | `intensity`: 0.1-1.0, `style`: `digital`, `vhs`, `rgb_split` | Digital glitch effect |
-| `reverse` | — | Reverse video playback |
-
-### Response
-
-```json
-{
-  "output_url": "https://s1.fotohub.app/storage/v1/object/public/videos/processed/effects_q8r7s6t5.mp4",
-  "usd_charged": 2,
-  "billing": {
-    "method": "wallet",
-    "usd_charged": 2,
-    "usd_charged": 0,
-  },
-  "effects_applied": ["color_grade", "vignette", "letterbox", "film_grain"],
-  "duration_seconds": 60.0,
-  "processing_time_ms": 9800
-}
-```
+Response: the [common shape](#response-format), `metadata` is `null`.
 
 ### Code Examples
 
 ::: code-group
 
 ```python [Python]
-import requests
-
-API = "https://apis.fotohub.app/v1/video"
-H = {"Authorization": "Bearer fh_live_your_api_key"}
-
-def video_op(op, **body):
-    r = requests.post(f"{API}/{op}", headers=H, json=body, timeout=600)
-    r.raise_for_status()
-    return r.json()
-
 result = video_op("effects",
-    video_url="https://example.com/raw-video.mp4",
-    effects=[
-        {"type": "color_grade", "preset": "cinematic"},
-        {"type": "vignette", "intensity": 0.4},
-        {"type": "letterbox", "ratio": "2.35:1"},
-        {"type": "film_grain", "intensity": 0.2, "size": "fine"},
-    ],
+    video_url="https://example.com/raw-footage.mp4",
+    preset="cinematic",
+    contrast=1.15,
+    saturation=0.9,
+    sharpen=0.5,
+    denoise=True,
+    quality="high",
 )
 
-print(f"Styled video: {result['output_url']}")
-print(f"Effects applied: {result['effects_applied']}")
+print(f"Processed: {result['output_url']}")
 ```
 
 ```typescript [TypeScript]
-const API = "https://apis.fotohub.app/v1/video";
-const H = { Authorization: "Bearer fh_live_your_api_key", "Content-Type": "application/json" };
-
-async function videoOp(op: string, body: Record<string, unknown>): Promise<any> {
-  const res = await fetch(`${API}/${op}`, { method: "POST", headers: H, body: JSON.stringify(body) });
-  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
-  return res.json();
-}
-
 const result = await videoOp("effects", {
-  video_url: "https://example.com/raw-video.mp4",
-  effects: [
-    { type: "color_grade", preset: "cinematic" },
-    { type: "vignette", intensity: 0.4 },
-    { type: "letterbox", ratio: "2.35:1" },
-    { type: "film_grain", intensity: 0.2, size: "fine" },
-  ],
+  video_url: "https://example.com/raw-footage.mp4",
+  preset: "cinematic",
+  contrast: 1.15,
+  saturation: 0.9,
+  sharpen: 0.5,
+  denoise: true,
+  quality: "high",
 });
 
-console.log(`Styled video: ${result.output_url}`);
-console.log(`Effects applied: ${result.effects_applied}`);
-```
-
-```go [Go]
-package main
-
-import (
-	"bytes"
-	"encoding/json"
-	"fmt"
-	"io"
-	"net/http"
-)
-
-func main() {
-	payload := map[string]interface{}{
-		"video_url": "https://example.com/raw-video.mp4",
-		"effects": []map[string]interface{}{
-			{"type": "color_grade", "preset": "cinematic"},
-			{"type": "vignette", "intensity": 0.4},
-			{"type": "letterbox", "ratio": "2.35:1"},
-			{"type": "film_grain", "intensity": 0.2, "size": "fine"},
-		},
-	}
-	body, _ := json.Marshal(payload)
-
-	req, _ := http.NewRequest("POST", "https://apis.fotohub.app/v1/video/effects", bytes.NewReader(body))
-	req.Header.Set("Authorization", "Bearer fh_live_your_api_key")
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, _ := http.DefaultClient.Do(req)
-	defer resp.Body.Close()
-	respBody, _ := io.ReadAll(resp.Body)
-
-	var result map[string]interface{}
-	json.Unmarshal(respBody, &result)
-	fmt.Printf("Styled video: %s\n", result["output_url"])
-	fmt.Printf("Effects applied: %v\n", result["effects_applied"])
-}
+console.log(`Processed: ${result.output_url}`);
 ```
 
 ```bash [cURL]
@@ -932,13 +562,13 @@ curl -X POST "https://apis.fotohub.app/v1/video/effects" \
   -H "Authorization: Bearer fh_live_your_api_key" \
   -H "Content-Type: application/json" \
   -d '{
-    "video_url": "https://example.com/raw-video.mp4",
-    "effects": [
-      {"type": "color_grade", "preset": "cinematic"},
-      {"type": "vignette", "intensity": 0.4},
-      {"type": "letterbox", "ratio": "2.35:1"},
-      {"type": "film_grain", "intensity": 0.2, "size": "fine"}
-    ]
+    "video_url": "https://example.com/raw-footage.mp4",
+    "preset": "cinematic",
+    "contrast": 1.15,
+    "saturation": 0.9,
+    "sharpen": 0.5,
+    "denoise": true,
+    "quality": "high"
   }'
 ```
 
@@ -952,156 +582,65 @@ curl -X POST "https://apis.fotohub.app/v1/video/effects" \
 POST /v1/video/watermark
 ```
 
-Add a text or image watermark to a video. Supports positioning, opacity, scaling, and optional animation. Useful for branding, copyright protection, or previews.
+Burn a **text** watermark into the video. Image (logo) watermarks are not supported by this route.
 
 ### Parameters
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `video_url` | string | Yes | — | URL of the video to watermark. Max 2GB. |
-| `watermark_type` | string | Yes | — | Type of watermark: `text` or `image`. |
-| `text` | string | Conditional | — | Watermark text. Required when `watermark_type` is `text`. Max 100 characters. |
-| `image_url` | string | Conditional | — | URL of watermark image (PNG with transparency recommended). Required when `watermark_type` is `image`. |
-| `position` | string | No | `bottom_right` | Position: `top_left`, `top_center`, `top_right`, `center`, `bottom_left`, `bottom_center`, `bottom_right`. |
-| `opacity` | number | No | `0.7` | Watermark opacity (0.1-1.0). |
-| `scale` | number | No | `0.15` | Watermark scale relative to video width (0.05-0.5). Only for image watermarks. |
-| `margin` | integer | No | `20` | Margin from edge in pixels (0-100). |
-| `font_size` | integer | No | `32` | Font size for text watermarks (12-120). |
-| `font_color` | string | No | `#ffffff` | Text color as hex code. |
-| `rotation` | number | No | `0` | Rotation angle in degrees (-180 to 180). Use `-30` for diagonal watermarks. |
-| `repeat` | boolean | No | `false` | Tile watermark across entire frame (for strong copyright protection). |
+| `video_url` | string | Yes | — | Public `https://` URL of the source video. |
+| `text` | string | No | `FOTOhub` | Watermark text, 1-200 characters. |
+| `position` | string | No | `bottom_right` | `top_left`, `top_right`, `bottom_left`, `bottom_right` (20 px in from the edges), `center`, or `tiled`: two copies that move across the frame, harder to crop out. |
+| `opacity` | number | No | `0.3` | `0.05`-`1.0`. |
+| `font_size` | integer | No | `24` | Font size in points, `10`-`120`. |
+| `color` | string | No | `white` | `white`, `black`, `red`, `yellow` or `gray`. |
 
-### Response
-
-```json
-{
-  "output_url": "https://s1.fotohub.app/storage/v1/object/public/videos/processed/watermark_u4v3w2x1.mp4",
-  "usd_charged": 2,
-  "billing": {
-    "method": "wallet",
-    "usd_charged": 2,
-    "usd_charged": 0,
-  },
-  "watermark_type": "image",
-  "position": "bottom_right",
-  "duration_seconds": 45.0,
-  "processing_time_ms": 5200
-}
-```
+Response: the [common shape](#response-format), with `metadata: {"text": "...", "position": "..."}`.
 
 ### Code Examples
 
 ::: code-group
 
 ```python [Python]
-import requests
-
-API = "https://apis.fotohub.app/v1/video"
-H = {"Authorization": "Bearer fh_live_your_api_key"}
-
-def video_op(op, **body):
-    r = requests.post(f"{API}/{op}", headers=H, json=body, timeout=600)
-    r.raise_for_status()
-    return r.json()
-
-# Image watermark (logo)
 result = video_op("watermark",
-    video_url="https://example.com/client-preview.mp4",
-    watermark_type="image",
-    image_url="https://example.com/my-logo.png",
+    video_url="https://example.com/preview.mp4",
+    text="© 2026 Acme Studios",
     position="bottom_right",
-    opacity=0.6,
-    scale=0.12,
-    margin=30,
+    opacity=0.5,
+    font_size=28,
 )
-
-# Text watermark (copyright)
-result = video_op("watermark",
-    video_url="https://example.com/portfolio-piece.mp4",
-    watermark_type="text",
-    text="PREVIEW - example.com",
-    position="center",
-    opacity=0.3,
-    font_size=48,
-    rotation=-30,
-    repeat=True,
-)
-
 print(f"Watermarked: {result['output_url']}")
+
+# Tiled, for previews that should be hard to reuse
+result = video_op("watermark",
+    video_url="https://example.com/preview.mp4",
+    text="PREVIEW",
+    position="tiled",
+    opacity=0.25,
+    font_size=48,
+    color="gray",
+)
 ```
 
 ```typescript [TypeScript]
-const API = "https://apis.fotohub.app/v1/video";
-const H = { Authorization: "Bearer fh_live_your_api_key", "Content-Type": "application/json" };
-
-async function videoOp(op: string, body: Record<string, unknown>): Promise<any> {
-  const res = await fetch(`${API}/${op}`, { method: "POST", headers: H, body: JSON.stringify(body) });
-  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
-  return res.json();
-}
-
-// Image watermark (logo)
 const result = await videoOp("watermark", {
-  video_url: "https://example.com/client-preview.mp4",
-  watermark_type: "image",
-  image_url: "https://example.com/my-logo.png",
+  video_url: "https://example.com/preview.mp4",
+  text: "© 2026 Acme Studios",
   position: "bottom_right",
-  opacity: 0.6,
-  scale: 0.12,
-  margin: 30,
+  opacity: 0.5,
+  font_size: 28,
 });
-
-// Text watermark (copyright)
-const text = await videoOp("watermark", {
-  video_url: "https://example.com/portfolio-piece.mp4",
-  watermark_type: "text",
-  text: "PREVIEW - example.com",
-  position: "center",
-  opacity: 0.3,
-  font_size: 48,
-  rotation: -30,
-  repeat: true,
-});
-
 console.log(`Watermarked: ${result.output_url}`);
-```
 
-```go [Go]
-package main
-
-import (
-	"bytes"
-	"encoding/json"
-	"fmt"
-	"io"
-	"net/http"
-)
-
-func main() {
-	// Image watermark (logo)
-	payload := map[string]interface{}{
-		"video_url":      "https://example.com/client-preview.mp4",
-		"watermark_type": "image",
-		"image_url":      "https://example.com/my-logo.png",
-		"position":       "bottom_right",
-		"opacity":        0.6,
-		"scale":          0.12,
-		"margin":         30,
-	}
-	body, _ := json.Marshal(payload)
-
-	req, _ := http.NewRequest("POST", "https://apis.fotohub.app/v1/video/watermark", bytes.NewReader(body))
-	req.Header.Set("Authorization", "Bearer fh_live_your_api_key")
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, _ := http.DefaultClient.Do(req)
-	defer resp.Body.Close()
-	respBody, _ := io.ReadAll(resp.Body)
-
-	var result map[string]interface{}
-	json.Unmarshal(respBody, &result)
-	fmt.Printf("Watermarked: %s\n", result["output_url"])
-}
+// Tiled, for previews that should be hard to reuse
+const tiled = await videoOp("watermark", {
+  video_url: "https://example.com/preview.mp4",
+  text: "PREVIEW",
+  position: "tiled",
+  opacity: 0.25,
+  font_size: 48,
+  color: "gray",
+});
 ```
 
 ```bash [cURL]
@@ -1109,13 +648,11 @@ curl -X POST "https://apis.fotohub.app/v1/video/watermark" \
   -H "Authorization: Bearer fh_live_your_api_key" \
   -H "Content-Type: application/json" \
   -d '{
-    "video_url": "https://example.com/client-preview.mp4",
-    "watermark_type": "image",
-    "image_url": "https://example.com/my-logo.png",
+    "video_url": "https://example.com/preview.mp4",
+    "text": "© 2026 Acme Studios",
     "position": "bottom_right",
-    "opacity": 0.6,
-    "scale": 0.12,
-    "margin": 30
+    "opacity": 0.5,
+    "font_size": 28
   }'
 ```
 
@@ -1123,13 +660,13 @@ curl -X POST "https://apis.fotohub.app/v1/video/watermark" \
 
 ---
 
-## AI Upscale
+## Upscale
 
 ```
 POST /v1/video/upscale
 ```
 
-AI-powered video upscaling using deep learning super-resolution. Increases resolution by 2x or 4x while preserving detail and reducing artifacts. Ideal for restoring old footage or preparing content for large displays.
+Enlarge a video 2x, 3x or 4x. The default `standard` quality resamples every frame (Lanczos) and sharpens it, encoding H.264 with the audio copied unchanged: fast and predictable, but it does not invent new detail. For a generative upscale that restores detail, use `quality: "pro"` ([Upscale Pro](#upscale-pro-quality-pro)).
 
 ### Parameters
 
@@ -1144,117 +681,32 @@ AI-powered video upscaling using deep learning super-resolution. Increases resol
 
 Any other field is ignored.
 
-### Response
-
-```json
-{
-  "output_url": "https://s1.fotohub.app/storage/v1/object/public/videos/processed/upscale_y1z2a3b4.mp4",
-  "usd_charged": 4,
-  "billing": {
-    "method": "wallet",
-    "usd_charged": 4,
-    "usd_charged": 0,
-  },
-  "input_resolution": "960x540",
-  "output_resolution": "3840x2160",
-  "scale_factor": 4,
-  "model_used": "general",
-  "duration_seconds": 30.0,
-  "file_size_bytes": 125829120,
-  "processing_time_ms": 145000
-}
-```
+Response (`standard`): the [common shape](#response-format), with `metadata: {"scale": 2, "method": "lanczos"}`. The output is `scale` times the source width and height.
 
 ### Code Examples
 
 ::: code-group
 
 ```python [Python]
-import requests
-
-API = "https://apis.fotohub.app/v1/video"
-H = {"Authorization": "Bearer fh_live_your_api_key"}
-
-def video_op(op, **body):
-    r = requests.post(f"{API}/{op}", headers=H, json=body, timeout=600)
-    r.raise_for_status()
-    return r.json()
-
-# Upscale old 480p footage to 1080p (2x)
+# 480p footage to 960p (2x)
 result = video_op("upscale",
     video_url="https://example.com/old-video-480p.mp4",
     scale=2,
 )
 
 print(f"Upscaled: {result['output_url']}")
-print(f"Resolution: {result['input_resolution']} -> {result['output_resolution']}")
-
-# Upscale anime to 4K (4x)
-result = video_op("upscale",
-    video_url="https://example.com/anime-720p.mp4",
-    scale=4,
-)
+print(f"Scale: {result['metadata']['scale']}x")
 ```
 
 ```typescript [TypeScript]
-const API = "https://apis.fotohub.app/v1/video";
-const H = { Authorization: "Bearer fh_live_your_api_key", "Content-Type": "application/json" };
-
-async function videoOp(op: string, body: Record<string, unknown>): Promise<any> {
-  const res = await fetch(`${API}/${op}`, { method: "POST", headers: H, body: JSON.stringify(body) });
-  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
-  return res.json();
-}
-
-// Upscale old footage to 1080p
+// 480p footage to 960p (2x)
 const result = await videoOp("upscale", {
   video_url: "https://example.com/old-video-480p.mp4",
   scale: 2,
 });
 
 console.log(`Upscaled: ${result.output_url}`);
-console.log(`Resolution: ${result.input_resolution} -> ${result.output_resolution}`);
-
-// Upscale anime to 4K
-const anime = await videoOp("upscale", {
-  video_url: "https://example.com/anime-720p.mp4",
-  scale: 4,
-});
-```
-
-```go [Go]
-package main
-
-import (
-	"bytes"
-	"encoding/json"
-	"fmt"
-	"io"
-	"net/http"
-)
-
-func main() {
-	// Upscale old 480p footage to 1080p (2x)
-	payload := map[string]interface{}{
-		"video_url": "https://example.com/old-video-480p.mp4",
-		"scale":     2,
-	}
-	body, _ := json.Marshal(payload)
-
-	req, _ := http.NewRequest("POST", "https://apis.fotohub.app/v1/video/upscale", bytes.NewReader(body))
-	req.Header.Set("Authorization", "Bearer fh_live_your_api_key")
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, _ := http.DefaultClient.Do(req)
-	defer resp.Body.Close()
-	respBody, _ := io.ReadAll(resp.Body)
-
-	var result map[string]interface{}
-	json.Unmarshal(respBody, &result)
-	fmt.Printf("Upscaled: %s\n", result["output_url"])
-	fmt.Printf("Resolution: %s -> %s\n", result["input_resolution"], result["output_resolution"])
-	fmt.Printf("Scale: %.0fx\n", result["scale_factor"])
-}
+console.log(`Scale: ${result.metadata.scale}x`);
 ```
 
 ```bash [cURL]
@@ -1298,158 +750,102 @@ Full reference: [Upscale Pro](/api/upscale-pro).
 POST /v1/video/ai-director
 ```
 
-AI analyzes your video content and automatically creates a polished edit. The AI Director can trim dead air, cut to the beat of music, apply color grading, add transitions, and structure the video with a narrative flow. Ideal for turning raw footage into finished content.
+The AI Director has three modes, chosen with `mode`, which take different inputs:
+
+| `mode` | Input | Returns |
+|--------|-------|---------|
+| `plan` (default) | A text `prompt`. No video is read. | `plan`: a shot plan for a video you are going to make. No file. |
+| `remix` | Your `clip_urls` (and optional `music_url`) | `remix`: an edit plan for those clips. No file. |
+| `advanced-remix` | Your `clip_urls` (and optional `music_url`) | A rendered cut: `output_url`, `output_size`, `duration`, plus the `plan` it followed. |
+
+Every mode costs the same (see [Pricing](#pricing)). A missing `prompt` (plan) or `clip_urls` (remix modes), or a `style` from another mode's list, is refused with `400` before anything is charged.
 
 ### Parameters
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `video_url` | string | Yes | — | URL of the source video. Max 2GB. |
-| `video_urls` | array | No | `[]` | Additional video clips for AI to work with. Up to 10 URLs. The AI selects and orders the best segments. |
-| `style` | string | No | `auto` | Editing style: `auto` (AI decides), `cinematic` (slow, dramatic), `fast_paced` (quick cuts), `documentary` (clean, informative), `social` (vertical, engaging, TikTok/Reels), `music_video` (cut to beat). |
-| `music_url` | string | No | `null` | Background music URL. If provided, AI syncs cuts to beat. |
-| `target_duration` | number | No | `null` | Target output duration in seconds. AI trims to fit. If null, AI decides optimal length. |
-| `instructions` | string | No | `null` | Natural language instructions for the AI director (e.g. "Focus on the product shots, remove talking head segments, add cinematic color grade"). Max 500 characters. |
-| `include_subtitles` | boolean | No | `false` | Auto-generate and embed subtitles in the final edit. |
-| `output_format` | string | No | `mp4` | Output format: `mp4`, `mov`. |
-| `aspect_ratio` | string | No | `original` | Output aspect ratio: `original`, `16:9`, `9:16` (vertical), `1:1` (square), `4:5` (Instagram). |
+| `mode` | string | No | `plan` | `plan`, `remix` or `advanced-remix`. |
+| `prompt` | string | `plan` | — | What to plan, up to 4,000 characters. Used by `plan` only. |
+| `target_duration` | integer | No | `plan`: `30`; remix modes: chosen by the director | Target length in seconds, `1`-`3600`. |
+| `clip_urls` | array of strings | remix modes | — | Up to 50 public `https://` URLs of your clips. |
+| `music_url` | string | No | — | Public `https://` URL of a music track to cut to (remix modes). |
+| `style` | string | No | `remix`: `dynamic`; `advanced-remix`: `tiktok` | `plan`: free text. `remix`: `fast`, `slow`, `dynamic` or `chill`. `advanced-remix`: `tiktok`, `cinematic`, `highlight_reel`, `music_video`, `storyteller`, `glitch`, `vhs_retro`, `neon`, `hyperpop`, `drill` or `lofi`. |
+| `intensity` | number | No | `0.7` | Strength of speed ramps and zooms, `0.0`-`1.0` (`advanced-remix` only). |
+| `existing_media` | array of strings | No | — | Up to 50 items the plan should build around (`plan` only). |
 
 ### Response
 
+`advanced-remix`:
+
 ```json
 {
-  "output_url": "https://s1.fotohub.app/storage/v1/object/public/videos/processed/director_c5d6e7f8.mp4",
-  "usd_charged": 5,
-  "billing": {
-    "method": "wallet",
-    "usd_charged": 5,
-    "usd_charged": 0,
-  },
-  "edit_summary": "Created a 45-second cinematic edit from 3 clips. Applied teal-orange color grade, added crossfade transitions at beat drops, trimmed dead air segments.",
-  "scenes_used": 8,
-  "clips_analyzed": 3,
-  "output_duration_seconds": 45.0,
-  "input_total_duration_seconds": 180.0,
-  "effects_applied": ["color_grade:teal_orange", "transitions:crossfade", "trim", "audio_normalize"],
-  "processing_time_ms": 52000
+  "operation": "ai-director",
+  "cost_usd": 0.267953,
+  "currency": "USD",
+  "billing": {"cost_usd": 0.267953, "balance_usd": 18.15, "currency": "USD", "method": "wallet", "model": "prepaid"},
+  "mode": "advanced-remix",
+  "success": true,
+  "output_url": "https://s1.fotohub.app/storage/v1/object/public/videos/...",
+  "output_size": 48234112,
+  "duration": 58.4,
+  "plan": { "...": "the edit the director followed" }
 }
 ```
+
+`plan` and `remix` return the same charge fields, `mode` and `success`, plus `plan` or `remix` respectively, and no `output_url`.
 
 ### Code Examples
 
 ::: code-group
 
 ```python [Python]
-import requests
-
-API = "https://apis.fotohub.app/v1/video"
-H = {"Authorization": "Bearer fh_live_your_api_key"}
-
-def video_op(op, **body):
-    r = requests.post(f"{API}/{op}", headers=H, json=body, timeout=600)
-    r.raise_for_status()
-    return r.json()
-
-# Simple: let AI edit a long video into a short
-result = video_op("ai-director",
-    video_url="https://example.com/raw-footage-10min.mp4",
-    style="social",
-    target_duration=60,
-    aspect_ratio="9:16",
-    include_subtitles=True,
+# Plan a shoot from a prompt (no video needed)
+plan = video_op("ai-director",
+    mode="plan",
+    prompt="A 30-second launch teaser for a minimalist desk lamp, warm evening mood",
+    target_duration=30,
 )
+print(plan["plan"])
 
-print(f"AI edit: {result['output_url']}")
-print(f"Summary: {result['edit_summary']}")
-
-# Advanced: multi-clip with music and instructions
-result = video_op("ai-director",
-    video_url="https://example.com/main-interview.mp4",
-    video_urls=[
-        "https://example.com/broll-1.mp4",
-        "https://example.com/broll-2.mp4",
+# Render a cut from your clips, synced to music
+cut = video_op("ai-director",
+    mode="advanced-remix",
+    clip_urls=[
+        "https://example.com/clip-1.mp4",
+        "https://example.com/clip-2.mp4",
+        "https://example.com/clip-3.mp4",
     ],
     music_url="https://example.com/background-track.mp3",
-    style="documentary",
-    target_duration=120,
-    instructions="Keep the interview as the main thread. Cut to B-roll during pauses. Add lower-third text for speaker names.",
+    style="cinematic",
+    target_duration=45,
+    intensity=0.5,
 )
+print(f"AI edit: {cut['output_url']} ({cut['duration']}s)")
 ```
 
 ```typescript [TypeScript]
-const API = "https://apis.fotohub.app/v1/video";
-const H = { Authorization: "Bearer fh_live_your_api_key", "Content-Type": "application/json" };
-
-async function videoOp(op: string, body: Record<string, unknown>): Promise<any> {
-  const res = await fetch(`${API}/${op}`, { method: "POST", headers: H, body: JSON.stringify(body) });
-  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
-  return res.json();
-}
-
-// Let AI create a social media clip
-const result = await videoOp("ai-director", {
-  video_url: "https://example.com/raw-footage-10min.mp4",
-  style: "social",
-  target_duration: 60,
-  aspect_ratio: "9:16",
-  include_subtitles: true,
+// Plan a shoot from a prompt (no video needed)
+const plan = await videoOp("ai-director", {
+  mode: "plan",
+  prompt: "A 30-second launch teaser for a minimalist desk lamp, warm evening mood",
+  target_duration: 30,
 });
+console.log(plan.plan);
 
-console.log(`AI edit: ${result.output_url}`);
-console.log(`Summary: ${result.edit_summary}`);
-
-// Multi-clip documentary edit
-const doc = await videoOp("ai-director", {
-  video_url: "https://example.com/main-interview.mp4",
-  video_urls: [
-    "https://example.com/broll-1.mp4",
-    "https://example.com/broll-2.mp4",
+// Render a cut from your clips, synced to music
+const cut = await videoOp("ai-director", {
+  mode: "advanced-remix",
+  clip_urls: [
+    "https://example.com/clip-1.mp4",
+    "https://example.com/clip-2.mp4",
+    "https://example.com/clip-3.mp4",
   ],
   music_url: "https://example.com/background-track.mp3",
-  style: "documentary",
-  target_duration: 120,
-  instructions: "Keep the interview as the main thread. Cut to B-roll during pauses.",
+  style: "cinematic",
+  target_duration: 45,
+  intensity: 0.5,
 });
-```
-
-```go [Go]
-package main
-
-import (
-	"bytes"
-	"encoding/json"
-	"fmt"
-	"io"
-	"net/http"
-)
-
-func main() {
-	// Let AI create a social media clip
-	payload := map[string]interface{}{
-		"video_url":         "https://example.com/raw-footage-10min.mp4",
-		"style":             "social",
-		"target_duration":   60,
-		"aspect_ratio":      "9:16",
-		"include_subtitles": true,
-	}
-	body, _ := json.Marshal(payload)
-
-	req, _ := http.NewRequest("POST", "https://apis.fotohub.app/v1/video/ai-director", bytes.NewReader(body))
-	req.Header.Set("Authorization", "Bearer fh_live_your_api_key")
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, _ := http.DefaultClient.Do(req)
-	defer resp.Body.Close()
-	respBody, _ := io.ReadAll(resp.Body)
-
-	var result map[string]interface{}
-	json.Unmarshal(respBody, &result)
-	fmt.Printf("AI edit: %s\n", result["output_url"])
-	fmt.Printf("Summary: %s\n", result["edit_summary"])
-	fmt.Printf("Scenes used: %.0f\n", result["scenes_used"])
-	fmt.Printf("Duration: %.1fs (from %.1fs input)\n",
-		result["output_duration_seconds"], result["input_total_duration_seconds"])
-}
+console.log(`AI edit: ${cut.output_url} (${cut.duration}s)`);
 ```
 
 ```bash [cURL]
@@ -1457,11 +853,16 @@ curl -X POST "https://apis.fotohub.app/v1/video/ai-director" \
   -H "Authorization: Bearer fh_live_your_api_key" \
   -H "Content-Type: application/json" \
   -d '{
-    "video_url": "https://example.com/raw-footage-10min.mp4",
-    "style": "social",
-    "target_duration": 60,
-    "aspect_ratio": "9:16",
-    "include_subtitles": true
+    "mode": "advanced-remix",
+    "clip_urls": [
+      "https://example.com/clip-1.mp4",
+      "https://example.com/clip-2.mp4",
+      "https://example.com/clip-3.mp4"
+    ],
+    "music_url": "https://example.com/background-track.mp3",
+    "style": "cinematic",
+    "target_duration": 45,
+    "intensity": 0.5
   }'
 ```
 
@@ -1642,19 +1043,19 @@ Refusals before the charge end their message with "Your wallet was not charged f
 
 ## Pricing
 
-All video editing operations run on FOTOhub FFmpeg GPU nodes and are billed flat per operation in USD:
+The editing operations are billed flat per call in USD:
 
 | Operation | Price Key | USD Cost | Description |
 |-----------|-----------|---------:|-------------|
-| Transcode | `video_transcode` | $0.053591 | Format/codec conversion, resolution change |
+| Transcode | `video_transcode` | $0.053591 | Container, codec, quality, resolution |
 | Merge | `video_merge` | $0.107181 | Concatenate multiple video clips |
-| Speed | `video_speed` | $0.107181 | Speed adjustment (0.25x–4.0x) |
-| Stabilize | `video_stabilize` | $0.160772 | Video stabilization and jitter reduction |
-| Subtitles | `video_subtitles` | $0.160772 | Subtitle burn-in with styling |
-| Effects | `video_effects` | $0.107181 | Visual filters, color adjustments |
-| Watermark | `video_watermark` | $0.107181 | Logo/watermark overlay |
-| AI Upscale | `video_upscale` | $0.214362 | AI super-resolution (up to 4K) |
-| AI Director | `video_ai_director` | $0.267953 | Automated pacing, scene cuts, layout |
+| Speed | `video_speed` | $0.107181 | Speed change, 0.1x-10x |
+| Stabilize | `video_stabilize` | $0.160772 | Camera-shake removal |
+| Subtitles | `video_subtitles` | $0.160772 | Burn in your SRT subtitles |
+| Effects | `video_effects` | $0.107181 | Colour adjustments and looks |
+| Watermark | `video_watermark` | $0.107181 | Text watermark |
+| Upscale (`standard`) | `video_upscale` | $0.214362 | 2x-4x resampling; `pro` is priced per second, see [Upscale Pro](/api/upscale-pro#pricing) |
+| AI Director | `video_ai_director` | $0.267953 | Any mode: plan, remix or rendered remix |
 
 **Billing notes:**
 - Billed directly from your prepaid USD wallet at 1:1 pass-through cost.
@@ -1708,78 +1109,47 @@ Exceeding the limit returns HTTP 429 with a `Retry-After` header (seconds until 
 
 ## Supported Formats
 
-**Input:**
-- MP4 (.mp4) — H.264, H.265
-- MOV (.mov) — ProRes, H.264
-- WebM (.webm) — VP8, VP9
-- MKV (.mkv) — H.264, H.265, VP9
-- AVI (.avi) — legacy support
-- Maximum file size: 2GB
-- Maximum duration: 60 minutes (Free), 180 minutes (paid tiers)
-- Maximum resolution: 4K (3840x2160) input, 8K output for upscale
+**Input:** any common video file at a public `https://` URL (MP4, MOV, WebM, MKV and the like). See [URL refused (400)](/api/errors#url-refused-400) for what a URL must look like.
 
 **Output:**
-- MP4 — universal compatibility (default)
-- MOV — professional workflows (ProRes-compatible)
-- WebM — web-optimized, smaller files
+
+| Operation | Formats |
+|-----------|---------|
+| Transcode | `mp4`, `mov`, `gif`, `prores` (`.mov`); `webm` with `codec: "vp9"` for a source without audio |
+| Merge, Effects | `mp4`, `mov` |
+| Speed, Stabilize, Subtitles, Watermark, Upscale, AI Director | MP4 |
 
 ---
 
 ## Error Responses
 
-### 400 — Invalid Input
+| Status | When | Charged? |
+|--------|------|----------|
+| `400` | `url_blocked`: a URL is not a public `https://` URL (`field` names it, e.g. `video_urls[1]`). AI Director: missing `prompt` / `clip_urls`, or a `style` not valid for the `mode`. | No |
+| `402` | `insufficient_funds`: the wallet cannot pay for the call. See [402 Payment Required](/api/errors#_402-payment-required). | No |
+| `422` | Request validation: a wrong type, a value out of range or not in the listed set. | No |
+| `400`, `402`, `413`, `422` | The video could not be processed as asked (for example unreadable input, or subtitles that are not SRT). The message starts with `Video processing failed:`. | Refunded |
+| `502` | The processing service could not be reached, failed, or produced no file. | Refunded |
+
+When a call is refunded, the message ends with "Your wallet was not charged for this request."
 
 ```json
 {
-  "detail": "Invalid parameter: speed must be between 0.1 and 8.0"
+  "detail": "Video processing failed: ... Your wallet was not charged for this request."
 }
 ```
 
-### 402 — Insufficient Funds
-
 ```json
 {
-  "detail": "Insufficient credits. Required: 4, available: 2. Top up at fotohub.app/billing"
-}
-```
-
-### 413 — Video Too Large
-
-```json
-{
-  "detail": "Video file too large (max 2GB)"
-}
-```
-
-### 422 — Unsupported Format
-
-```json
-{
-  "detail": "Unsupported input format: .flv. Supported: mp4, mov, webm, mkv, avi"
-}
-```
-
-### 502 — Processing Failed
-
-```json
-{
-  "detail": "Video processing failed: codec error during transcode"
-}
-```
-
-### 503 — Service Unavailable
-
-```json
-{
-  "detail": "Video processing service temporarily unavailable"
-}
-```
-
-### 504 — Timeout
-
-```json
-{
-  "detail": "Video processing timed out (max 10 minutes)"
+  "detail": [
+    {
+      "type": "less_than_equal",
+      "loc": ["body", "speed"],
+      "msg": "Input should be less than or equal to 10",
+      "input": 16,
+      "ctx": {"le": 10.0}
+    }
+  ]
 }
 ```
 
@@ -1803,511 +1173,153 @@ See [Upscale Pro](/api/upscale-pro) for the full contract.
 
 ## Combined Workflow Examples
 
+Each operation takes a URL and returns a URL, so the `output_url` of one step is the `video_url` of the next. The examples use the helpers from [Calling the endpoints](#calling-the-endpoints).
+
 ### Full Post-Production Pipeline
 
-Process raw footage through multiple operations in sequence to produce a polished final video.
+Stabilize, grade, subtitle and brand raw footage.
 
 ::: code-group
 
 ```python [Python]
-import requests
-
-API = "https://apis.fotohub.app/v1/video"
-H = {"Authorization": "Bearer fh_live_your_api_key"}
-
-def video_op(op, **body):
-    r = requests.post(f"{API}/{op}", headers=H, json=body, timeout=600)
-    r.raise_for_status()
-    return r.json()
-
-source = "https://example.com/raw-footage.mov"
+srt = open("captions.srt", encoding="utf-8").read()
 
 # Step 1: Stabilize shaky footage
-stabilized = video_op("stabilize",
-    video_url=source,
-    strength="medium",
-    smoothness=0.8,
+step1 = video_op("stabilize",
+    video_url="https://example.com/raw-handheld.mp4",
+    preset="smooth",
 )
-print(f"Stabilized: {stabilized['output_url']}")
 
-# Step 2: Apply cinematic color grade and effects
-styled = video_op("effects",
-    video_url=stabilized['output_url'],
-    effects=[
-        {"type": "color_grade", "preset": "teal_orange"},
-        {"type": "vignette", "intensity": 0.3},
-        {"type": "film_grain", "intensity": 0.15, "size": "fine"},
-    ],
+# Step 2: Cinematic look
+step2 = video_op("effects",
+    video_url=step1["output_url"],
+    preset="cinematic",
+    contrast=1.1,
+    sharpen=0.5,
 )
-print(f"Styled: {styled['output_url']}")
 
-# Step 3: Add subtitles
-subtitled = video_op("subtitles",
-    video_url=styled['output_url'],
-    style="bold",
-    font_size=24,
-    position="bottom",
+# Step 3: Burn in your subtitles
+step3 = video_op("subtitles",
+    video_url=step2["output_url"],
+    srt_content=srt,
+    font_size=28,
 )
-print(f"Subtitled: {subtitled['output_url']}")
 
-# Step 4: Add branding watermark
+# Step 4: Text watermark
 final = video_op("watermark",
-    video_url=subtitled['output_url'],
-    watermark_type="image",
-    image_url="https://example.com/logo.png",
-    position="top_right",
-    opacity=0.5,
-    scale=0.08,
+    video_url=step3["output_url"],
+    text="© Acme Studios",
+    position="bottom_right",
+    opacity=0.4,
 )
 print(f"Final: {final['output_url']}")
-# Total credits: 3 + 2 + 3 + 2 = 10
+# Credits: 3 + 2 + 3 + 2 = 10
 ```
 
 ```typescript [TypeScript]
-const API = "https://apis.fotohub.app/v1/video";
-const H = { Authorization: "Bearer fh_live_your_api_key", "Content-Type": "application/json" };
+import { readFileSync } from "node:fs";
 
-async function videoOp(op: string, body: Record<string, unknown>): Promise<any> {
-  const res = await fetch(`${API}/${op}`, { method: "POST", headers: H, body: JSON.stringify(body) });
-  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
-  return res.json();
-}
+const srt = readFileSync("captions.srt", "utf-8");
 
-const source = "https://example.com/raw-footage.mov";
-
-// Step 1: Stabilize
-const stabilized = await videoOp("stabilize", {
-  video_url: source,
-  strength: "medium",
-  smoothness: 0.8,
-});
-
-// Step 2: Color grade + effects
-const styled = await videoOp("effects", {
-  video_url: stabilized.output_url,
-  effects: [
-    { type: "color_grade", preset: "teal_orange" },
-    { type: "vignette", intensity: 0.3 },
-    { type: "film_grain", intensity: 0.15, size: "fine" },
-  ],
-});
-
-// Step 3: Subtitles
-const subtitled = await videoOp("subtitles", {
-  video_url: styled.output_url,
-  style: "bold",
-  font_size: 24,
-  position: "bottom",
-});
-
-// Step 4: Watermark
+const step1 = await videoOp("stabilize", { video_url: "https://example.com/raw-handheld.mp4", preset: "smooth" });
+const step2 = await videoOp("effects", { video_url: step1.output_url, preset: "cinematic", contrast: 1.1, sharpen: 0.5 });
+const step3 = await videoOp("subtitles", { video_url: step2.output_url, srt_content: srt, font_size: 28 });
 const final = await videoOp("watermark", {
-  video_url: subtitled.output_url,
-  watermark_type: "image",
-  image_url: "https://example.com/logo.png",
-  position: "top_right",
-  opacity: 0.5,
-  scale: 0.08,
+  video_url: step3.output_url,
+  text: "© Acme Studios",
+  position: "bottom_right",
+  opacity: 0.4,
 });
-
 console.log(`Final: ${final.output_url}`);
-```
-
-```go [Go]
-package main
-
-import (
-	"bytes"
-	"encoding/json"
-	"fmt"
-	"io"
-	"net/http"
-)
-
-func postVideo(endpoint string, payload map[string]interface{}) map[string]interface{} {
-	body, _ := json.Marshal(payload)
-	req, _ := http.NewRequest("POST", "https://apis.fotohub.app"+endpoint, bytes.NewReader(body))
-	req.Header.Set("Authorization", "Bearer fh_live_your_api_key")
-	req.Header.Set("Content-Type", "application/json")
-	resp, _ := http.DefaultClient.Do(req)
-	defer resp.Body.Close()
-	respBody, _ := io.ReadAll(resp.Body)
-	var result map[string]interface{}
-	json.Unmarshal(respBody, &result)
-	return result
-}
-
-func main() {
-	source := "https://example.com/raw-footage.mov"
-
-	// Step 1: Stabilize
-	stabilized := postVideo("/v1/video/stabilize", map[string]interface{}{
-		"video_url":  source,
-		"strength":   "medium",
-		"smoothness": 0.8,
-	})
-
-	// Step 2: Effects
-	styled := postVideo("/v1/video/effects", map[string]interface{}{
-		"video_url": stabilized["output_url"],
-		"effects": []map[string]interface{}{
-			{"type": "color_grade", "preset": "teal_orange"},
-			{"type": "vignette", "intensity": 0.3},
-			{"type": "film_grain", "intensity": 0.15, "size": "fine"},
-		},
-	})
-
-	// Step 3: Subtitles
-	subtitled := postVideo("/v1/video/subtitles", map[string]interface{}{
-		"video_url": styled["output_url"],
-		"style":     "bold",
-		"font_size": 24,
-		"position":  "bottom",
-	})
-
-	// Step 4: Watermark
-	final := postVideo("/v1/video/watermark", map[string]interface{}{
-		"video_url":      subtitled["output_url"],
-		"watermark_type": "image",
-		"image_url":      "https://example.com/logo.png",
-		"position":       "top_right",
-		"opacity":        0.5,
-		"scale":          0.08,
-	})
-
-	fmt.Printf("Final: %s\n", final["output_url"])
-}
-```
-
-```bash [cURL]
-# Step 1: Stabilize
-STAB=$(curl -s -X POST "https://apis.fotohub.app/v1/video/stabilize" \
-  -H "Authorization: Bearer fh_live_your_api_key" \
-  -H "Content-Type: application/json" \
-  -d '{"video_url": "https://example.com/raw-footage.mov", "strength": "medium"}')
-STAB_URL=$(echo $STAB | jq -r '.output_url')
-
-# Step 2: Effects
-STYLED=$(curl -s -X POST "https://apis.fotohub.app/v1/video/effects" \
-  -H "Authorization: Bearer fh_live_your_api_key" \
-  -H "Content-Type: application/json" \
-  -d "{\"video_url\": \"$STAB_URL\", \"effects\": [{\"type\": \"color_grade\", \"preset\": \"teal_orange\"}]}")
-STYLED_URL=$(echo $STYLED | jq -r '.output_url')
-
-# Step 3: Subtitles
-SUBBED=$(curl -s -X POST "https://apis.fotohub.app/v1/video/subtitles" \
-  -H "Authorization: Bearer fh_live_your_api_key" \
-  -H "Content-Type: application/json" \
-  -d "{\"video_url\": \"$STYLED_URL\", \"style\": \"bold\"}")
-SUBBED_URL=$(echo $SUBBED | jq -r '.output_url')
-
-# Step 4: Watermark
-FINAL=$(curl -s -X POST "https://apis.fotohub.app/v1/video/watermark" \
-  -H "Authorization: Bearer fh_live_your_api_key" \
-  -H "Content-Type: application/json" \
-  -d "{\"video_url\": \"$SUBBED_URL\", \"watermark_type\": \"image\", \"image_url\": \"https://example.com/logo.png\", \"position\": \"top_right\"}")
-echo $FINAL | jq '.output_url'
+// Credits: 3 + 2 + 3 + 2 = 10
 ```
 
 :::
-
----
 
 ### Batch Transcode for Multi-Platform Delivery
 
-Generate multiple output versions optimized for different platforms.
-
 ::: code-group
 
 ```python [Python]
-import requests
-
-API = "https://apis.fotohub.app/v1/video"
-H = {"Authorization": "Bearer fh_live_your_api_key"}
-
-def video_op(op, **body):
-    r = requests.post(f"{API}/{op}", headers=H, json=body, timeout=600)
-    r.raise_for_status()
-    return r.json()
-
 source = "https://example.com/master-4k.mov"
 
-# Platform-specific presets
-platforms = [
-    {"name": "YouTube 4K", "resolution": "4k", "codec": "h265", "bitrate": "35M"},
-    {"name": "YouTube 1080p", "resolution": "1080p", "codec": "h264", "bitrate": "12M"},
-    {"name": "Twitter/X", "resolution": "720p", "codec": "h264", "bitrate": "5M"},
-    {"name": "Web (VP9)", "resolution": "1080p", "codec": "vp9", "format": "webm"},
+targets = [
+    {"name": "4K archive (H.265)", "output_format": "mp4", "codec": "h265", "quality": "ultra"},
+    {"name": "1080p web (H.264)", "output_format": "mp4", "resolution": "1080p", "quality": "high"},
+    {"name": "720p mobile", "output_format": "mp4", "resolution": "720p", "quality": "standard"},
+    {"name": "Edit master (ProRes)", "output_format": "prores"},
+    {"name": "GIF preview", "output_format": "gif"},
 ]
 
-results = []
-for platform in platforms:
-    result = video_op("transcode",
-        video_url=source,
-        format=platform.get("format", "mp4"),
-        codec=platform["codec"],
-        resolution=platform["resolution"],
-        bitrate=platform.get("bitrate", "auto"),
-    )
-    results.append({"name": platform["name"], "url": result['output_url'], "size": result['file_size_bytes']})
-    print(f"{platform['name']}: {result['output_url']} ({result['file_size_bytes'] / 1024 / 1024:.1f} MB)")
-
-print(f"\nTotal USD charged: {len(platforms)} (1 per transcode)")
+for t in targets:
+    name = t.pop("name")
+    r = video_op("transcode", video_url=source, **t)
+    print(f"{name}: {r['output_url']} ({r['output_size'] / 1024 / 1024:.1f} MB)")
+# Credits: 5 x 1 = 5
 ```
 
 ```typescript [TypeScript]
-const API = "https://apis.fotohub.app/v1/video";
-const H = { Authorization: "Bearer fh_live_your_api_key", "Content-Type": "application/json" };
-
-async function videoOp(op: string, body: Record<string, unknown>): Promise<any> {
-  const res = await fetch(`${API}/${op}`, { method: "POST", headers: H, body: JSON.stringify(body) });
-  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
-  return res.json();
-}
-
 const source = "https://example.com/master-4k.mov";
 
-const platforms = [
-  { name: "YouTube 4K", resolution: "4k", codec: "h265", bitrate: "35M" },
-  { name: "YouTube 1080p", resolution: "1080p", codec: "h264", bitrate: "12M" },
-  { name: "Twitter/X", resolution: "720p", codec: "h264", bitrate: "5M" },
-  { name: "Web (VP9)", resolution: "1080p", codec: "vp9", format: "webm" },
+const targets = [
+  { name: "4K archive (H.265)", output_format: "mp4", codec: "h265", quality: "ultra" },
+  { name: "1080p web (H.264)", output_format: "mp4", resolution: "1080p", quality: "high" },
+  { name: "720p mobile", output_format: "mp4", resolution: "720p", quality: "standard" },
+  { name: "Edit master (ProRes)", output_format: "prores" },
+  { name: "GIF preview", output_format: "gif" },
 ];
 
-const results = await Promise.all(
-  platforms.map(p =>
-    videoOp("transcode", {
-      video_url: source,
-      format: p.format ?? "mp4",
-      codec: p.codec,
-      resolution: p.resolution,
-      bitrate: p.bitrate ?? "auto",
-    })
-  )
-);
-
-results.forEach((r, i) => {
-  console.log(`${platforms[i].name}: ${r.output_url} (${(r.file_size_bytes / 1024 / 1024).toFixed(1)} MB)`);
-});
-```
-
-```go [Go]
-package main
-
-import (
-	"bytes"
-	"encoding/json"
-	"fmt"
-	"io"
-	"net/http"
-)
-
-func main() {
-	source := "https://example.com/master-4k.mov"
-
-	platforms := []map[string]string{
-		{"name": "YouTube 4K", "resolution": "4k", "codec": "h265", "bitrate": "35M", "format": "mp4"},
-		{"name": "YouTube 1080p", "resolution": "1080p", "codec": "h264", "bitrate": "12M", "format": "mp4"},
-		{"name": "Twitter/X", "resolution": "720p", "codec": "h264", "bitrate": "5M", "format": "mp4"},
-		{"name": "Web (VP9)", "resolution": "1080p", "codec": "vp9", "bitrate": "auto", "format": "webm"},
-	}
-
-	for _, p := range platforms {
-		payload := map[string]interface{}{
-			"video_url":  source,
-			"format":     p["format"],
-			"codec":      p["codec"],
-			"resolution": p["resolution"],
-			"bitrate":    p["bitrate"],
-		}
-		body, _ := json.Marshal(payload)
-
-		req, _ := http.NewRequest("POST", "https://apis.fotohub.app/v1/video/transcode", bytes.NewReader(body))
-		req.Header.Set("Authorization", "Bearer fh_live_your_api_key")
-		req.Header.Set("Content-Type", "application/json")
-
-		resp, _ := http.DefaultClient.Do(req)
-		respBody, _ := io.ReadAll(resp.Body)
-		resp.Body.Close()
-
-		var result map[string]interface{}
-		json.Unmarshal(respBody, &result)
-		fmt.Printf("%s: %s (%.1f MB)\n", p["name"], result["output_url"],
-			result["file_size_bytes"].(float64)/1024/1024)
-	}
+for (const { name, ...body } of targets) {
+  const r = await videoOp("transcode", { video_url: source, ...body });
+  console.log(`${name}: ${r.output_url} (${(r.output_size / 1024 / 1024).toFixed(1)} MB)`);
 }
-```
-
-```bash [cURL]
-SOURCE="https://example.com/master-4k.mov"
-
-# YouTube 4K
-curl -s -X POST "https://apis.fotohub.app/v1/video/transcode" \
-  -H "Authorization: Bearer fh_live_your_api_key" \
-  -H "Content-Type: application/json" \
-  -d "{\"video_url\": \"$SOURCE\", \"codec\": \"h265\", \"resolution\": \"4k\", \"bitrate\": \"35M\"}" | jq '{url: .output_url, size_mb: (.file_size_bytes / 1048576)}'
-
-# YouTube 1080p
-curl -s -X POST "https://apis.fotohub.app/v1/video/transcode" \
-  -H "Authorization: Bearer fh_live_your_api_key" \
-  -H "Content-Type: application/json" \
-  -d "{\"video_url\": \"$SOURCE\", \"codec\": \"h264\", \"resolution\": \"1080p\", \"bitrate\": \"12M\"}" | jq '{url: .output_url, size_mb: (.file_size_bytes / 1048576)}'
-
-# Web VP9
-curl -s -X POST "https://apis.fotohub.app/v1/video/transcode" \
-  -H "Authorization: Bearer fh_live_your_api_key" \
-  -H "Content-Type: application/json" \
-  -d "{\"video_url\": \"$SOURCE\", \"format\": \"webm\", \"codec\": \"vp9\", \"resolution\": \"1080p\"}" | jq '{url: .output_url, size_mb: (.file_size_bytes / 1048576)}'
+// Credits: 5 x 1 = 5
 ```
 
 :::
 
----
-
 ### Highlight Reel with AI Director + Upscale
 
-Let AI select the best moments from raw footage, then upscale the result.
+Render a cut from your clips, then enlarge it.
 
 ::: code-group
 
 ```python [Python]
-import requests
-
-API = "https://apis.fotohub.app/v1/video"
-H = {"Authorization": "Bearer fh_live_your_api_key"}
-
-def video_op(op, **body):
-    r = requests.post(f"{API}/{op}", headers=H, json=body, timeout=600)
-    r.raise_for_status()
-    return r.json()
-
-# AI selects best moments and creates highlight reel
-highlights = video_op("ai-director",
-    video_url="https://example.com/event-footage-2hr.mp4",
-    style="fast_paced",
-    target_duration=90,
+reel = video_op("ai-director",
+    mode="advanced-remix",
+    clip_urls=[
+        "https://example.com/event-1.mp4",
+        "https://example.com/event-2.mp4",
+        "https://example.com/event-3.mp4",
+    ],
     music_url="https://example.com/upbeat-track.mp3",
-    instructions="Pick the most energetic and visually striking moments. Cut to the beat.",
+    style="highlight_reel",
+    target_duration=60,
 )
-print(f"AI highlight: {highlights['output_url']}")
-print(f"Summary: {highlights['edit_summary']}")
+print(f"Highlight reel: {reel['output_url']}")
 
-# Upscale the 720p highlight reel to 4K
-upscaled = video_op("upscale",
-    video_url=highlights['output_url'],
-    scale=4,
-    model="general",
-    denoise=True,
-    sharpen=0.4,
-)
-print(f"4K version: {upscaled['output_url']}")
-print(f"Resolution: {upscaled['input_resolution']} -> {upscaled['output_resolution']}")
-# Total credits: 5 (director) + 4 (upscale) = 9
+big = video_op("upscale", video_url=reel["output_url"], scale=2)
+print(f"2x version: {big['output_url']}")
+# Credits: 5 (director) + 4 (upscale) = 9
 ```
 
 ```typescript [TypeScript]
-const API = "https://apis.fotohub.app/v1/video";
-const H = { Authorization: "Bearer fh_live_your_api_key", "Content-Type": "application/json" };
-
-async function videoOp(op: string, body: Record<string, unknown>): Promise<any> {
-  const res = await fetch(`${API}/${op}`, { method: "POST", headers: H, body: JSON.stringify(body) });
-  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
-  return res.json();
-}
-
-// AI highlight reel
-const highlights = await videoOp("ai-director", {
-  video_url: "https://example.com/event-footage-2hr.mp4",
-  style: "fast_paced",
-  target_duration: 90,
+const reel = await videoOp("ai-director", {
+  mode: "advanced-remix",
+  clip_urls: [
+    "https://example.com/event-1.mp4",
+    "https://example.com/event-2.mp4",
+    "https://example.com/event-3.mp4",
+  ],
   music_url: "https://example.com/upbeat-track.mp3",
-  instructions: "Pick the most energetic and visually striking moments. Cut to the beat.",
+  style: "highlight_reel",
+  target_duration: 60,
 });
+console.log(`Highlight reel: ${reel.output_url}`);
 
-console.log(`AI highlight: ${highlights.output_url}`);
-
-// Upscale to 4K
-const upscaled = await videoOp("upscale", {
-  video_url: highlights.output_url,
-  scale: 4,
-  model: "general",
-  denoise: true,
-  sharpen: 0.4,
-});
-
-console.log(`4K version: ${upscaled.output_url}`);
-console.log(`Resolution: ${upscaled.input_resolution} -> ${upscaled.output_resolution}`);
-```
-
-```go [Go]
-package main
-
-import (
-	"bytes"
-	"encoding/json"
-	"fmt"
-	"io"
-	"net/http"
-)
-
-func post(endpoint string, payload map[string]interface{}) map[string]interface{} {
-	body, _ := json.Marshal(payload)
-	req, _ := http.NewRequest("POST", "https://apis.fotohub.app"+endpoint, bytes.NewReader(body))
-	req.Header.Set("Authorization", "Bearer fh_live_your_api_key")
-	req.Header.Set("Content-Type", "application/json")
-	resp, _ := http.DefaultClient.Do(req)
-	defer resp.Body.Close()
-	respBody, _ := io.ReadAll(resp.Body)
-	var result map[string]interface{}
-	json.Unmarshal(respBody, &result)
-	return result
-}
-
-func main() {
-	// AI highlight reel
-	highlights := post("/v1/video/ai-director", map[string]interface{}{
-		"video_url":       "https://example.com/event-footage-2hr.mp4",
-		"style":           "fast_paced",
-		"target_duration": 90,
-		"music_url":       "https://example.com/upbeat-track.mp3",
-		"instructions":    "Pick the most energetic moments. Cut to the beat.",
-	})
-	fmt.Printf("AI highlight: %s\n", highlights["output_url"])
-
-	// Upscale to 4K
-	upscaled := post("/v1/video/upscale", map[string]interface{}{
-		"video_url": highlights["output_url"],
-		"scale":     4,
-		"model":     "general",
-		"denoise":   true,
-		"sharpen":   0.4,
-	})
-	fmt.Printf("4K version: %s\n", upscaled["output_url"])
-	fmt.Printf("Resolution: %s -> %s\n", upscaled["input_resolution"], upscaled["output_resolution"])
-}
-```
-
-```bash [cURL]
-# Step 1: AI Director highlight reel
-HIGHLIGHTS=$(curl -s -X POST "https://apis.fotohub.app/v1/video/ai-director" \
-  -H "Authorization: Bearer fh_live_your_api_key" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "video_url": "https://example.com/event-footage-2hr.mp4",
-    "style": "fast_paced",
-    "target_duration": 90,
-    "music_url": "https://example.com/upbeat-track.mp3",
-    "instructions": "Pick the most energetic moments. Cut to the beat."
-  }')
-HIGHLIGHT_URL=$(echo $HIGHLIGHTS | jq -r '.output_url')
-echo "AI highlight: $HIGHLIGHT_URL"
-
-# Step 2: Upscale to 4K
-curl -s -X POST "https://apis.fotohub.app/v1/video/upscale" \
-  -H "Authorization: Bearer fh_live_your_api_key" \
-  -H "Content-Type: application/json" \
-  -d "{\"video_url\": \"$HIGHLIGHT_URL\", \"scale\": 4, \"model\": \"general\", \"denoise\": true}" \
-  | jq '{url: .output_url, resolution: .output_resolution}'
+const big = await videoOp("upscale", { video_url: reel.output_url, scale: 2 });
+console.log(`2x version: ${big.output_url}`);
+// Credits: 5 (director) + 4 (upscale) = 9
 ```
 
 :::
@@ -2316,40 +1328,21 @@ curl -s -X POST "https://apis.fotohub.app/v1/video/upscale" \
 
 ## Performance Tips
 
-### Optimize Processing Speed
-
-- **Prefer H.264 over H.265 for intermediate files** — H.264 encodes faster. Use H.265 only for final delivery where file size matters.
-- **Use `auto` bitrate** when you do not have specific distribution requirements. The encoder selects optimal quality.
-- **Process at native resolution** until the final step. Avoid unnecessary upscale/downscale in intermediate operations.
-- **Use webhooks** instead of polling for long-running operations like AI Director or upscale to avoid holding open connections.
-
-### Reduce API Costs
-
-- **Combine operations** — Use AI Director instead of separate stabilize + effects + speed + trim calls when you want AI-driven editing.
-- **Skip redundant transcodes** — If your source is already MP4/H.264 and you only need effects, skip the transcode step.
-- **Use effects array** — Apply multiple visual effects in a single `/effects` call (2 credits total) instead of separate calls per effect.
-- **Batch merge** — Concatenate all clips in one `/merge` call (2 credits) instead of merging pairs incrementally.
-
-### File Size Optimization
-
-| Target | Recommended Settings |
-|--------|---------------------|
-| Web streaming | H.264, 1080p, 5-8M bitrate, MP4 |
-| Social media | H.264, 720p-1080p, 5M bitrate, MP4 |
-| Archive | H.265, original resolution, 15-20M, MKV |
-| Mobile delivery | H.264, 720p, 3M bitrate, MP4 |
-| High-quality display | H.265, 4K, 20-35M, MOV |
+- **Use a long client timeout.** Every operation answers only when the file is ready: up to 15 minutes for stabilize, upscale, AI Director and effects with `stabilize: true`.
+- **`draft` quality for intermediate steps.** `transcode` and `effects` take `quality`; encode the final step at `high` or `ultra`.
+- **One `effects` call, many adjustments.** `preset`, colour, sharpen, blur, denoise and even stabilize go into a single call (2 credits).
+- **One `merge` call for all clips.** Up to 20 clips in one call (2 credits) instead of merging pairs.
+- **Skip redundant transcodes.** The other operations read any common video format directly.
 
 ### Common Workflow Patterns
 
-| Workflow | Operations | Credits | Time Estimate |
-|----------|-----------|---------|---------------|
-| Quick social clip | Speed + Effects + Subtitles | 7 | ~30s |
-| Professional edit | Stabilize + Effects + Subtitles + Watermark | 10 | ~60s |
-| Full AI pipeline | AI Director + Upscale | 9 | ~3-5min |
-| Multi-platform delivery | 4x Transcode | 4 | ~30s |
-| Film restoration | Upscale + Stabilize + Effects | 9 | ~5-8min |
-| Event highlight reel | Merge + Speed + Effects + Subtitles | 9 | ~45s |
+| Workflow | Operations | Credits |
+|----------|-----------|---------|
+| Quick social clip | Speed + Effects + Subtitles | 7 |
+| Professional edit | Stabilize + Effects + Subtitles + Watermark | 10 |
+| AI highlight reel | AI Director (`advanced-remix`) + Upscale | 9 |
+| Multi-platform delivery | 4x Transcode | 4 |
+| Event recap | Merge + Speed + Effects + Subtitles | 9 |
 
 ---
 
@@ -2357,31 +1350,29 @@ curl -s -X POST "https://apis.fotohub.app/v1/video/upscale" \
 
 ### Content Creators
 
-- Turn 10-minute vlogs into 60-second social clips with AI Director
-- Add animated captions for TikTok/Reels engagement
-- Apply consistent brand color grading across all content
-- Generate platform-specific versions (9:16, 16:9, 1:1) in one batch
+- Turn your clips into a music-synced cut with the AI Director (`advanced-remix`)
+- Burn in captions you already have (SRT) for silent autoplay
+- Apply a consistent colour look across all content with one `effects` preset
+- Produce several delivery formats from one master with `transcode`
 
 ### Film & Video Production
 
-- Stabilize handheld footage without expensive hardware
-- Apply film grain and color grading for cinematic look
-- Upscale archival footage for modern 4K displays
-- Merge multi-camera edits with smooth transitions
+- Stabilize handheld footage
+- Plan a shoot from a brief with the AI Director (`plan`)
+- Enlarge archival footage, or restore detail with [Upscale Pro](/api/upscale-pro)
+- Join multi-part edits with transitions
 
 ### E-Commerce & Marketing
 
-- Add product watermarks for preview videos
-- Generate translated subtitles for international markets
-- Speed up product demos for attention-grabbing ads
-- Create highlight reels from event recordings
+- Add a text watermark to preview videos
+- Speed up product demos, or slow down the hero moment
+- Build highlight reels from event recordings
 
 ### Education & Corporate
 
-- Auto-generate subtitles for accessibility compliance
+- Burn in subtitles for accessibility
 - Merge lecture segments with transitions
-- Stabilize presentation recordings from webcams
-- Add logo watermarks to training videos
+- Stabilize presentation recordings
 
 ---
 

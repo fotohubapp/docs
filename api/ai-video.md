@@ -62,7 +62,7 @@ Optional on every `POST`. Send the `quote.credits` you showed to the user (for d
 }
 ```
 
-A value that is not a finite number is refused the same way, echoing what you sent. Without `quote_credits` there is no check. See [Price changed (409)](/api/errors#price-changed-409).
+`quote_credits` must be a JSON number: any other value (a word, an object) is rejected by request validation with `422`, before anything is charged. Without `quote_credits` there is no check. See [Price changed (409)](/api/errors#price-changed-409).
 
 ## AI Motion
 
