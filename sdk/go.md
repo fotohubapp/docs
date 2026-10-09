@@ -2916,13 +2916,10 @@ func RunBenchmarks(ctx context.Context) error {
 ```mermaid
 flowchart TD
     Client[Go Application] --> |POST /v1/ai/generate/image| API[FotoHub API Gateway]
-    API --> GPU2[GPU2: MMAudio / Stable Diffusion]
-    API --> GPU3[GPU3: MuseTalk / LipSync]
-    API --> GPU4[GPU4/5: 3D / Heavy Workloads]
-    GPU2 -.-> |Stream Progress| SSE[SSE Broker]
+    API --> GPUW[FOTOhub GPU workers]
+    GPUW -.-> |Stream Progress| SSE[SSE Broker]
     SSE -.-> |Progress Events| Client
-    GPU2 --> |Complete| S3[BYOB S3/R2 Bucket]
-    GPU3 --> |Complete| S3
+    GPUW --> |Complete| S3[BYOB S3/R2 Bucket]
     S3 --> Webhook[Webhook Dispatcher]
     Webhook --> |POST| ClientCallback[Go Echo Webhook]
 ```
@@ -2932,9 +2929,9 @@ flowchart TD
 | Operation | Model | Cost per Unit | Pure USD Cost | Notes |
 |---|---|---|---|---|
 | Image Generation | seedream-5-0 | 1 image | $0.005 | Depends on resolution |
-| Video Gen | vid-gen-1 | 1 second | $0.025 | GPU2 instance |
+| Video Gen | vid-gen-1 | 1 second | $0.025 | Per second |
 | TTS | clone-v1 | 1 character | $0.0001 | Synthesized |
-| Try-On | fashion-3d | 1 frame | $0.05 | GPU4/5 instances |
+| Try-On | fashion-3d | 1 frame | $0.05 | Per frame |
 
 
 ## Advanced Production Resiliency (Appendix)

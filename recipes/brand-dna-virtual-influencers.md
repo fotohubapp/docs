@@ -2,7 +2,7 @@
 
 Extract the visual DNA of any brand, mint a persistent virtual brand ambassador with lock-tight facial biometrics, and programmatically generate high-converting lifestyle campaign imagery with automated guideline compliance auditing.
 
-Powered by FOTOhub's **Brand Engine** (`server/brand-engine/`) and neural image generation infrastructure, this recipe solves character drift and brand guideline violations across multi-channel content operations.
+Powered by FOTOhub's **Brand Engine** and neural image generation infrastructure, this recipe solves character drift and brand guideline violations across multi-channel content operations.
 
 ---
 
@@ -43,7 +43,7 @@ flowchart TD
 ```
 
 ::: info Hardware Affinity
-The Brand Engine leverages FOTOhub's distributed GPU infrastructure. Brand DNA extraction uses Vision models on standard inference tiers. For video and audio synchronization, GPU2 is reserved for MMAudio, GPU3 for MuseTalk/LipSync, and GPU4/5 for advanced 3D generation. Master face minting and perspectives primarily utilize `nano-banana-pro` on our high-density generative fleet.
+The Brand Engine leverages FOTOhub's distributed GPU infrastructure. Brand DNA extraction uses Vision models on standard inference tiers. Video, audio synchronization and 3D generation run on dedicated GPU workers. Master face minting and perspectives primarily utilize `nano-banana-pro` on our high-density generative fleet.
 :::
 
 ---

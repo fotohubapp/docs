@@ -61,19 +61,19 @@ flowchart TD
 
 All Commerce Bridge operations are billed strictly against the merchant's prepaid USD wallet balance (`wallet.available_usd`) at exact rates published in `GET /v1/pricing`. Billing operates on transparent US Dollar figures (`balance_usd`, `usd_charged`). There are **no artificial currencies**, **no proprietary points**, and **no monthly minimums**.
 
-| Operation / Engine | Model Key | Unit Price (USD) | Hardware Node | Typical Runtime | Output Description |
-|:---|:---|:---:|:---:|:---:|:---|
-| **Background Removal Pro** | `remove_background` | **$0.107181** | GPU4 (A10G) | ~1.8s / item | Zero-bleed alpha cutout with sub-pixel edge feathering |
-| **Studio Background Replace** | `replace_background` | **$0.214362** | GPU4 (A10G) | ~3.2s / item | Contextual lighting match on marble, travertine, or wood podiums |
-| **Fast Studio Packshot** | `seedream-5-0-260128` | **$0.031500** | GPU5 (A10G) | ~2.5s / img | High-throughput studio product staging and soft drop shadows |
-| **Jewelry & Specular Packshot**| `dola-seedream-5-0-pro` | **$0.048000** | GPU5 (A10G) | ~4.0s / img | Ray-traced specular highlights for jewelry, glass, and cosmetics |
-| **Ultra-Realistic Studio** | `nano-banana-pro` | **$0.134000** | GPU5 (A10G) | ~5.5s / img | Premium fabric textures, micro-reflections, and deep lighting |
-| **Fast Detail Upscale** | `stability_fast-upscale` | **$0.053591** | GPU4 (A10G) | ~1.5s / img | 2x / 4x super-resolution sharpening for zoom view |
-| **Product Recolor / Variant** | `stability_search-recolor`| **$0.080000** | GPU4 (A10G) | ~2.8s / img | Photorealistic color variant generation from hex codes |
-| **Visual Scene Analysis** | `photo-analysis` | **$0.012000** | CPU / Vision API | ~600ms / img | Structural geometry, primary color, and framing analysis |
-| **Multilingual Description** | `claude-haiku-4.5` | **~$0.002000** | Bedrock Claude | ~800ms / SKU | Structured HTML/Markdown bullet points in EN, DE, FR, ES, PL |
-| **WCAG 2.2 / SEO Alt-Text** | `claude-haiku-4.5` | **~$0.000800** | Bedrock Claude | ~400ms / img | Accessibility alt-text and keyword-optimized image metadata |
-| **BYOB Direct S3/R2 Delivery** | `/v1/destinations` | **$0.000000** | Direct push | Real-time | Zero egress fees when delivering directly to merchant buckets |
+| Operation / Engine | Model Key | Unit Price (USD) | Typical Runtime | Output Description |
+|:---|:---|:---:|:---:|:---|
+| **Background Removal Pro** | `remove_background` | **$0.107181** | ~1.8s / item | Zero-bleed alpha cutout with sub-pixel edge feathering |
+| **Studio Background Replace** | `replace_background` | **$0.214362** | ~3.2s / item | Contextual lighting match on marble, travertine, or wood podiums |
+| **Fast Studio Packshot** | `seedream-5-0-260128` | **$0.031500** | ~2.5s / img | High-throughput studio product staging and soft drop shadows |
+| **Jewelry & Specular Packshot**| `dola-seedream-5-0-pro` | **$0.048000** | ~4.0s / img | Ray-traced specular highlights for jewelry, glass, and cosmetics |
+| **Ultra-Realistic Studio** | `nano-banana-pro` | **$0.134000** | ~5.5s / img | Premium fabric textures, micro-reflections, and deep lighting |
+| **Fast Detail Upscale** | `stability_fast-upscale` | **$0.053591** | ~1.5s / img | 2x / 4x super-resolution sharpening for zoom view |
+| **Product Recolor / Variant** | `stability_search-recolor`| **$0.080000** | ~2.8s / img | Photorealistic color variant generation from hex codes |
+| **Visual Scene Analysis** | `photo-analysis` | **$0.012000** | ~600ms / img | Structural geometry, primary color, and framing analysis |
+| **Multilingual Description** | `claude-haiku-4.5` | **~$0.002000** | ~800ms / SKU | Structured HTML/Markdown bullet points in EN, DE, FR, ES, PL |
+| **WCAG 2.2 / SEO Alt-Text** | `claude-haiku-4.5` | **~$0.000800** | ~400ms / img | Accessibility alt-text and keyword-optimized image metadata |
+| **BYOB Direct S3/R2 Delivery** | `/v1/destinations` | **$0.000000** | Real-time | Zero egress fees when delivering directly to merchant buckets |
 
 ### Dynamic Preflight Cost Estimation (`/v1/commerce/estimate`)
 

@@ -2,7 +2,7 @@
 
 Turn raw creative video and image assets into high-converting, platform-tailored social campaigns automatically scheduled, published, and tracked across TikTok, Instagram Reels, YouTube Shorts, LinkedIn, and X (Twitter).
 
-Powered by FOTOhub's **Social Studio** (`server/social-engine/`), this recipe links vision analysis, LLM copywriting, multi-account OAuth dispatch, automated first-comment hashtag strategies, and post-publish performance analytics into a single autonomous pipeline.
+Powered by FOTOhub's **Social Studio**, this recipe links vision analysis, LLM copywriting, multi-account OAuth dispatch, automated first-comment hashtag strategies, and post-publish performance analytics into a single autonomous pipeline.
 
 ::: tip Why Automate?
 Manual social media publishing is slow and prone to errors. Using FOTOhub's robust Social Studio API allows you to build an internal content calendar that adapts aspect ratios, injects trending hashtags, and optimally schedules your content while keeping track of analytics—all via API.
@@ -54,11 +54,8 @@ endpoint on Social Studio — see the notes in sections 5 and 6 below. There is 
 no BYOB S3/R2 auto-archive of published content; see section 15.
 :::
 
-::: info GPU Affinity
-Under the hood, FOTOhub routes different operations to specialized GPU clusters:
-- **GPU2**: MMAudio generation (if background music is added)
-- **GPU3**: MuseTalk/LipSync (if a digital avatar is talking)
-- **GPU4/5**: 3D Generation and high-end video encoding
+::: info GPU workers
+Under the hood, background music, talking-avatar lip-sync, 3D generation and video encoding run on dedicated FOTOhub GPU workers.
 :::
 
 ---

@@ -505,7 +505,7 @@ The other two tables — `fotohub_usage` and `fotohub_jobs` — are documented o
 
 ## Rate pacing
 
-You do not configure concurrency. The bridge spreads dispatch across at most half of a platform's per-minute ceiling and clamps against a daily cap, so a large batch cannot exhaust your store's API budget or trip a marketplace limit. Budgets live in `PLATFORM_RATE_BUDGETS` in `server/commerce-bridge/app/models/schemas.py` — see [Commerce Bridge](/integrations/commerce-bridge#rate-pacing).
+You do not configure concurrency. The bridge spreads dispatch across at most half of a platform's per-minute ceiling and clamps against a daily cap, so a large batch cannot exhaust your store's API budget or trip a marketplace limit. See [Commerce Bridge](/integrations/commerce-bridge#rate-pacing) for the per-platform budgets.
 
 ## Requirements
 

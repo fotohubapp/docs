@@ -282,7 +282,7 @@ echo "Isolated Background: " . $stems->accompanimentUrl . "\n";
 
 ## Domain 4: 3D Meshes & Geometry Processing
 
-The `$client->mesh3d()` domain bridges 2D photos to watertight, quad-remeshed 3D assets on dedicated GPU nodes (GPU4 and GPU5).
+The `$client->mesh3d()` domain bridges 2D photos to watertight, quad-remeshed 3D assets on dedicated FOTOhub GPU workers.
 
 ### 2D Photo to PBR 3D Mesh & Apple USDZ
 
@@ -296,7 +296,7 @@ use FotoHub\DTO\Mesh3DGenerateRequest;
 
 $client = new Client();
 
-// 1. Submit to FH Pro 3D on GPU5 (NVIDIA A10G)
+// 1. Submit to FH Pro 3D
 $job = $client->mesh3d()->generate(new Mesh3DGenerateRequest(
     imageUrl: 'https://cdn.store.com/clean_cutout_shoe.png',
     model: 'fh-pro-3d',
@@ -308,7 +308,7 @@ $job = $client->mesh3d()->generate(new Mesh3DGenerateRequest(
 $mesh = $client->mesh3d()->waitForCompletion($job->id);
 echo "Raw GLB Mesh: {$mesh->glbUrl}\n";
 
-// 2. Decimate and Quad-Remesh on GPU4
+// 2. Decimate and Quad-Remesh
 $remeshed = $client->mesh3d()->remesh(
     inputUrl: $mesh->glbUrl,
     targetFaces: 25000,
@@ -1166,7 +1166,7 @@ print(f"Cost: ${video.usd_charged} USD")
 :::
 
 ::: danger Important Rendering Constraints
-UGC Video rendering requires GPU3 (LipSync / Motion) nodes. Jobs can take up to 2-3 minutes for a 30s ad. Do not block web requests. Always use background workers or webhooks.
+UGC Video rendering runs on dedicated lip-sync GPU workers. Jobs can take up to 2-3 minutes for a 30s ad. Do not block web requests. Always use background workers or webhooks.
 :::
 
 #### Parameter Table: `renderVideo`
@@ -1313,7 +1313,7 @@ class PublishSocialPost implements ShouldQueue
 Leverage GPU-accelerated diffusion models to map garments onto humans realistically.
 
 ::: info GPU Affinity
-Virtual Try-On operations are heavily optimized for **GPU2 (MMAudio/Vision)** nodes ensuring perfect fabric drape physics and texture retention.
+Virtual Try-On operations run on dedicated GPU workers, ensuring perfect fabric drape physics and texture retention.
 :::
 
 ### Submit & Poll Virtual Try-On
@@ -1621,13 +1621,13 @@ app.post('/webhook', (req: Request, res: Response) => {
 
 For accurate projections, reference this unified billing table:
 
-| Service | Node | Base USD Cost | Typical Execution | Note |
-|---|---|---|---|---|
-| Text-to-Image (Seedream) | GPU1 | $0.008 / img | 2-4 seconds | Bulk volume discount applies |
-| Text-to-Video (Wan-2) | GPU3 | $0.045 / sec | 1-3 mins | Billed per render second |
-| 3D Mesh Generation (Pro) | GPU5 | $0.250 / mesh | 2-5 mins | Export to USDZ/GLB |
-| Shorts Clipping Engine | GPU3/CPU | $0.012 / min | 1-2x realtime | Based on input duration |
-| Whisper V3 Transcribe | CPU | $0.001 / min | 10x realtime | Pure USD billing |
+| Service | Base USD Cost | Typical Execution | Note |
+|---|---|---|---|
+| Text-to-Image (Seedream) | $0.008 / img | 2-4 seconds | Bulk volume discount applies |
+| Text-to-Video (Wan-2) | $0.045 / sec | 1-3 mins | Billed per render second |
+| 3D Mesh Generation (Pro) | $0.250 / mesh | 2-5 mins | Export to USDZ/GLB |
+| Shorts Clipping Engine | $0.012 / min | 1-2x realtime | Based on input duration |
+| Whisper V3 Transcribe | $0.001 / min | 10x realtime | Pure USD billing |
 
 ::: tip Architecture Recommendation
 Use `$client->sandbox()` for any heavy post-processing data validation, as it costs `$0.000005/ms` and offloads the CPU overhead from your main application servers.

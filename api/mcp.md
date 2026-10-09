@@ -1064,7 +1064,7 @@ This tool is present in `tools/list` and returns HTTP 200, but it calls no backe
 
 ### 3D Tools (4)
 
-3D generation is proxied through the `ai-generate-3d` edge function, billed in USD from the same prepaid wallet as image/video generation. Model ids use the public `fh-*` names.
+3D generation is billed in USD from the same prepaid wallet as image/video generation. Model ids use the public `fh-*` names.
 
 #### `generate_3d_from_text`
 

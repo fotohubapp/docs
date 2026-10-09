@@ -21,7 +21,7 @@ sequenceDiagram
     participant App as Client Application
     participant SDK as FOTOhub SDK
     participant API as FOTOhub API
-    participant Worker as GPU Worker Node (GPU2/GPU3)
+    participant Worker as FOTOhub GPU Worker
     participant Webhook as Your Webhook Server
 
     App->>SDK: generate_video(kling-v2.1)
@@ -710,7 +710,7 @@ curl -X POST https://apis.fotohub.app/v1/ai/enhance-prompt \
 
 ## 6. I2V (Image-to-Video) Animation Pipeline
 
-Animate product photos with Kling v2.1. Requires GPU2.
+Animate product photos with Kling v2.1.
 
 ::: warning ERROR HANDLING
 Always catch standard exceptions and check for `RateLimitError` or `InsufficientFundsError`. See API documentation for specifics.
@@ -1638,7 +1638,7 @@ curl -X POST https://apis.fotohub.app/v1/ai/generate/music \
 
 ## 13. Sound Effect Library Builder
 
-Generate 100 categorized SFX for a game using MMAudio (GPU2).
+Generate 100 categorized SFX for a game.
 
 ::: warning ERROR HANDLING
 Always catch standard exceptions and check for `RateLimitError` or `InsufficientFundsError`. See API documentation for specifics.
@@ -1648,7 +1648,6 @@ Always catch standard exceptions and check for `RateLimitError` or `Insufficient
 | Field | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `prompt` | String | Yes | - | Sound effect description. |
-| `affinity` | String | No | `auto` | Target GPU (e.g. `gpu2-mmaudio`). |
 
 ::: tip PRO OPTIMIZATION
 For batch operations, use concurrency to dramatically reduce wall-clock time. Check `wallet.available_usd` first to avoid mid-batch failure.
@@ -1767,7 +1766,7 @@ curl -X POST https://apis.fotohub.app/v1/ai/generate/sfx \
 
 ## 14. E-commerce 3D Model Pipeline
 
-Image → 3D → USDZ → Shopify AR quick look. Uses GPU4/5 for 3D generation.
+Image → 3D → USDZ → Shopify AR quick look. 3D generation runs on dedicated FOTOhub GPU workers.
 
 ::: warning ERROR HANDLING
 Always catch standard exceptions and check for `RateLimitError` or `InsufficientFundsError`. See API documentation for specifics.

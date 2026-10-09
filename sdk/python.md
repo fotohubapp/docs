@@ -4020,7 +4020,7 @@ async def generate_variants(prompts: list[str]):
 
 ### 3. Producer-Consumer Pipeline for Video Generation
 
-For long-running tasks like Video Generation (GPU2 - MMAudio), use `asyncio.Queue`.
+For long-running tasks like Video Generation, use `asyncio.Queue`.
 
 ```python
 import asyncio

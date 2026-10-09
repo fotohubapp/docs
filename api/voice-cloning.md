@@ -23,7 +23,7 @@ anywhere on the public API.
 Voice cloning is a real, priced capability in FOTOhub's internal model
 catalogue — `GET /v1/models` lists a billable model `voice-clone`
 (`$0.797`/request, `is_active: true`), and it runs on FOTOhub's self-hosted
-IDA Voice engine (Chatterbox TTS, GPU3). But that model has **no working
+IDA Voice engine. But that model has **no working
 caller today**, on any surface:
 
 - **REST:** not reachable through `/v1/ai/generate/speech` or any other

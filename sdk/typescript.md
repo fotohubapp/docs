@@ -4825,10 +4825,9 @@ flowchart TD
       Brand[Brand Engine]
     end
     
-    Img --> GPU1[(GPU Cluster 1 - SDXL)]
-    Vid --> GPU2[(GPU Cluster 2 - MMAudio)]
-    Vid --> GPU3[(GPU Cluster 3 - MuseTalk/LipSync)]
-    Doc --> GPU4[(GPU Cluster 4 - Vision/LLaVA)]
+    Img --> GPUW[(FOTOhub GPU infrastructure)]
+    Vid --> GPUW
+    Doc --> GPUW
     
     Services --> |Webhooks| App
 ```
@@ -4846,7 +4845,7 @@ flowchart TD
 | `seed` | `number` | No | Random | Fix the seed for reproducible results. |
 
 ::: tip GPU Affinity & Performance
-When utilizing `client.ugc` and `client.lipSync`, requests are dynamically routed. GPU2 is strictly dedicated to `MMAudio` rendering while GPU3 handles `MuseTalk/LipSync` operations. 3D jobs (`client.models3d`) will always hit GPU4/5 clusters for optimal speed. Plan your concurrent requests accordingly to avoid localized cluster rate-limits.
+When utilizing `client.ugc`, `client.lipSync` and `client.models3d`, requests are dynamically routed to dedicated FOTOhub GPU workers. Plan your concurrent requests accordingly to avoid localized cluster rate-limits.
 :::
 
 
@@ -5980,10 +5979,9 @@ flowchart TD
       Brand[Brand Engine]
     end
     
-    Img --> GPU1[(GPU Cluster 1 - SDXL)]
-    Vid --> GPU2[(GPU Cluster 2 - MMAudio)]
-    Vid --> GPU3[(GPU Cluster 3 - MuseTalk/LipSync)]
-    Doc --> GPU4[(GPU Cluster 4 - Vision/LLaVA)]
+    Img --> GPUW[(FOTOhub GPU infrastructure)]
+    Vid --> GPUW
+    Doc --> GPUW
     
     Services --> |Webhooks| App
 ```
@@ -6001,6 +5999,6 @@ flowchart TD
 | `seed` | `number` | No | Random | Fix the seed for reproducible results. |
 
 ::: tip GPU Affinity & Performance
-When utilizing `client.ugc` and `client.lipSync`, requests are dynamically routed. GPU2 is strictly dedicated to `MMAudio` rendering while GPU3 handles `MuseTalk/LipSync` operations. 3D jobs (`client.models3d`) will always hit GPU4/5 clusters for optimal speed. Plan your concurrent requests accordingly to avoid localized cluster rate-limits.
+When utilizing `client.ugc`, `client.lipSync` and `client.models3d`, requests are dynamically routed to dedicated FOTOhub GPU workers. Plan your concurrent requests accordingly to avoid localized cluster rate-limits.
 :::
 

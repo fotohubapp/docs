@@ -10,19 +10,19 @@ Every recipe unifies multi-modal perception, computer vision tracking, audio syn
 
 Explore all 11 production blueprints across media automation, creative brand studios, enterprise 3D, and e-commerce pipelines. All operations bill against your **prepaid USD wallet balance** (`wallet.available_usd`) at transparent 1:1 pass-through rates with zero synthetic credits or currency conversions.
 
-| # | Blueprint | Category | Complexity | Pipeline Modalities | Typical Runtime | Unit Cost (USD) | Hardware Tier & Acceleration | Target Output Deliverables |
-|:--|:---|:---|:---:|:---|:---:|:---:|:---|:---|
-| **01** | **[Video to Viral Shorts](./video-to-shorts.md)** | Media & Video | ⭐⭐⭐⭐ Advanced | Video → Audio → Text → Video | 45s – 180s | **$0.15 – $0.25** / short | EC2 GPU NVENC + Whisper Large-v3 + Claude 3.5 | 9:16 Shorts with dynamic karaoke captions, active speaker tracking, B-roll & -14 LUFS |
-| **02** | **[Podcast to Viral Clips](./podcast-to-clips.md)** | Media & Video | ⭐⭐⭐⭐ Advanced | Video → Audio → Text → Video | 60s – 120s | **$0.75** / job ($0.15 / clip) | EC2 GPU NVENC + Claude 3.5 B-Score | Multi-speaker stacked/pip 9:16 shorts with automated multicam switching & -14 LUFS mastering |
-| **03** | **[Automated UGC Video Ads](./ugc-video-campaigns.md)** | Media & Video | ⭐⭐⭐⭐ Advanced | URL / SKU → Script → Video | 30s – 90s | **$1.75** / 30s ad | NVIDIA A10G 24GB (Seedance 2.5 + BytePlus + Gemini TTS) | High-converting 9:16 vertical TikTok/Reels UGC ads with synthetic creators & B-roll |
-| **04** | **[Video Sound Design & Foley](./video-sound-design.md)** | Media & Video | ⭐⭐⭐ Medium | Video → Foley + Music → Mix | 10s – 35s | **$0.22** / 15s sequence | GPU2 A10G (MMAudio + MiniMax Music) | Multi-track audio stem mastering with sidechain auto-ducking (-16dB) & action-synced SFX |
-| **05** | **[Multilingual Lip-Sync Dubbing](./lip-sync-dubbing.md)** | Media & Video | ⭐⭐⭐⭐ Advanced | Video + Audio → Audio → Video | 20s – 60s / min | **$0.04 – $0.12** / min | NVIDIA T4 16GB / A10G (Demucs v4 + LatentSync / MuseTalk) | Multilingual video with phoneme-accurate lip motion, cloned voice & preserved background audio |
-| **06** | **[Virtual Try-On Fashion Studio](./virtual-tryon-fashion.md)** | Brand & Creative | ⭐⭐⭐⭐ Advanced | Model + Garment → Image | 8s – 20s / look | **$0.0350** / look | NVIDIA A10G 24GB (virtual-try-on-001 / SAM2 / CodeFormer) | Photorealistic apparel draping with realistic cloth physics, luxury backgrounds & 4K upscaling |
-| **07** | **[Brand DNA & Virtual Influencers](./brand-dna-virtual-influencers.md)** | Brand & Creative | ⭐⭐⭐⭐ Advanced | Face Embeddings → Image | 6s – 18s / img | **$0.0315 – $0.1340** / img | NVIDIA A10G 24GB (nano-banana-pro / seedream-5-0) | Zero-drift virtual brand ambassadors with facial biometrics & automated compliance verification |
-| **08** | **[Automated Social Publisher](./social-auto-publisher.md)** | Brand & Creative | ⭐⭐⭐ Medium | Master Asset → Multi-Platform | 4s – 12s / bundle | **$0.0083** / campaign | Firecracker MicroVM + Social Engine OAuth | Scheduled publishing to TikTok, IG Reels, YouTube Shorts & X with localized AI copy & analytics |
-| **09** | **[2D Photo to AR 3D Assets](./image-to-3d.md)** | Enterprise & Commerce | ⭐⭐⭐⭐⭐ Enterprise | 2D Photo → 3D Mesh → AR | 3s (Lite) – 150s (Pro) | **$0.020 – $0.180** / model | GPU4 + GPU5 (NVIDIA A10G 24GB VRAM) | PBR `.glb` & Apple AR Quick Look `.usdz` |
-| **10** | **[E-Commerce Catalog Automation](./ecommerce-catalog-automation.md)** | Enterprise & Commerce | ⭐⭐⭐⭐ Advanced | SKU Photo + CSV → Listing | 2.5s – 5.5s / SKU | **$0.0315 – $0.1340** / img | Celery Worker Pool + Cloudflare R2 BYOB | Multi-angle studio packshots, WCAG 2.2 alt-text, multilingual copy & Shopify/WooCommerce sync |
-| **11** | **[Document & Invoice Intelligence](./document-intelligence-pipeline.md)** | Enterprise & Commerce | ⭐⭐⭐⭐⭐ Enterprise | PDF / Scans → JSON → ERP | 1.2s – 2.5s / page | **$0.0105 – $0.0155** / page | AWS Textract + Firecracker MicroVM | Air-gapped OCR, Pydantic schema validation, mathematical ledger audit & SAP/ERP export |
+| # | Blueprint | Category | Complexity | Pipeline Modalities | Typical Runtime | Unit Cost (USD) | Target Output Deliverables |
+|:--|:---|:---|:---:|:---|:---:|:---:|:---|
+| **01** | **[Video to Viral Shorts](./video-to-shorts.md)** | Media & Video | ⭐⭐⭐⭐ Advanced | Video → Audio → Text → Video | 45s – 180s | **$0.15 – $0.25** / short | 9:16 Shorts with dynamic karaoke captions, active speaker tracking, B-roll & -14 LUFS |
+| **02** | **[Podcast to Viral Clips](./podcast-to-clips.md)** | Media & Video | ⭐⭐⭐⭐ Advanced | Video → Audio → Text → Video | 60s – 120s | **$0.75** / job ($0.15 / clip) | Multi-speaker stacked/pip 9:16 shorts with automated multicam switching & -14 LUFS mastering |
+| **03** | **[Automated UGC Video Ads](./ugc-video-campaigns.md)** | Media & Video | ⭐⭐⭐⭐ Advanced | URL / SKU → Script → Video | 30s – 90s | **$1.75** / 30s ad | High-converting 9:16 vertical TikTok/Reels UGC ads with synthetic creators & B-roll |
+| **04** | **[Video Sound Design & Foley](./video-sound-design.md)** | Media & Video | ⭐⭐⭐ Medium | Video → Foley + Music → Mix | 10s – 35s | **$0.22** / 15s sequence | Multi-track audio stem mastering with sidechain auto-ducking (-16dB) & action-synced SFX |
+| **05** | **[Multilingual Lip-Sync Dubbing](./lip-sync-dubbing.md)** | Media & Video | ⭐⭐⭐⭐ Advanced | Video + Audio → Audio → Video | 20s – 60s / min | **$0.04 – $0.12** / min | Multilingual video with phoneme-accurate lip motion, cloned voice & preserved background audio |
+| **06** | **[Virtual Try-On Fashion Studio](./virtual-tryon-fashion.md)** | Brand & Creative | ⭐⭐⭐⭐ Advanced | Model + Garment → Image | 8s – 20s / look | **$0.0350** / look | Photorealistic apparel draping with realistic cloth physics, luxury backgrounds & 4K upscaling |
+| **07** | **[Brand DNA & Virtual Influencers](./brand-dna-virtual-influencers.md)** | Brand & Creative | ⭐⭐⭐⭐ Advanced | Face Embeddings → Image | 6s – 18s / img | **$0.0315 – $0.1340** / img | Zero-drift virtual brand ambassadors with facial biometrics & automated compliance verification |
+| **08** | **[Automated Social Publisher](./social-auto-publisher.md)** | Brand & Creative | ⭐⭐⭐ Medium | Master Asset → Multi-Platform | 4s – 12s / bundle | **$0.0083** / campaign | Scheduled publishing to TikTok, IG Reels, YouTube Shorts & X with localized AI copy & analytics |
+| **09** | **[2D Photo to AR 3D Assets](./image-to-3d.md)** | Enterprise & Commerce | ⭐⭐⭐⭐⭐ Enterprise | 2D Photo → 3D Mesh → AR | 3s (Lite) – 150s (Pro) | **$0.020 – $0.180** / model | PBR `.glb` & Apple AR Quick Look `.usdz` |
+| **10** | **[E-Commerce Catalog Automation](./ecommerce-catalog-automation.md)** | Enterprise & Commerce | ⭐⭐⭐⭐ Advanced | SKU Photo + CSV → Listing | 2.5s – 5.5s / SKU | **$0.0315 – $0.1340** / img | Multi-angle studio packshots, WCAG 2.2 alt-text, multilingual copy & Shopify/WooCommerce sync |
+| **11** | **[Document & Invoice Intelligence](./document-intelligence-pipeline.md)** | Enterprise & Commerce | ⭐⭐⭐⭐⭐ Enterprise | PDF / Scans → JSON → ERP | 1.2s – 2.5s / page | **$0.0105 – $0.0155** / page | Air-gapped OCR, Pydantic schema validation, mathematical ledger audit & SAP/ERP export |
 
 ---
 
@@ -32,49 +32,44 @@ Every FOTOhub blueprint maps each sub-task to specialized compute infrastructure
 
 ```mermaid
 flowchart TD
-    Client["Client App / SDK / Webhook"] --> API["FOTOhub API Gateway (Frankfurt eu-central-1)"]
+    Client["Client App / SDK / Webhook"] --> API["FOTOhub API Gateway (apis.fotohub.app)"]
     API --> Preflight["Wallet Balance & Quota Gate (wallet.available_usd)"]
     Preflight --> Router{"Workload Affinity Dispatcher"}
 
-    subgraph "Specialized GPU Fleet"
-        Router -->|"Shorts & WhisperX"| GPU1["GPU Node 1 (Speech Analysis, YOLOv8 Tracking)"]
-        Router -->|"Audio & Foley"| GPU2["GPU Node 2 (MMAudio + Stable Audio)"]
-        Router -->|"Lip-Sync & Faces"| GPU3["GPU Node 3 (MuseTalk, LatentSync, FaceFusion)"]
-        Router -->|"3D Geometry & Retopology"| GPU4["GPU Node 4 (PyMeshLab, xatlas, Trimesh)"]
-        Router -->|"3D Implicit Fields & Diffusion"| GPU5["GPU Node 5 (A10G 24GB — FH Pro 3D)"]
-        Router -->|"Hardware NVENC Encoding"| NVENC["GPU Render Nodes (FFmpeg NVENC 60fps)"]
+    subgraph "FOTOhub GPU Infrastructure"
+        Router -->|"Speech, audio, lip-sync, 3D"| GPUW["Dedicated GPU workers"]
+        Router -->|"Hardware video encoding"| NVENC["GPU render workers"]
     end
 
     subgraph "Air-Gapped Sandboxes & Compute"
-        Router -->|"Code Execution & Math Audit"| Firecracker["Agent Compute (Firecracker MicroVMs)"]
-        Router -->|"On-Demand GPU Clusters"| ComputeEngine["Compute Engine (EC2 A10G/T4 On-Demand/Spot)"]
+        Router -->|"Code Execution & Math Audit"| Firecracker["Agent Compute (isolated microVMs)"]
+        Router -->|"On-Demand GPU Clusters"| ComputeEngine["Compute Engine (on-demand / spot GPU instances)"]
     end
 
     subgraph "Storage & Zero-Egress Delivery"
-        GPU1 & GPU2 & GPU3 & GPU4 & GPU5 & NVENC & Firecracker --> S3Cache["FOTOhub Internal NVMe S3 Cache (s1.fotohub.app)"]
+        GPUW & NVENC & Firecracker --> S3Cache["FOTOhub storage"]
         S3Cache --> Destinations["BYOB Router (/v1/destinations)"]
         Destinations --> ExternalS3["Customer AWS S3 / Cloudflare R2 / GCS"]
         Destinations --> SocialPublish["Social Studio (TikTok / IG / YouTube API)"]
     end
 ```
 
-### Hardware Affinity Reference
+### Workload Classes
 
-You never address these nodes directly — every request goes through
+You never address the underlying workers directly — every request goes through
 `apis.fotohub.app` and the gateway routes it. The table is here so you can
 reason about why some operations are slower or pricier than others, not as a
 set of endpoints.
 
-| Node Identifier | Primary Engine | Physical Hardware | Typical Workloads |
-|:---|:---|:---|:---|
-| **GPU Node 1** | Shorts & Media Engine | NVIDIA A10G 24GB + NVMe | WhisperX diarization, YOLOv8 face tracking, B-score ranking |
-| **GPU Node 2** | Audio & Foley Engine | NVIDIA A10G 24GB | MMAudio video-to-audio SFX, Stable Audio |
-| **GPU Node 3** | Lip-Sync Engine | NVIDIA T4 / A10G | MuseTalk (fast), LatentSync (HD diffusion), FaceFusion |
-| **GPU Node 4** | 3D Geometry Node | AWS g5.4xlarge | Mesh post-processing and format conversion |
-| **GPU Node 5** | 3D Neural Node | Dedicated GPU | FH Pro 3D reconstruction and PBR texture baking |
-| **NVENC Fleet** | Video Composition | Hardware NVENC H.264/HEVC | 60fps video compositing, ASS subtitle burn-in, audio muxing |
-| **Agent MicroVM**| Firecracker Sandboxes | AMD EPYC KVM MicroVMs | Math audits, data normalization, untrusted Python scripts |
-| **Compute Fleet**| Compute Engine | EC2 G5/G4dn/C5/M5/R5 | Dedicated customer GPU rentals, ComfyUI, vLLM clusters |
+| Workload Class | Typical Workloads |
+|:---|:---|
+| **Speech & shorts analysis** | Transcription and diarization, face tracking, clip ranking |
+| **Audio & Foley** | Video-to-audio SFX, music |
+| **Lip-sync & faces** | Fast and HD lip-sync |
+| **3D** | Mesh post-processing, format conversion, reconstruction and PBR texture baking |
+| **Video composition** | Hardware-encoded compositing, subtitle burn-in, audio muxing |
+| **Agent sandboxes** | Math audits, data normalization, untrusted Python scripts in isolated microVMs |
+| **Compute Fleet** | Dedicated customer GPU rentals, ComfyUI, vLLM clusters |
 
 ---
 
@@ -347,7 +342,7 @@ Explore the detailed blueprints below for end-to-end code implementations, param
 - **[Video to Viral Shorts](./video-to-shorts.md)** — Transform webinars, interviews, and long-form streams into vertical shorts with dynamic captions.
 - **[Podcast to Viral Shorts Studio](./podcast-to-clips.md)** — Ingest 60-min podcast episodes, track multi-speaker dialogue in 9:16 stacked/pip layouts, and normalize to -14 LUFS.
 - **[Automated UGC Video Ads](./ugc-video-campaigns.md)** — Ingest product URLs, generate 3 viral hooks, cast AI UGC actors, synthesize Gemini/Azure voice, and render multi-scene ads.
-- **[Video Sound Design & Foley](./video-sound-design.md)** — Detect visual kinetic cues, synthesize Foley effects with MMAudio on GPU2, generate music, and apply sidechain ducking.
+- **[Video Sound Design & Foley](./video-sound-design.md)** — Detect visual kinetic cues, synthesize Foley effects, generate music, and apply sidechain ducking.
 - **[Multilingual Lip-Sync Dubbing](./lip-sync-dubbing.md)** — Revoice actors across languages while matching exact mouth phonemes.
 
 ### Brand & Creative Studio

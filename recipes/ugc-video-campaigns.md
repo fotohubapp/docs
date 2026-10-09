@@ -1312,7 +1312,7 @@ If you are a performance agency, the economics of FOTOhub AI UGC are staggering:
 
 ## 13. DLQ / Retry Patterns & Error Handling
 
-When running high-volume jobs asynchronously, failures happen (e.g., TTS network timeouts, GPU node evictions).
+When running high-volume jobs asynchronously, failures happen (e.g., TTS network timeouts, GPU worker evictions).
 
 ::: warning Handle 503s Gracefully
 If a render job enters the `failed` state, do not immediately retry blindly. Implement exponential backoff and check the `error.category` field.
@@ -1580,7 +1580,7 @@ render's frames, that's a separate step against the image endpoints, not a rende
 ## Troubleshooting FAQ
 
 **Q: My video rendered but the audio is out of sync.**
-A: Check if `audio.lipsync` was set to `off` in your blueprint. Ensure you use `"fast"` or `"hd"` to trigger the GPU3 neural pass.
+A: Check if `audio.lipsync` was set to `off` in your blueprint. Ensure you use `"fast"` or `"hd"` to trigger the neural lip-sync pass.
 
 **Q: I received a 402 Payment Required but my credit card is linked.**
 A: FOTOhub uses prepaid wallets. Auto-reload might have failed. Go to your billing dashboard and manually top up the `wallet.available_usd` balance.

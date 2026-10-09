@@ -19,7 +19,7 @@ Base URL: `https://apis.fotohub.app/brand/v1/brands`
 
 ## Architecture Overview
 
-The Brand Engine integrates deeply with FOTOhub's underlying GPU cluster and storage layers. FOTOhub employs a specialized orchestration layer that intelligently distributes brand-specific tasks across our geographically distributed GPU nodes.
+The Brand Engine integrates deeply with FOTOhub's underlying GPU cluster and storage layers. FOTOhub employs a specialized orchestration layer that intelligently distributes brand-specific tasks across FOTOhub's dedicated GPU workers.
 
 ```mermaid
 flowchart TD
@@ -30,24 +30,13 @@ flowchart TD
     API --> GEN[Generation Pipelines]
     GEN --> C
     
-    GEN --> GPU1[GPU Node 1: Flux / SDXL Core]
-    GEN --> GPU2[GPU Node 2: MMAudio]
-    GEN --> GPU3[GPU Node 3: MuseTalk / LipSync]
-    GEN --> GPU4[GPU Node 4: 3D / ControlNet]
-    GEN --> GPU5[GPU Node 5: 3D / Mesh Processing]
+    GEN --> GPUW[FOTOhub GPU infrastructure]
     
-    GPU1 -.-> BYOB[BYOB S3/R2 Storage]
-    GPU2 -.-> BYOB
-    GPU3 -.-> BYOB
-    GPU4 -.-> BYOB
+    GPUW -.-> BYOB[BYOB S3/R2 Storage]
 ```
 
-::: info GPU Affinity & Allocation
-The FOTOhub backend routes brand engine tasks to specialized GPU nodes based on the asset type and required compute topology:
-- **GPU 1**: Handles high-resolution image and core generative tasks (Flux, SDXL, LoRA training for brand faces).
-- **GPU 2 (MMAudio)**: Handles brand voice synthesis, background track generation, and auditory compliance.
-- **GPU 3 (MuseTalk/LipSync)**: Dedicated to virtual brand ambassador lip-syncing and expression temporal consistency.
-- **GPU 4/5 (3D)**: Manage 3D logo extrusion, mesh generation, spatial compliance checks, and ControlNet structure enforcement.
+::: info GPU allocation
+The FOTOhub backend routes brand engine tasks (image generation and brand-face training, voice and background audio, ambassador lip-sync, 3D logo and mesh work) to dedicated GPU workers based on the asset type. You never address a worker directly.
 :::
 
 ---
@@ -1489,7 +1478,7 @@ Brand Engine does not expose a Dead Letter Queue or a generic job-retry endpoint
 sequenceDiagram
     participant User Server
     participant FOTOhub
-    FOTOhub->>FOTOhub: Job Completes (GPU Node)
+    FOTOhub->>FOTOhub: Job Completes (GPU worker)
     FOTOhub->>User Server: POST /webhook (Payload + X-FOTOhub-Signature)
     User Server->>User Server: Compute HMAC-SHA256
     User Server-->>FOTOhub: 200 OK

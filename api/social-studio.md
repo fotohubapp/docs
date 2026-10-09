@@ -22,7 +22,7 @@ flowchart TD
     API --> Pub["Publishing Engine"]
     
     Pub --> Q["Kafka Event Bus"]
-    Q --> worker1["Transcoding Worker (GPU2)"]
+    Q --> worker1["Transcoding Worker (GPU)"]
     Q --> worker2["Publishing Worker"]
     
     worker1 --> S3["S3/R2 Blob Storage"]
@@ -638,7 +638,7 @@ POST /social/v1/posts/bulk-import
 
 ## AI Content Assistance
 
-Our AI models (running on GPU4/5 clusters) assist with creative captioning and hashtag discovery.
+FOTOhub AI models assist with creative captioning and hashtag discovery.
 
 ### 1. Generate Caption
 
@@ -1053,11 +1053,7 @@ The response is the raw CSV/JSON payload, returned directly in the API response 
 
 ## Hardware Acceleration (GPU Affinity)
 
-FotoHUB uses a dedicated GPU cluster to accelerate heavy tasks related to social media content generation and preparation. When jobs are submitted to the API, they are routed to specific nodes based on GPU affinity:
-
-- **GPU2 (MMAudio):** Handles advanced audio extraction and normalization, ensuring speech is audible on mobile devices.
-- **GPU3 (MuseTalk/LipSync):** Syncs generated avatars with uploaded voiceovers.
-- **GPU4 / GPU5 (3D):** Processes volumetric captures and 3D overlays before rendering them out as 2D MP4 files for Instagram/TikTok.
+FotoHUB uses dedicated GPU workers to accelerate heavy tasks related to social media content generation and preparation: audio extraction and loudness normalization (so speech stays audible on mobile), avatar lip-sync against uploaded voiceovers, and 3D overlays rendered out as 2D MP4 files for Instagram/TikTok. Jobs submitted to the API are routed to the right worker automatically.
 
 This dedicated hardware isolation guarantees that your multi-platform bulk publishing jobs won't be delayed by intensive AI training workloads running elsewhere on the network.
 

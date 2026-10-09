@@ -2,7 +2,7 @@
 
 Transform silent video clips (AI-generated video from Veo 3, Sora 2, Kling, Wan, or 3D animations) into cinematic, immersive audio-visual experiences with synchronized Foley sound effects, ambient environmental audio, and dynamically ducked background scores.
 
-This recipe coordinates frame-level visual action detection, GPU-accelerated Foley synthesis via **MMAudio** (`server/mmaudio-server/` on GPU2), cloud-scale soundtrack composition via **MiniMax Music**, and hardware-accelerated FFmpeg sidechain ducking and stream remuxing.
+This recipe coordinates frame-level visual action detection, GPU-accelerated Foley synthesis via **MMAudio** on FOTOhub GPU infrastructure, cloud-scale soundtrack composition via **MiniMax Music**, and hardware-accelerated FFmpeg sidechain ducking and stream remuxing.
 
 ::: tip Why automated sound design?
 Silent AI videos lack emotional impact. Hiring a Foley artist costs upwards of $150/hour, while manually syncing sound effects in Adobe Premiere or DaVinci Resolve takes hours per minute of footage. The FOTOhub API fully automates this pipeline for ~$0.045 USD per video.
@@ -22,7 +22,7 @@ sequenceDiagram
     actor Client as Automation Pipeline / Video Studio
     participant API as FotoHUB API (/v1/ai)
     participant Vision as Vision Perception Engine
-    participant MMAudio as MMAudio Foley Engine (GPU2)
+    participant MMAudio as MMAudio Foley Engine
     participant Music as Music Engine (MiniMax / ElevenLabs)
     participant Mixer as FFmpeg NVENC Remuxer
 
@@ -49,7 +49,7 @@ flowchart TD
     B --> C{Pipeline Orchestrator}
     C -->|1. Analyze| D[Vision Perception Engine]
     D --> E[Cue Sheet JSON]
-    E -->|2. Parallel Generation| F(MMAudio Engine - GPU2)
+    E -->|2. Parallel Generation| F(MMAudio Engine)
     E -->|3. Parallel Generation| G(MiniMax Music Engine)
     E -->|3. Parallel Generation| H(Narrator Voice Engine)
     F --> I[SFX Stems]
@@ -100,14 +100,11 @@ The extracted cue sheet categorizes sounds into distinct architectural layers:
 
 FOTOhub utilizes Sony's **MMAudio** (`mmaudio-large_44k_v2`) architecture for Foley and SFX synthesis.
 
-- **Hardware:** Deployed on dedicated NVIDIA A10G instances (GPU2).
+- **Hardware:** Deployed on dedicated FOTOhub GPU workers.
 - **Architecture:** Flow-matching diffusion model.
 - **Output Quality:** Studio-grade 44.1 kHz / 48 kHz, 16-bit PCM WAV.
 - **CFG Scale (Classifier-Free Guidance):** Controls prompt adherence. Default is 4.5. Lower values (2.0-3.0) produce more abstract, creative sounds; higher values (6.0-8.0) strictly follow the prompt but may introduce artifacting.
 
-::: warning GPU Affinity
-MMAudio strictly runs on **GPU2**. Ensure your workloads do not attempt to invoke MuseTalk (GPU3) or 3D generation (GPU4/5) simultaneously if you are self-hosting on a single cluster. FOTOhub Cloud handles this load balancing automatically.
-:::
 
 ---
 
@@ -506,7 +503,7 @@ The `adelay=2400|2400` filter shifts the audio stem exactly 2.4 seconds (2400 mi
 | Error Code | Meaning | Resolution |
 |:---|:---|:---|
 | `VISION_SCENE_DARK` | The video is too dark for the perception engine to detect actions. | Pass a manual `cue_sheet` or fall back to ambient-only generation. |
-| `MMAUDIO_OOM` | GPU2 ran out of memory. Usually caused by requesting a single SFX duration >30s. | Split the Foley request into multiple smaller segments (e.g., 2x 15s). |
+| `MMAUDIO_OOM` | The GPU worker ran out of memory. Usually caused by requesting a single SFX duration >30s. | Split the Foley request into multiple smaller segments (e.g., 2x 15s). |
 | `MUSIC_GENRE_INVALID` | ElevenLabs rejected the genre tag. | Use standard genres (`cinematic`, `electronic`, `rock`). |
 | `MIXER_CLIPPING` | Audio exceeded 0 dBFS during stem summation. | Lower `volume_db` parameters in the cue sheet, or rely on the `loudnorm` filter. |
 | `JOB_TIMEOUT` | The FFmpeg mix took longer than 60s. | Usually implies the source video is >10 minutes long. Chunk processing is recommended. |
@@ -520,7 +517,7 @@ All operations strictly deduct from your **USD balance** (`wallet.available_usd`
 | Component | Provider / Engine | Price in USD | Billing Unit |
 |:---|:---|:---:|:---|
 | **Video Cue Perception** | FOTOhub Vision | **$0.005** | Per 10 seconds of video |
-| **Foley / SFX Synthesis** | MMAudio (GPU2) | **$0.008** | Per 5 seconds of audio |
+| **Foley / SFX Synthesis** | MMAudio | **$0.008** | Per 5 seconds of audio |
 | **MiniMax Music Bed** | MiniMax Cloud | **$0.015** | Per started minute (1–60s) |
 | **ElevenLabs Music** | ElevenLabs | **$0.050** | Per started minute |
 | **DSP / Remux Pass** | FOTOhub Worker | **$0.010** | Per 30 seconds of video |

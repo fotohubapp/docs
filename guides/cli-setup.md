@@ -428,7 +428,7 @@ fotohub gen speech "Breaking news report" --voice-id news-anchor-1 -o news.mp3
 | `--estimate` | Quote the price for the given text length and exit without generating | -- |
 | `--list-models` | List supported engines and exit | -- |
 
-Text caps at **3000 characters**. `ida-voice` and `chatterbox-tts` run on FOTOhub's own GPU3; `google` is an alias that currently maps to `mars-flash`, and `elevenlabs` is a legacy alias for `mars-pro`.
+Text caps at **3000 characters**. `ida-voice` and `chatterbox-tts` run on FOTOhub's own GPU infrastructure; `google` is an alias that currently maps to `mars-flash`, and `elevenlabs` is a legacy alias for `mars-pro`.
 
 `--estimate` prices per 1000 characters of the text you actually passed (or `--file`). Only `google`, `elevenlabs` and `grok` have a published price row (`tts-google`, `tts-elevenlabs`, `grok-tts`); estimating any other engine (`mars-pro`, `mars-flash`, `chatterbox-tts`, `ida-voice`, `ida-voice-pro`) is refused with `No published price for the '<engine>' engine`, by design, rather than guessed.
 

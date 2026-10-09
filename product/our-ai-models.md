@@ -297,7 +297,6 @@ EU-hosted.
 | Resource | Specification |
 |----------|--------------|
 | **Location** | EU (Frankfurt, eu-central-1), except textured 3D generation (US) |
-| **GPU** | NVIDIA A100 80GB / L4 |
 | **Inference** | Custom optimized pipeline |
 | **Reliability** | Multi-model failover — a failed generation retries against a healthy alternative and is refunded rather than left to fail silently. No uptime SLA is published. |
 | **Data** | GDPR-compliant, no training on user data |

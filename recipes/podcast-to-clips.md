@@ -2,7 +2,7 @@
 
 Transform 60-minute podcast episodes, interview streams, and YouTube webinars into ready-to-publish vertical viral shorts (TikTok, Instagram Reels, YouTube Shorts) with automated multi-speaker tracking, virality scoring, animated karaoke captions, and broadcast-grade audio mastering.
 
-This recipe leverages FotoHUB's **Shorts Engine** (`server/shorts-engine/`), coordinating Whisper Large-v3 timestamped transcription, Claude 3.5 / DeepSeek virality scoring, computer-vision face tracking with multi-speaker split layouts, semantic B-roll cutaway insertion, and 2-pass EBU R128 loudness normalization (-14 LUFS).
+This recipe leverages FotoHUB's **Shorts Engine**, coordinating Whisper Large-v3 timestamped transcription, Claude 3.5 / DeepSeek virality scoring, computer-vision face tracking with multi-speaker split layouts, semantic B-roll cutaway insertion, and 2-pass EBU R128 loudness normalization (-14 LUFS).
 
 ::: tip
 All API usage in this guide is billed purely in **USD**. There are no synthetic credits or tokens to manage. You are charged directly against your `wallet.available_usd` balance.
@@ -61,19 +61,10 @@ flowchart TD
     A --> B
     E --> F
 
-    %% GPU Affinity Notes
-    style B stroke-dasharray: 5 5
-    note1((GPU1: Whisper Inference)) -.- B
-    style H stroke-dasharray: 5 5
-    note2((GPU4/5: 3D/Compositing)) -.- H
 ```
 
-::: info GPU Affinity Architecture
-For maximum throughput, the FotoHUB pipeline pins specific neural networks to dedicated hardware:
-- **GPU1 (A100):** Whisper Large-v3 and LLM Context parsing.
-- **GPU2 (A100):** MMAudio and DSP enhancements.
-- **GPU3 (A100):** MuseTalk/LipSync (if enabled).
-- **GPU4/5 (L40S):** 3D compositing, B-Roll semantic matching, and final NVENC HEVC/H.264 rendering.
+::: info Dedicated GPU workers
+Transcription, audio enhancement, optional lip-sync, B-roll matching and the final hardware-encoded render each run on dedicated FOTOhub GPU workers, so stages of one job do not compete for the same hardware.
 :::
 
 ---

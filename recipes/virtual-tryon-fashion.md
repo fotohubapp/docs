@@ -2,7 +2,7 @@
 
 Transform flat-lay apparel packshots and ghost mannequin photos into editorial on-model fashion campaigns with automated garment segmentation, photorealistic pose transfer, luxury background synthesis, and 4K super-resolution.
 
-Powered by FOTOhub's **Virtual Try-On Engine** (`server/image-engine/` and `POST /v1/ai/tryon`) and **Commerce Bridge** (`server/commerce-bridge/`), this blueprint allows fashion retailers and luxury brands to scale their catalog production while reducing studio photoshoot expenses by over 99%.
+Powered by FOTOhub's **Virtual Try-On Engine** (`POST /v1/ai/tryon`) and **Commerce Bridge**, this blueprint allows fashion retailers and luxury brands to scale their catalog production while reducing studio photoshoot expenses by over 99%.
 
 ---
 
@@ -52,11 +52,8 @@ flowchart TD
     O --> S["WCAG 2.2 Alt-Text Generation"]
 ```
 
-::: tip GPU Affinity & Hardware Notes
-Behind the scenes, FOTOhub routes different stages to specialized hardware clusters for optimal throughput:
-- **GPU2**: MMAudio processing (not used here)
-- **GPU3**: MuseTalk/LipSync (not used here)
-- **GPU4/5**: 3D and high-VRAM diffusion (used for `virtual-try-on-001`)
+::: tip Hardware notes
+Behind the scenes, FOTOhub runs `virtual-try-on-001` on dedicated high-VRAM GPU workers; you never address them directly.
 :::
 
 ---

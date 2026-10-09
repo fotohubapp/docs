@@ -10,9 +10,9 @@ The complete reference guide to **all 198 production-ready nodes** available in 
 ::: tip EXECUTION RUNTIMES & ENGINES
 FotoHub executes workflow nodes across 5 specialized execution runtimes:
 - **Built-in Logic Engine** (`builtin`): Ultra-fast in-memory Python operations (conditions, JMESPath filters, aggregations).
-- **Supabase Edge Functions** (`edge_fn`): Low-latency edge workers handling OAuth, third-party APIs, and lightweight logic.
+- **Edge Workers** (`edge_fn`): Low-latency edge workers handling OAuth, third-party APIs, and lightweight logic.
 - **Dedicated GPU Microservices** (`http`): High-throughput compute clusters powering `image-engine`, `video-engine`, and `music-server`.
-- **Autonomous LLM Agents** (`llm_agent`): Multi-turn reasoning loops with native tool calling across Claude, GPT-4o, and Bedrock.
+- **Autonomous LLM Agents** (`llm_agent`): Multi-turn reasoning loops with native tool calling across Claude, GPT-4o and other hosted models.
 - **Model Context Protocol** (`mcp`): Standard Anthropic MCP client connecting external tool and resource servers directly into workflow graphs.
 :::
 

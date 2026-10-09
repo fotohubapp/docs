@@ -2,7 +2,7 @@
 
 Automatically transform webinars, video podcasts, interview broadcasts, and YouTube long-form videos into high-converting, broadcast-grade vertical Shorts, Instagram Reels, and TikToks.
 
-This enterprise blueprint orchestrates FOTOhub's **Shorts Engine** (`server/shorts-engine/`), coordinating an automated 11-stage pipeline: audio-visual ingest, WhisperX timestamped transcription, prosody structural analysis, narrative clip extraction, multi-dimensional B-Score virality evaluation, automated hook card generation, AI face-tracking 9:16 reframe (with multi-camera layouts), animated karaoke caption generation with ASS bounce keyframes, contextual B-roll cutaway overlay, broadcast audio mastering with -14 LUFS sidechain ducking, and hardware-accelerated NVENC GPU composition.
+This enterprise blueprint orchestrates FOTOhub's **Shorts Engine**, coordinating an automated 11-stage pipeline: audio-visual ingest, WhisperX timestamped transcription, prosody structural analysis, narrative clip extraction, multi-dimensional B-Score virality evaluation, automated hook card generation, AI face-tracking 9:16 reframe (with multi-camera layouts), animated karaoke caption generation with ASS bounce keyframes, contextual B-roll cutaway overlay, broadcast audio mastering with -14 LUFS sidechain ducking, and hardware-accelerated NVENC GPU composition.
 
 > [!TIP] Specialized Media Recipes
 > - For dedicated studio podcast layouts and multi-host setups, see **[Long-Form Podcast to Viral Shorts Studio](./podcast-to-clips.md)**.

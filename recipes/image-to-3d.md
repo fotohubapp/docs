@@ -14,7 +14,7 @@ The reconstruction process executes a 9-stage pipeline from raw photograph to me
 flowchart TD
     A["Raw Product Photo (.jpg / .png / .webp)"] --> B["Stage 1: Sub-pixel 2D Alpha Cutout (BiRefNet Pro / Rembg)"]
     B --> C["Clean Alpha-Isolated Subject (RGBA PNG)"]
-    C --> D["Stage 2: Neural Implicit Field Reconstruction (GPU5 A10G, Octree 256³, 30 Steps)"]
+    C --> D["Stage 2: Neural Implicit Field Reconstruction (Octree 256³, 30 Steps)"]
     D --> E["Raw High-Poly Marching Cubes Mesh (350k–450k Triangles)"]
     E --> F["Stage 3: Topology & Watertight Analysis (/process/analyze)"]
     F --> G["Stage 4: Two-Pass Manifold Repair & Vertex Welding (/process/repair)"]
@@ -31,8 +31,8 @@ flowchart TD
 
 1. **Sub-Pixel 2D Alpha Cutout (BiRefNet Pro / Rembg)**: 
    Raw input photographs frequently exhibit background clutter, studio shadows, reflections, and lens chromatic aberration. Before volumetric neural synthesis, the subject is isolated with sub-pixel edge feathering. Clean alpha boundaries prevent floating boundary artifacts during volumetric density field integration.
-2. **Neural Implicit Field Reconstruction (GPU5 A10G)**:
-   Inference executes on dedicated NVIDIA A10G hardware (24GB GDDR6 VRAM). The implicit neural network predicts continuous signed distance functions (SDF) and volumetric radiance fields across a multi-resolution 256³ octree grid over 30 diffusion steps.
+2. **Neural Implicit Field Reconstruction**:
+   Inference executes on dedicated FOTOhub GPU workers. The implicit neural network predicts continuous signed distance functions (SDF) and volumetric radiance fields across a multi-resolution 256³ octree grid over 30 diffusion steps.
 3. **High-Poly Marching Cubes Extraction**:
    The zero-level isosurface of the neural signed distance field is extracted using an optimized Marching Cubes algorithm. This produces an initial high-density triangle mesh containing between 350,000 and 450,000 faces, preserving subtle curvature and micro-surface details.
 4. **Geometric & Topology Analysis (`/process/analyze`)**:
@@ -54,16 +54,16 @@ flowchart TD
 
 All operations are billed in real time against your prepaid USD wallet balance (`wallet.available_usd`) through atomic database transactions. Accounting operates on strict US Dollar figures (`balance_usd`, `usd_charged`) with micro-cent resolution. There are **no proprietary points**, **no artificial currencies**, and **no monthly minimums**.
 
-| Engine / Operation | Endpoint | Typical Runtime | Unit Price (USD) | Compute Node | Output Artifact |
-|:---|:---|:---:|:---:|:---|:---|
-| **FH Lite 3D (TripoSR)** | `/v1/ai/generate/3d` | **~3s** | **$0.160772** | GPU4 (A10G) | Fast draft `.glb` (15k–30k poly, vertex colors) |
-| **FH Text 3D (Shap-E)** | `/v1/ai/generate/3d` | **~25s** | **$0.267953** | GPU4 (A10G) | Text prompt to conceptual low-poly mesh |
-| **FH Pro 3D (Full Pipeline)** | `/fh/3d/gen/generate/jobs` | **~60s–120s** | **$0.803859** | GPU5 (A10G 24GB) | Watertight 450k mesh + 2K PBR texture maps |
-| **Topology Analysis** | `/fh/3d/gen/process/analyze` | **~1.2s** | **$0.002000** | CPU / GPU4 | Watertight status, wall thickness, volume report |
-| **Two-Pass Manifold Repair** | `/fh/3d/gen/process/repair` | **~0.8s** | **$0.005000** | CPU / GPU4 | Watertight, welded mesh with fixed normals |
-| **Quad-Dominant Remesh** | `/fh/3d/gen/process/remesh` | **~6.5s** | **$0.010000** | CPU / GPU4 | Decimated mesh (target polycount, UV preserved) |
-| **UV Atlas Unwrapping** | `/fh/3d/gen/process/uv-unwrap`| **~3.0s** | **$0.005000** | CPU / GPU4 | Non-overlapping xatlas UV parameterization |
-| **AR Metric Scale Convert** | `/fh/3d/gen/process/convert` | **~0.2s** | **$0.003000** | CPU / GPU4 | Apple USDZ (metric meters) and WebGL GLB |
+| Engine / Operation | Endpoint | Typical Runtime | Unit Price (USD) | Output Artifact |
+|:---|:---|:---:|:---:|:---|
+| **FH Lite 3D (TripoSR)** | `/v1/ai/generate/3d` | **~3s** | **$0.160772** | Fast draft `.glb` (15k–30k poly, vertex colors) |
+| **FH Text 3D (Shap-E)** | `/v1/ai/generate/3d` | **~25s** | **$0.267953** | Text prompt to conceptual low-poly mesh |
+| **FH Pro 3D (Full Pipeline)** | `/fh/3d/gen/generate/jobs` | **~60s–120s** | **$0.803859** | Watertight 450k mesh + 2K PBR texture maps |
+| **Topology Analysis** | `/fh/3d/gen/process/analyze` | **~1.2s** | **$0.002000** | Watertight status, wall thickness, volume report |
+| **Two-Pass Manifold Repair** | `/fh/3d/gen/process/repair` | **~0.8s** | **$0.005000** | Watertight, welded mesh with fixed normals |
+| **Quad-Dominant Remesh** | `/fh/3d/gen/process/remesh` | **~6.5s** | **$0.010000** | Decimated mesh (target polycount, UV preserved) |
+| **UV Atlas Unwrapping** | `/fh/3d/gen/process/uv-unwrap`| **~3.0s** | **$0.005000** | Non-overlapping xatlas UV parameterization |
+| **AR Metric Scale Convert** | `/fh/3d/gen/process/convert` | **~0.2s** | **$0.003000** | Apple USDZ (metric meters) and WebGL GLB |
 
 ::: tip Idempotency & Balance Protection
 Every 3D generation checks your prepaid USD balance (`wallet.available_usd`) before allocating GPU VRAM. If an upstream GPU worker encounters an Out-Of-Memory (OOM) fault or numerical instability during Marching Cubes extraction, the transaction is immediately rolled back and the full USD charge is refunded to your wallet via `paywall.refund_and_raise()`.
@@ -623,8 +623,8 @@ def photo_to_ar_pipeline(image_path: str, target_size_mm: float = 280.0) -> Dict
     """Transforms a 2D product photograph into production-ready GLB and USDZ models."""
     headers = {"Authorization": f"Bearer {API_KEY}"}
 
-    # Step 1: Dispatch high-resolution neural reconstruction to GPU5
-    print(f"[1/6] Uploading {image_path} to FH Pro 3D (GPU5 A10G)...")
+    # Step 1: Dispatch high-resolution neural reconstruction
+    print(f"[1/6] Uploading {image_path} to FH Pro 3D...")
     with open(image_path, "rb") as f:
         img_bytes = f.read()
 
@@ -653,7 +653,7 @@ def photo_to_ar_pipeline(image_path: str, target_size_mm: float = 280.0) -> Dict
             print(f"[2/6] Neural synthesis complete in {elapsed:.1f}s ({faces:,} raw faces).")
             break
         elif current_status == "error":
-            raise RuntimeError(f"3D Generation failed on GPU node: {status_data}")
+            raise RuntimeError(f"3D Generation failed: {status_data}")
 
         print(f"       Current stage: {status_data.get('stage', 'processing')}...")
         time.sleep(5)
@@ -753,7 +753,7 @@ async function runPhotoTo3D(imagePath: string, targetSizeMm: number = 280) {
   const imageBuffer = fs.readFileSync(imagePath);
 
   // 1. Submit product image to FH Pro 3D queue
-  console.log(`[1/6] Uploading ${imagePath} to FH Pro 3D (GPU5 A10G)...`);
+  console.log(`[1/6] Uploading ${imagePath} to FH Pro 3D...`);
   const queueRes = await axios.post<{ job_id: string }>(
     `${API_BASE}/fh/3d/gen/generate/jobs?model=fh-pro-3d&texture=true&steps=30&octree_resolution=256`,
     imageBuffer,
@@ -1296,7 +1296,7 @@ if __name__ == "__main__":
 | `402 Payment Required` | `insufficient_funds` | Prepaid USD wallet balance is lower than the operation price | Deposit funds to your prepaid USD wallet before queuing batch jobs. |
 | `413 Payload Too Large` | `FILE_TOO_LARGE` | Input mesh exceeds 150 MB binary limit | Pre-decimate geometry using desktop tools or upload compressed GLB format. |
 | `422 Unprocessable` | `QUAD_CONVERSION_FAILED` | High-curvature non-manifold geometry failed tri-to-quad conversion | Re-run `/process/repair` with `max_hole_size=2000` or fallback to `topology=triangle`. |
-| `424 Failed Dependency` | `GPU_OOM_ERROR` | Neural reconstruction exceeded 24GB VRAM on GPU5 node | Full USD charge is auto-refunded to your wallet. Retry with standard resolution. |
+| `424 Failed Dependency` | `GPU_OOM_ERROR` | Neural reconstruction exceeded the GPU worker's VRAM | Full USD charge is auto-refunded to your wallet. Retry with standard resolution. |
 | `504 Gateway Timeout` | `TIMEOUT_STAGE` | Marching cubes or decimation exceeded stage timeout | Reduce input image resolution or lower target octree grid resolution to 128. |
 
 ---
