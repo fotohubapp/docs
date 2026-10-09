@@ -338,7 +338,7 @@ can show.
 
 | Status | `code` | When | Extra fields |
 |:------:|--------|------|--------------|
-| `400` | `INVALID_REQUEST` | IDA Q 1.0 parameters, a `job_id` that is not a UUID, or a combination the queue does not take (too many images, size over the tier, settings not offered). | `max_images` when too many images were asked for |
+| `400` | `INVALID_REQUEST` | IDA Q 1.0 parameters, a `job_id` that is not a UUID, or a combination the queue does not take (size over the tier, settings not offered, or — IDA Q Image 2 only — too many images). IDA Q 1.0 never refuses for too many images: it lowers `num_images` to the size's maximum. | `max_images` (IDA Q Image 2 only) when too many images were asked for |
 | `422` | `INVALID_REQUEST` | IDA Q Image 2 parameters (preset, tier, ratio, `num_images`, `layout` and the rest). | — |
 | `422` | `CONTENT_POLICY` | The prompt breaks the content policy. | `categories` |
 | `401` | — | Missing or revoked API key. | — |
@@ -348,7 +348,7 @@ can show.
 | `429` | `TOO_MANY_ACTIVE` | You already have the maximum number of active jobs. | `active_limit` |
 | `429` | `DAILY_LIMIT` | The daily image limit is used up. | `daily_remaining` |
 | `429` | `QUEUE_FULL` | The queue is full. | `eta_seconds`, `retry_after` and a `Retry-After` header (30–3600 s) |
-| `500` | `PRICING_UNAVAILABLE` | IDA Q Image 2 has no price for this combination. Refused, not run for free. | — |
+| `500` | `PRICING_UNAVAILABLE` | The model (IDA Q 1.0 or IDA Q Image 2) has no price for this size or combination. Refused, not run for free. | — |
 | `503` | `MODEL_DISABLED` | The model is switched off, or not available on your account yet. | — |
 | `503` | `MODERATION_UNAVAILABLE` | The content check is unavailable. | `retryable`, `retry_after: 30`, `Retry-After: 30` |
 | `503` | `TEMPORARY_ERROR` | The job could not be queued right now. | `retryable`, `retry_after: 5`, `job_id`, `Retry-After: 5` |

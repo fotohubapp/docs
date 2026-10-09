@@ -25,9 +25,10 @@ Track new models, features, and improvements to the FOTOhub API.
   `resolution` is ignored. These pages previously listed $0.077/s and up to 15 s. Image
   prices for the same ids are unchanged. See
   [Kling V3: mode and price](/api/video-generation#kling-v3-mode-and-price).
-- **`503 PRICING_NOT_CONFIGURED`.** A video model whose price is missing on our side is
-  refused before any charge (`detail.code`), never billed at a guessed price. See
-  [Pricing not configured](/api/errors#pricing-not-configured-503).
+- **`PRICING_NOT_CONFIGURED`.** A video model whose price is missing on our side is
+  refused, never billed at a guessed price: a refunded `424` with the code in the `detail`
+  text for API keys, a `503` with `detail.code` over MCP (OAuth). See
+  [Pricing not configured](/api/errors#pricing-not-configured-424-503).
 - **IDA Q Image 2** (`ida-q-image-2`) is available on `POST /v1/ai/generate/image`:
   asynchronous, with size tiers, presets, styles, palettes, layout boxes and transparent
   backgrounds, priced per image by tier and preset (`GET /v1/pricing?model=ida-q-image-2`),

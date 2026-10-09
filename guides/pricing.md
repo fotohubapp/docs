@@ -240,9 +240,10 @@ sentence, reconcile against `GET /v1/tiers/usage` rather than assuming.
   [Confirmed prices](/api/billing#confirmed-prices).
 - `400 url_blocked` — a media URL you passed is not a public `https` address; see
   [URL refused](/api/errors#url-refused-400).
-- `503 PRICING_NOT_CONFIGURED` — the video model has no price configured on our side, so
-  it is refused rather than billed at a guess; see
-  [Pricing not configured](/api/errors#pricing-not-configured-503).
+- `PRICING_NOT_CONFIGURED` — the video model has no price configured on our side, so it
+  is refused rather than billed at a guess. With an API key it is a refunded `424` with the
+  code inside the `detail` text; over an MCP (OAuth) connection it is a `503` with
+  `detail.code`. See [Pricing not configured](/api/errors#pricing-not-configured-424-503).
 
 ## Cost Optimization Tips
 

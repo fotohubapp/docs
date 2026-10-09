@@ -98,10 +98,10 @@ Every prompt passes through FOTOhub's own prompt engine before generation — au
 
 | Model | Price (USD) | Unit | Meter |
 |-------|------------:|------|-------|
-| IDA Q 1.0 (`ida-q-image`) | **$0.00** | per request | Free (self-hosted EU GPU cluster) |
+| IDA Q 1.0 (`ida-q-image`) | See [`GET /v1/pricing?model=ida-q-image`](/api/ida-q#pricing) | per delivered image | Wallet, by delivered size (`1K`, `HD`, `FULL`) |
 
-::: tip Fully Free Self-Hosted Image Generation
-IDA Q 1.0 is engineered and hosted entirely on FOTOhub's dedicated European GPU cluster. Because there is zero third-party vendor licensing or per-inference cloud cost, generations are **100% free ($0.00)** and deduct nothing from your API wallet.
+::: tip Priced per delivered image
+IDA Q 1.0 is not free: each delivered image is charged to your API wallet at the price of its delivered size, and a failed or cancelled job is refunded. The submit response's `cost_usd` is the exact amount taken. Current prices: [`GET /v1/pricing?model=ida-q-image`](/api/ida-q#pricing).
 :::
 
 ### API Access

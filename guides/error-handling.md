@@ -53,7 +53,7 @@ There is no universal code catalog spanning every status the way a REST API with
 | `409` | Sometimes — `price_changed` when the price you confirmed with `quote_credits` moved; a few resource conflicts carry their own code. | For `price_changed`: show `current_credits`, resend with the new figure. Nothing was charged. |
 | `422` | No — FastAPI's own array of `{type, loc, msg, input}` | Log the array; `loc` names the offending field. |
 | `429` | Sometimes — the per-key limiter's body has `error: "rate_limit_exceeded"`; the earlier gateway limiter's body has no `detail` wrapper at all (`{"error": "Rate limit exceeded..."}`, a plain string, not an object). | Respect `Retry-After`. |
-| `5xx` | Usually not — plain string, the same shape for a timeout, an overloaded model, or a malformed upstream response. A video model with no configured price answers `503` with `detail.code: "PRICING_NOT_CONFIGURED"`. | Retry with backoff; branch on the HTTP status, not on parsed text. For `PRICING_NOT_CONFIGURED`, switch model or retry much later. |
+| `5xx` | Usually not — plain string, the same shape for a timeout, an overloaded model, or a malformed upstream response. A video model with no configured price answers a refunded `424` with `PRICING_NOT_CONFIGURED` in the `detail` text (API key), or `503` with `detail.code: "PRICING_NOT_CONFIGURED"` (MCP OAuth). | Retry with backoff; branch on the HTTP status, not on parsed text. For `PRICING_NOT_CONFIGURED`, switch model or retry much later. |
 
 Always branch on the **HTTP status code** first. Only read `detail.error` where the reference above says a given status/route actually carries one.
 
@@ -931,20 +931,32 @@ if isinstance(detail, dict) and detail.get("error") == "url_blocked":
 
 Full rules: [URL refused (400)](/api/errors#url-refused-400).
 
-### Pricing Not Configured (503) — Switch Model
+### Pricing Not Configured (424 / 503) — Switch Model
 
-`503` with `detail.code: "PRICING_NOT_CONFIGURED"` means a video model cannot be bought
-right now because its price is missing on our side. Nothing was charged. It does not clear
-in seconds, so fall back to another model instead of backing off on the same one. On
-`POST /v1/ai/generate/video` the same condition can also arrive as a refunded `424` with
-the code inside the text — treat a `424` as a provider failure and fall back the same way.
+`PRICING_NOT_CONFIGURED` means a video model cannot be bought right now because its price
+is missing on our side. It comes in two forms:
+
+- **API key:** `424` whose `detail` is a string containing `PRICING_NOT_CONFIGURED`. The
+  wallet charge was reversed, and the text ends with
+  `Your wallet was not charged for this request.`
+- **MCP (OAuth) connection:** `503` with `detail.code: "PRICING_NOT_CONFIGURED"`, refused
+  before anything is charged.
+
+It does not clear in seconds, so fall back to another model instead of backing off on the
+same one. Check for both forms:
 
 ```python
+def pricing_not_configured(res) -> bool:
+    detail = res.json().get("detail")
+    if res.status_code == 424 and isinstance(detail, str):
+        return "PRICING_NOT_CONFIGURED" in detail
+    if res.status_code == 503 and isinstance(detail, dict):
+        return detail.get("code") == "PRICING_NOT_CONFIGURED"
+    return False
+
 res = requests.post("https://apis.fotohub.app/v1/ai/generate/video", headers=headers,
                     json={"model": "kling-v3", "prompt": prompt, "duration": 5})
-detail = res.json().get("detail")
-if res.status_code == 503 and isinstance(detail, dict) \
-        and detail.get("code") == "PRICING_NOT_CONFIGURED":
+if pricing_not_configured(res):
     res = requests.post("https://apis.fotohub.app/v1/ai/generate/video", headers=headers,
                         json={"model": "seedance-2-0-pro", "prompt": prompt, "duration": 5})
 ```

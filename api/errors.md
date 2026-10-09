@@ -63,7 +63,7 @@ The API uses standard HTTP status codes to indicate the outcome of a request. Co
 | 409 | Conflict | Resource already exists (e.g., duplicate project name), or `price_changed`: the price you confirmed with `quote_credits` is no longer the price. Nothing was charged. See [Price changed (409)](#price-changed-409). | No (re-quote first) |
 | 413 | Payload Too Large | Request body or uploaded file exceeds the maximum allowed size. | No |
 | 422 | Unprocessable Entity | Valid JSON but semantically invalid (e.g., negative duration). | No |
-| 424 | Failed Dependency | The upstream model provider failed after the request was accepted. The charge is reversed; `detail` is a string that ends with `Your wallet was not charged for this request.` when the refund went through. | Yes |
+| 424 | Failed Dependency | The upstream model provider failed after the request was accepted. The charge is reversed; `detail` is a string that ends with `Your wallet was not charged for this request.` when the refund went through. A `424` whose `detail` contains `PRICING_NOT_CONFIGURED` is a model with no configured price — see [Pricing not configured](#pricing-not-configured-424-503). | Yes |
 | 429 | Too Many Requests | Rate limit exceeded. Check Retry-After header. | Yes |
 | 500 | Internal Server Error | Unexpected server-side failure. Please report with request_id. | Yes |
 | 502 | Bad Gateway | Upstream AI provider timed out or returned invalid response. | Yes |
@@ -124,13 +124,15 @@ behind it. See [402 Payment Required](#_402-payment-required).
 
 | Error Code | HTTP Status | Description | Recovery Action |
 |------------|-------------|-------------|-----------------|
-| `price_changed` | 409 | You sent `quote_credits` and the price is no longer that figure. Carries `quoted_credits` and `current_credits` (plus `billed_seconds` on Upscale Pro). Nothing was charged. | Show the new price (or quote again), then resend with the new figure. See [Price changed (409)](#price-changed-409). |
-| `PRICING_NOT_CONFIGURED` | 503 | The video model has no price configured on our side, so the request is refused instead of being billed at a guessed price. Nothing was charged. Sent as `detail.code`, not `detail.error`. | Retry later or use another model. See [Pricing not configured (503)](#pricing-not-configured-503). |
+| `price_changed` | 409 | You sent `quote_credits` and the price is no longer that figure. Carries `quoted_credits` and `current_credits` (plus `billed_seconds` on Upscale Pro). Nothing was charged. | Show the new price (on Upscale Pro you can also quote again), then resend with the new figure. See [Price changed (409)](#price-changed-409). |
+| `PRICING_NOT_CONFIGURED` | 424 or 503 | The video model has no price configured on our side, so the request is refused instead of being billed at a guessed price. With an API key it arrives as a `424` whose string `detail` contains `PRICING_NOT_CONFIGURED`, and the charge is reversed. Over an MCP (OAuth) connection it is a `503` with the code in `detail.code`, refused before any charge. | Use another model or retry later. See [Pricing not configured](#pricing-not-configured-424-503). |
 
 ### Media URLs
 
-Every route that downloads or forwards a URL you pass (`image_url`, `video_url`,
-`audio_url`, `mask_url`, `image_urls[]` and the rest) checks it before anything is charged.
+The routes that download or forward a URL you pass (`image_url`, `video_url`, `audio_url`,
+`mask_url`, `image_urls[]` and the rest) check it before anything is charged: AI generation
+under `/v1/ai/*`, image editing and processing, background, vision, video editing,
+upscaling, lip sync, 3D, shorts, story and UGC.
 
 | Error Code | HTTP Status | Description | Recovery Action |
 |------------|-------------|-------------|-----------------|
@@ -449,8 +451,10 @@ charged as measured.
 
 **AI video** — `POST /v1/video/generations`, `/v1/video/avatar`, `/v1/video/dub` (for a
 dub, `quote_credits` is the total across all languages). Refused when your figure is more
-than 0.5 credit away from the current price, in either direction. A `quote_credits` that
-is not a number gets the same 409, with your value echoed in `quoted_credits`.
+than 0.5 credit away from the current price, in either direction. `quote_credits` must be
+a JSON number: any other value (a word, an object) is rejected by request validation with
+`422`. A `NaN` or `Infinity` passes validation and gets the same 409, with your value echoed
+in `quoted_credits`.
 
 ```json
 {
@@ -463,15 +467,25 @@ is not a number gets the same 409, with your value echoed in `quoted_credits`.
 }
 ```
 
-**Recovering:** show `current_credits` (or quote again), let the user confirm, and resend
+**Recovering:** show `current_credits` (on Upscale Pro you can also quote again), let the user confirm, and resend
 the same request with the new figure in `quote_credits`. On the AI video routes keep the
 same `request_id`: a 409 creates no job, so the retry is a first run, and any later retry
 with that id returns that job instead of starting and billing a second one.
 
-## Pricing not configured (503)
+## Pricing not configured (424 / 503)
 
-A video model whose price is missing on our side is refused **before** any money moves,
-never billed at a guessed price:
+A video model whose price is missing on our side is refused, never billed at a guessed
+price. How it reaches you depends on how you pay.
+
+**With an API key** (wallet), on `POST /v1/ai/generate/video` the condition is found after
+the wallet was charged, so the charge is reversed and you get a `424` whose `detail` is a
+**string** that contains `PRICING_NOT_CONFIGURED` and ends with
+`Your wallet was not charged for this request.` To recognise it: status `424` and the
+substring `PRICING_NOT_CONFIGURED` in `detail`. Any other `424` is an ordinary provider
+failure (also refunded).
+
+**Over an MCP (OAuth) connection**, which pays from plan credits first, the price is read
+before any money moves and the request is refused with a `503` whose `detail` is an object:
 
 ```json
 {
@@ -482,16 +496,23 @@ never billed at a guessed price:
 }
 ```
 
-The code is in `detail.code`, not `detail.error`. On `POST /v1/ai/generate/video` the same
-condition can also be detected after the request was accepted. It then comes back as a
-`424` with a string `detail` that contains `PRICING_NOT_CONFIGURED` and ends with
-`Your wallet was not charged for this request.` because the charge was reversed. Handle
-both as "this model cannot be bought right now": retry later or pick another model. Do
-not branch on the text of the `424`.
+Here the code is in `detail.code`, not `detail.error`. Handle both forms the same way:
+this model cannot be bought right now, so pick another model or retry much later.
+
+```python
+def pricing_not_configured(res) -> bool:
+    detail = res.json().get("detail")
+    if res.status_code == 424 and isinstance(detail, str):
+        return "PRICING_NOT_CONFIGURED" in detail          # API key: refunded 424
+    if res.status_code == 503 and isinstance(detail, dict):
+        return detail.get("code") == "PRICING_NOT_CONFIGURED"  # MCP (OAuth): 503
+    return False
+```
 
 ## URL refused (400)
 
-Every URL you pass for us to download or forward is checked before anything is charged.
+On the routes listed under [Media URLs](#media-urls), every URL you pass for us to download
+or forward is checked before anything is charged.
 It must be:
 
 - `https://` (plain `http://` is refused);
@@ -518,8 +539,7 @@ one is up to the route.
 
 `field` names the parameter that failed; for a list it carries the index
 (`image_urls[2]`, `clip_urls[0]`). The URL is never echoed back, so log it on your side if
-you need it. Calls made from the FOTOhub web app with a browser session follow a stricter
-rule and can get `url_not_allowed`; an API key never receives that code.
+you need it.
 
 ## Retry Strategies
 
@@ -556,7 +576,7 @@ Recommended defaults:
 | 504 Gateway Timeout | Retry | Exponential backoff (start at 5s) |
 | 409 **on a request carrying `X-Idempotency-Key`** | Retry | Use `Retry-After`; your own earlier attempt is still in flight |
 | 409 `price_changed` | Re-confirm, then resend | No delay: show `current_credits`, resend with the new `quote_credits` once the user accepts |
-| 503 `PRICING_NOT_CONFIGURED` | Retry later or switch model | Minutes, not seconds — a missing price is not a transient blip |
+| 424 or 503 with `PRICING_NOT_CONFIGURED` | Retry later or switch model | Minutes, not seconds — a missing price is not a transient blip |
 | 400/401/402/403/404/409/422 | Do NOT retry | Fix request and resubmit |
 | Network timeout | Retry | Exponential backoff + use idempotency key |
 

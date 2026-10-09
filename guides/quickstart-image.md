@@ -64,7 +64,7 @@ No key needed. Some representative per-request rates from the live catalogue:
 
 | Model | USD / image |
 |---|---|
-| `ida-q-image` — our own model, asynchronous | 0.0266 |
+| `ida-q-image` — our own model, asynchronous | per delivered size, see `GET /v1/pricing?model=ida-q-image` |
 | `seedream-5-0-260128` | 0.0558 |
 | `flux-2-pro` | 0.0478 |
 | `gpt-image-1` | 0.1594 |

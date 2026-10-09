@@ -164,10 +164,11 @@ for the snapped length. `resolution` is ignored: a `pro` render with
 { "model": "kling-v3", "prompt": "Slow dolly-in on a lighthouse at dusk", "duration": 5, "mode": "pro" }
 ```
 
-If the Kling V3 video price is not configured on our side, the request is refused before
-anything is charged: `503` with `detail.code: "PRICING_NOT_CONFIGURED"`, or, when that is
-only detected after the request was accepted, a refunded `424` — see
-[Pricing not configured](/api/errors#pricing-not-configured-503).
+If the Kling V3 video price is not configured on our side, the render is refused and
+nothing stays charged. With an API key this is a refunded `424` whose string `detail`
+contains `PRICING_NOT_CONFIGURED`; over an MCP (OAuth) connection it is a `503` with
+`detail.code: "PRICING_NOT_CONFIGURED"`, sent before any charge — see
+[Pricing not configured](/api/errors#pricing-not-configured-424-503).
 
 **Seedance is metered per 1000 output tokens**, not per second, because that is how
 ByteDance bills it. A 5-second 720p render is $0.38115 on `seedance-2-0-mini` and
@@ -1723,10 +1724,10 @@ deliveries.
 | `402` | `insufficient_funds` | Your wallet cannot cover this render. The body carries `required_usd`, `balance_usd` and `shortfall_usd`, so you can size the top-up exactly. Nothing was charged — no provider was called. |
 | `402` | `spend_limit_reached` | The wallet has the money but your own monthly cap does not allow the spend. Raise or clear the cap in the console; `spent_usd` and `limit_usd` are in the body. Distinct from `insufficient_funds` because topping up will not fix it. |
 | `400` | `url_blocked` | `image_url` is not a public `https` URL (port 443, no credentials, public host). `detail.field` names it; nothing was charged. See [URL refused](/api/errors#url-refused-400). |
-| `424` | — | The provider failed after the request was accepted. The charge is reversed and `detail` (a string) ends with `Your wallet was not charged for this request.`; if the reversal could not be made, the text says so instead. |
+| `424` | — | The provider failed after the request was accepted. The charge is reversed and `detail` (a string) ends with `Your wallet was not charged for this request.`; if the reversal could not be made, the text says so instead. When `detail` contains `PRICING_NOT_CONFIGURED`, the model has no video price configured on our side: use another model or retry later. |
 | `429` | `rate_limit_exceeded` | Submitting video is limited to **5 requests per minute**; polling a job you already paid for has its own 60/min budget, so a normal poll loop cannot exhaust the submit allowance. `Retry-After` tells you when to retry. |
 | `501` | — | The model ID is real and priced but not yet routed on the public API. |
-| `503` | `PRICING_NOT_CONFIGURED` | The model has no video price configured on our side. Refused before any charge; sent as `detail.code`. Use another model or retry later. |
+| `503` | `PRICING_NOT_CONFIGURED` | MCP (OAuth) connections only: the model has no video price configured on our side. Refused before any charge; sent as `detail.code`. With an API key the same condition is the refunded `424` above. Use another model or retry later. |
 | `504` | `gateway_timeout` | The generation exceeded the synchronous wait. Long durations and 4K normally return a `job_id` for polling instead of blocking, so this is rare — retry with a shorter duration or lower resolution. |
 
 ### Error Response Example
