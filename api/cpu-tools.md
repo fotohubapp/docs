@@ -536,7 +536,7 @@ Compact list; every charged route follows the contract above (write key, `input_
 | Method | Path | What it does | Main fields |
 |--------|------|--------------|-------------|
 | GET | `/v1/cpu/localize/languages` | **Free.** The 30 supported languages | |
-| POST | `/v1/cpu/localize/translate` | Translate text segments | `source`, `target`, `segments` (max 500), `glossary`, `do_not_translate` |
+| POST | `/v1/cpu/localize/translate` | Translate text segments | `source`, `target`, `segments` (max 500; at most 1,000 words and 12,000 characters in total), `glossary`, `do_not_translate` |
 | POST | `/v1/cpu/localize/subtitles` | Translate SRT / VTT | `source`, `target`, `content` |
 | POST | `/v1/cpu/localize/postedit` | AI tone edit of a translation (synchronous) | `tone`, `segments` (max 100) |
 | POST | `/v1/cpu/localize/fit` | **Free.** Re-fit translated text into its boxes | `boxes` (max 500) |

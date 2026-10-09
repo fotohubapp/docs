@@ -58,9 +58,7 @@
 |-------|--------|
 | `seedream-5-0-260128` | image |
 | `ida-q-image-2` | image |
-| `gpt-image-2.5-hd` | image |
 | `gpt-image-1` | image |
-| `mai-image-1` | image |
 | `fotohub-image-edit` | image (FOTOhub AI editing model) |
 | `fotohub-image-pro` | image (FOTOhub AI) |
 | `luma-ray-3-2` | video |
