@@ -476,9 +476,19 @@ Kontext, and — since the Klein models were the batch/budget recommendation —
 
 ### FOTOhub IDA Q
 
-Self-hosted, so there is nothing to pay a provider for: `ida-q-image` is **$0.00** per
-image. It runs asynchronously — the request returns a `job_id` and a `poll_url` rather
-than images. See [IDA Q](/api/ida-q).
+FOTOhub's own self-hosted models. Both run asynchronously: the request returns `202` with
+a `job_id` and a `poll_url` rather than images. Both are priced per delivered image from
+the wallet; the grid is in `GET /v1/pricing?model=<id>` under `tiers_usd`.
+
+| Model ID | Name | Price (USD) | Max `num_images` | Notes |
+|----------|------|-------------|:----------------:|-------|
+| `ida-q-image` | IDA Q 1.0 | by size (`1K` / `HD` / `FULL`) | 2 at 1K, 1 above | `image_size` `1K`, `1.5K`, `2K`; poll `/v1/ai/generate/image/ida-q/{job_id}` |
+| `ida-q-image-2` | IDA Q Image 2 | by size tier × preset (× transparent) | 1–4 by tier and preset | `size_tier`, `preset`, `style`, `palette`, `layout`, `transparent`; poll `/v1/ai/generate/image/ida-q-image-2/{job_id}` |
+
+IDA Q Image 2 takes its own parameters and validates them before any charge (`422`
+`INVALID_REQUEST` with `charged: false`); its queue refusals carry a `detail.code` such as
+`QUEUE_FULL` or `TOO_MANY_ACTIVE`. Full parameters, sizes, layout boxes and the error
+table: [IDA Q](/api/ida-q#ida-q-image-2).
 
 ## Code Examples
 
@@ -1326,7 +1336,8 @@ A comprehensive overview of all available image models with their capabilities, 
 | `kling-v3-omni` | Kling | 2048x2048 | 2/5 | 5/5 | 0.025 | 0.025 | Premium, all modes, `num_images` max 1 |
 | `kling-v3` | Kling | 2048x2048 | 2/5 | 4/5 | 0.025 | 0.025 | High quality, `num_images` max 1 |
 | `kling-v2-1` | Kling | 1536x1536 | 3/5 | 4/5 | 0.012 | 0.012 | Balanced, `num_images` up to 9 |
-| `ida-q-image` | FOTOhub | 2048x2048 | 3/5 | 4/5 | 0.00 | 0.00 | Self-hosted, free; [async](/api/ida-q) |
+| `ida-q-image` | FOTOhub | 2048x2048 | 3/5 | 4/5 | `GET /v1/pricing` | `GET /v1/pricing` | Self-hosted, priced by size; [async](/api/ida-q) |
+| `ida-q-image-2` | FOTOhub | 2048x2048 | — | — | `GET /v1/pricing` | `GET /v1/pricing` | Self-hosted, priced by size tier and preset; [async](/api/ida-q#ida-q-image-2) |
 
 The 1K and 4K columns are equal on a flat-priced model. Where they differ the model is
 tiered and 2K sits between them — the per-provider tables above carry the middle column.

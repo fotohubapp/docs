@@ -218,15 +218,16 @@ nothing in the API ever consulted it.
 
 Every price in this section is USD per delivered image, quoted from `GET /v1/pricing`. Where a model carries `tiers_usd`, all three steps are shown — and **omitting `image_size` bills the top one**, which on `flux-2-pro` is 8.5x the 1K price. Send the tier you want.
 
-### FOTOhub — IDA Q 1.0
+### FOTOhub — IDA Q
 
 | Model ID | Name | Price (USD) | Unit |
 |----------|------|-------------|------|
-| `ida-q-image` | IDA Q 1.0 | 0.00 | per image, async — see note |
+| `ida-q-image` | IDA Q 1.0 | by size — `GET /v1/pricing?model=ida-q-image` | per delivered image, async |
+| `ida-q-image-2` | IDA Q Image 2 | by size tier × preset — `GET /v1/pricing?model=ida-q-image-2` | per delivered image, async |
 
-**IDA Q 1.0** — FOTOhub's proprietary image generation model, self-hosted on our own GPU infrastructure. Best-in-class text rendering, native multilingual prompts, top-5 worldwide on the DesignArena benchmark. It is the one model in the catalog with **no provider invoice behind it** — we own the GPUs, so the rate is $0.00 and `/v1/pricing` reports it as such. It is not a promotion and it is not a rounding artefact: an IDA Q render deducts nothing from your wallet.
+**IDA Q** — FOTOhub's proprietary image generation models, self-hosted on our own infrastructure. Best-in-class text rendering, native multilingual prompts, top-5 worldwide on the DesignArena benchmark (IDA Q 1.0). There is no provider invoice behind them: the price is our own running cost, charged per delivered image from the USD wallet like every other model. `GET /v1/pricing` publishes the grid under `tiers_usd` — keyed `1K` / `HD` / `FULL` for IDA Q 1.0, and `TIER:PRESET` (plus `+TRANSPARENT`) for IDA Q Image 2, e.g. `HD:BALANCED`.
 
-Generation is **asynchronous**: submit returns `202` with a `job_id`, then poll `GET /v1/ai/generate/image/ida-q/{job_id}` until it completes (30s–3.5min depending on resolution). Renders at up to 2K — a 3K/4K request is capped to 2K rather than being priced or rendered above it. See the [full IDA Q 1.0 reference](/api/ida-q) for the polling contract and prompt-engine details.
+Generation is **asynchronous**: submit returns `202` with a `job_id`, then poll `GET /v1/ai/generate/image/ida-q/{job_id}` (IDA Q 1.0) or `GET /v1/ai/generate/image/ida-q-image-2/{job_id}` (IDA Q Image 2) until it completes. IDA Q 1.0 renders at up to 2K — a 3K/4K request is capped to 2K rather than being priced or rendered above it. IDA Q Image 2 adds size tiers (`1K`, `HD`, `FULL`), presets (`fast`, `balanced`, `max`), styles, palettes, layout boxes and transparent backgrounds. See the [IDA Q reference](/api/ida-q) for parameters, polling and errors.
 
 ### Google — Imagen
 
@@ -378,7 +379,7 @@ FLUX models for text-to-image and context-aware editing. Max resolution: 1440px 
 **Use case:** Versatile multi-style generation with strong coherence; `kling-v3-omni` for the highest quality; `kling-image-o1` for prompt-reasoning-driven composition. Five of the six sit at the same $0.025, so choose on capability rather than price — and note that `kling-v2-1` at $0.012 is half the cost of the rest.
 
 ::: tip `kling-v3` and `kling-v3-omni` name two different things
-Both ids exist as an **image** model and as a **video** model, at unrelated prices. Sent to `/v1/ai/generate/image` they cost $0.025 per image; sent to `/v1/ai/generate/video` they bill per second from the Kling V3 video rate ($0.077/s). The endpoint you call decides which one you get.
+Both ids exist as an **image** model and as a **video** model, at unrelated prices. Sent to `/v1/ai/generate/image` they cost $0.025 per image; sent to `/v1/ai/generate/video` they bill per second from the Kling V3 video rate — $0.084/s in `standard` mode (720p), $0.112/s in `pro` mode (1080p). The endpoint you call decides which one you get.
 :::
 
 ### Image Editing (`POST /v1/ai/edit/image`)
@@ -505,9 +506,10 @@ Wan covers text-to-video (t2v), image-to-video (i2v), keyframe interpolation (kf
 | `kling-v2-master` | Kling v2.0 Master | 0.051 | 0.255 |
 | `kling-v2-1-master` | Kling v2.1 Master | 0.051 | 0.255 |
 | `kling-video-o1` | Kling Video O1 | 0.07 | 0.35 |
-| `kling-v3` / `kling-v3-omni` | Kling v3 / v3 Omni | 0.077 | 0.385 |
+| `kling-v3` / `kling-v3-omni` | Kling v3 / v3 Omni, `mode: "standard"` (720p) | 0.084 | 0.42 |
+| `kling-v3` / `kling-v3-omni` | Kling v3 / v3 Omni, `mode: "pro"` (1080p) | 0.112 | 0.56 |
 
-`kling-v3` and `kling-v3-omni` are both billed from the Kling V3 video rate ($0.077/s) — the only V3 per-second rate we hold. Sent to the image endpoint the same two ids cost $0.025 per image instead; see the image section above.
+`kling-v3` and `kling-v3-omni` share the Kling V3 video rate, chosen by `mode` and not by `resolution`: `standard` (the default) renders 720p at $0.084/s, `pro` renders 1080p at $0.112/s. `duration` snaps to 5 or 10 seconds, and `resolution` is ignored. Sent to the image endpoint the same two ids cost $0.025 per image instead; see the image section above. Details: [Kling V3: mode and price](/api/video-generation#kling-v3-mode-and-price).
 
 ### MiniMax — Hailuo
 
@@ -799,7 +801,6 @@ Choosing the right model depends on your priorities: quality, speed, cost, or re
 
 ### Images — best value
 
-- `ida-q-image` — **$0.00**, self-hosted, nothing is deducted from your wallet
 - `gpt-image-1-mini` — $0.005 at 1K, cheapest invoiced image on the platform
 - `gpt-image-2` — $0.006 at 1K
 - `kling-v2-1` — $0.012/image flat

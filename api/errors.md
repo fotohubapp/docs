@@ -60,9 +60,10 @@ The API uses standard HTTP status codes to indicate the outcome of a request. Co
 | 402 | Payment Required | Your prepaid wallet cannot cover this request. Carries the price, your balance and the shortfall — see [402 Payment Required](#_402-payment-required). | No |
 | 403 | Forbidden | API key does not have permission for this resource or action. | No |
 | 404 | Not Found | The endpoint or requested resource does not exist. | No |
-| 409 | Conflict | Resource already exists (e.g., duplicate project name). | No |
+| 409 | Conflict | Resource already exists (e.g., duplicate project name), or `price_changed`: the price you confirmed with `quote_credits` is no longer the price. Nothing was charged. See [Price changed (409)](#price-changed-409). | No (re-quote first) |
 | 413 | Payload Too Large | Request body or uploaded file exceeds the maximum allowed size. | No |
 | 422 | Unprocessable Entity | Valid JSON but semantically invalid (e.g., negative duration). | No |
+| 424 | Failed Dependency | The upstream model provider failed after the request was accepted. The charge is reversed; `detail` is a string that ends with `Your wallet was not charged for this request.` when the refund went through. | Yes |
 | 429 | Too Many Requests | Rate limit exceeded. Check Retry-After header. | Yes |
 | 500 | Internal Server Error | Unexpected server-side failure. Please report with request_id. | Yes |
 | 502 | Bad Gateway | Upstream AI provider timed out or returned invalid response. | Yes |
@@ -119,6 +120,30 @@ behind it. See [402 Payment Required](#_402-payment-required).
 |------------|-------------|-------------|-----------------|
 | `rate_limit_exceeded` | 429 | Too many requests. Three limiters can produce it — see [Rate limits](/api/rate-limits#_429-too-many-requests). | Wait for the `Retry-After` header, then retry. |
 
+### Prices and Quotes
+
+| Error Code | HTTP Status | Description | Recovery Action |
+|------------|-------------|-------------|-----------------|
+| `price_changed` | 409 | You sent `quote_credits` and the price is no longer that figure. Carries `quoted_credits` and `current_credits` (plus `billed_seconds` on Upscale Pro). Nothing was charged. | Show the new price (or quote again), then resend with the new figure. See [Price changed (409)](#price-changed-409). |
+| `PRICING_NOT_CONFIGURED` | 503 | The video model has no price configured on our side, so the request is refused instead of being billed at a guessed price. Nothing was charged. Sent as `detail.code`, not `detail.error`. | Retry later or use another model. See [Pricing not configured (503)](#pricing-not-configured-503). |
+
+### Media URLs
+
+Every route that downloads or forwards a URL you pass (`image_url`, `video_url`,
+`audio_url`, `mask_url`, `image_urls[]` and the rest) checks it before anything is charged.
+
+| Error Code | HTTP Status | Description | Recovery Action |
+|------------|-------------|-------------|-----------------|
+| `url_blocked` | 400 | The URL is not a public `https` address. Carries `field` (the parameter name, with the index for lists, e.g. `image_urls[2]`) and `charged: false`. The URL itself is never echoed back. | Serve the file from a public `https://` URL on port 443, without credentials in it. See [URL refused (400)](#url-refused-400). |
+
+### IDA Q image models
+
+`ida-q-image` and `ida-q-image-2` refuse a job before it is queued with a `detail.code`
+(`MODEL_DISABLED`, `PLAN_REQUIRED`, `TOO_MANY_ACTIVE`, `DAILY_LIMIT`, `QUEUE_FULL`,
+`INVALID_REQUEST`, `JOB_ID_CONFLICT`, `CONTENT_POLICY`, `TEMPORARY_ERROR` and a few
+more), always with `charged: false`. The full table, with status codes and extra fields,
+is on [IDA Q](/api/ida-q#errors).
+
 ### Output Routing and Destinations
 
 Only relevant if you route generations to your own bucket.
@@ -141,7 +166,9 @@ Only relevant if you route generations to your own bucket.
 
 Failures outside these groups — invalid parameters, unsupported formats, provider
 timeouts, generation errors — return a plain `detail` string with the appropriate status
-code and **no** `error` code. `422` bodies come from request validation and carry FastAPI's
+code and **no** `error` code. Do not parse codes out of that string: on
+`POST /v1/ai/generate/image` and `/v1/ai/generate/video` a provider failure is passed
+through as text, and any code inside it is not part of the contract. `422` bodies come from request validation and carry FastAPI's
 own `detail` array of per-field errors, which is worth logging verbatim.
 
 ### Example Error Responses
@@ -396,6 +423,104 @@ while there is still money left.
 For the wallet itself — reading the balance, top-up packages, spend history — see
 [Billing](/api/billing).
 
+## Price changed (409)
+
+A few routes let you lock in the price your user saw: send it back as `quote_credits`
+and the request is refused with `409 price_changed`, before anything is charged, when the
+price is no longer that figure. Leave `quote_credits` out and no check is made. Which
+routes take it and where the figure comes from: [Confirmed prices](/api/billing#confirmed-prices).
+
+**Upscale Pro** — `POST /v1/upscale/pro/video`, and `POST /v1/video/upscale` with
+`"quality": "pro"`. The price is measured on the downloaded file, so the check runs after
+the file is measured. It is one-sided: only a **higher** price is refused; a lower one is
+charged as measured.
+
+```json
+{
+  "detail": {
+    "error": "price_changed",
+    "message": "The price changed since it was shown: this video is longer or larger than quoted. Check the new price. Your wallet was not charged for this request.",
+    "quoted_credits": 2.4,
+    "current_credits": 3.6,
+    "billed_seconds": 6
+  }
+}
+```
+
+**AI video** — `POST /v1/video/generations`, `/v1/video/avatar`, `/v1/video/dub` (for a
+dub, `quote_credits` is the total across all languages). Refused when your figure is more
+than 0.5 credit away from the current price, in either direction. A `quote_credits` that
+is not a number gets the same 409, with your value echoed in `quoted_credits`.
+
+```json
+{
+  "detail": {
+    "error": "price_changed",
+    "quoted_credits": 10.0,
+    "current_credits": 12.5,
+    "message": "The price changed since it was shown. Check the new price; you were not charged."
+  }
+}
+```
+
+**Recovering:** show `current_credits` (or quote again), let the user confirm, and resend
+the same request with the new figure in `quote_credits`. On the AI video routes keep the
+same `request_id`: a 409 creates no job, so the retry is a first run, and any later retry
+with that id returns that job instead of starting and billing a second one.
+
+## Pricing not configured (503)
+
+A video model whose price is missing on our side is refused **before** any money moves,
+never billed at a guessed price:
+
+```json
+{
+  "detail": {
+    "code": "PRICING_NOT_CONFIGURED",
+    "message": "This model has no video price configured. You were not charged."
+  }
+}
+```
+
+The code is in `detail.code`, not `detail.error`. On `POST /v1/ai/generate/video` the same
+condition can also be detected after the request was accepted. It then comes back as a
+`424` with a string `detail` that contains `PRICING_NOT_CONFIGURED` and ends with
+`Your wallet was not charged for this request.` because the charge was reversed. Handle
+both as "this model cannot be bought right now": retry later or pick another model. Do
+not branch on the text of the `424`.
+
+## URL refused (400)
+
+Every URL you pass for us to download or forward is checked before anything is charged.
+It must be:
+
+- `https://` (plain `http://` is refused);
+- on the default port, 443 — a URL with any other port is refused;
+- free of credentials (`https://user:pass@host/...` is refused) and of control characters
+  or backslashes;
+- on a host whose DNS answers are all public addresses (private, loopback, link-local and
+  internal names are refused).
+
+Links to your own FOTOhub storage and to `static.fotohub.app` always pass. A `data:` URI
+is not a network address and is not checked by this rule; whether a given field accepts
+one is up to the route.
+
+```json
+{
+  "detail": {
+    "error": "url_blocked",
+    "field": "image_url",
+    "charged": false,
+    "message": "image_url must be a public https URL. Your wallet was not charged for this request."
+  }
+}
+```
+
+`field` names the parameter that failed; for a list it carries the index
+(`image_urls[2]`, `clip_urls[0]`). The URL is never echoed back, so log it on your side if
+you need it. Calls made from the FOTOhub web app with a browser session follow a stricter
+rule and can get `url_not_allowed`; an API key never receives that code.
+
 ## Retry Strategies
 
 Implement exponential backoff with jitter for transient errors (429, 500, 502, 503, 504). Never retry 4xx errors other than 429 — they indicate a problem with the request itself that must be fixed before retrying.
@@ -430,10 +555,12 @@ Recommended defaults:
 | 503 Service Unavailable | Retry | Exponential backoff (start at 5s) |
 | 504 Gateway Timeout | Retry | Exponential backoff (start at 5s) |
 | 409 **on a request carrying `X-Idempotency-Key`** | Retry | Use `Retry-After`; your own earlier attempt is still in flight |
+| 409 `price_changed` | Re-confirm, then resend | No delay: show `current_credits`, resend with the new `quote_credits` once the user accepts |
+| 503 `PRICING_NOT_CONFIGURED` | Retry later or switch model | Minutes, not seconds — a missing price is not a transient blip |
 | 400/401/402/403/404/409/422 | Do NOT retry | Fix request and resubmit |
 | Network timeout | Retry | Exponential backoff + use idempotency key |
 
-The two 409 rows are not a contradiction: with an idempotency key a 409 means
+The idempotency 409 and the plain 409 rows are not a contradiction: with an idempotency key a 409 means
 *"the request you already sent with this key is still running"*, so waiting
 collects its result. Without a key it is an ordinary conflict and retrying it
 changes nothing. See [Idempotency](#idempotency).

@@ -98,7 +98,9 @@ render before you are billed, so you pay for the clip you receive.
 | Kling v2.6 | `kling-v2-6` | $0.038 | $0.19 | Kuaishou |
 | Hailuo 2.3 | `hailuo-2.3` | $0.047 | $0.235 | MiniMax |
 | Veo 3.1 Fast | `veo-3.1-fast-generate-001` | $0.08 | $0.40 | Google |
+| Kling V3 (`mode: "standard"`, 720p) | `kling-v3`, `kling-v3-omni` | $0.084 | $0.42 | Kuaishou |
 | Gemini Omni Flash | `gemini-omni-flash` | $0.1014 | $0.507 | Google |
+| Kling V3 (`mode: "pro"`, 1080p) | `kling-v3`, `kling-v3-omni` | $0.112 | $0.56 | Kuaishou |
 | OpenAI Sora 2 | `sora-2` | $0.13 | $0.65 | OpenAI |
 | Grok Video 1.5 | `grok-imagine-video-1.5` | $0.14 | $0.70 | xAI |
 | **Google Veo 3.1** | `veo-3.1-generate-001` | **$0.20** | $1.00 | Google |
@@ -106,6 +108,10 @@ render before you are billed, so you pay for the clip you receive.
 
 `sora-2-pro` renders 1080p only, so it is always billed its 1080p rate ($0.70/s),
 whatever `resolution` you send; the response reports `"resolution": "1080p"`.
+
+Kling V3 is priced by `mode`, not `resolution`: `standard` renders 720p, `pro` renders
+1080p, and `duration` snaps to 5 or 10 seconds. See
+[Kling V3: mode and price](/api/video-generation#kling-v3-mode-and-price).
 
 See the [full catalog](/api/models#video-generation-models) for every variant, or
 `GET /v1/pricing?model=<id>` for one.
@@ -225,6 +231,18 @@ Read `shortfall_usd` to size the top-up.
 **Provider failure after the charge** — the wallet is refunded and the error says
 so explicitly (`"No charge was made for this request."`). If you do not see that
 sentence, reconcile against `GET /v1/tiers/usage` rather than assuming.
+
+**Refused before anything moved** — these also charge nothing, and say so with
+`charged: false` or in the message:
+
+- `409 price_changed` — you confirmed a price with `quote_credits` and it is no longer
+  that price. Show the new figure and resend; see
+  [Confirmed prices](/api/billing#confirmed-prices).
+- `400 url_blocked` — a media URL you passed is not a public `https` address; see
+  [URL refused](/api/errors#url-refused-400).
+- `503 PRICING_NOT_CONFIGURED` — the video model has no price configured on our side, so
+  it is refused rather than billed at a guess; see
+  [Pricing not configured](/api/errors#pricing-not-configured-503).
 
 ## Cost Optimization Tips
 

@@ -110,6 +110,56 @@ the provider was called, so nothing was spent. If a provider call fails
 *after* being billed, the wallet is refunded and the failure response says so
 explicitly (see [Errors](/api/errors)).
 
+## Confirmed prices
+
+Some routes price a job from things you only know roughly up front: the length and size
+of a video, or the languages of a dub. On those routes you can quote first, show the
+price to your user, and send the figure they accepted back as `quote_credits`. If the
+price is no longer that figure, the start is refused with
+[`409 price_changed`](/api/errors#price-changed-409) and **nothing is charged**.
+
+`quote_credits` is optional. Leave it out and the request runs exactly as before, with no
+check. It is the `credits` figure of the route's quote: the number you compare and send
+back. It does not change how you pay — an API key still pays from the USD wallet.
+
+| Route | Where the figure comes from | When it is refused |
+|-------|-----------------------------|--------------------|
+| `POST /v1/upscale/pro/video` | `credits` from the free `POST /v1/upscale/pro/quote` (`kind: "video"`) | Only when the price measured on the file is **higher** than `quote_credits`. A lower price is charged as measured. |
+| `POST /v1/video/upscale` with `"quality": "pro"` | Same as above; the field is passed through. `"quality": "standard"` ignores it. | Same as above. |
+| `POST /v1/video/generations` | The quote of the [AI video](/api/ai-video) route | When `quote_credits` is more than 0.5 credit away from the current price, either way. |
+| `POST /v1/video/avatar` | Same | Same. |
+| `POST /v1/video/dub` | Same; send the **total** across all languages | Same. |
+
+When the Upscale Pro quote answers `"credits": null`, there is no credit figure for your
+account on that route and the field is not checked.
+
+**The retry rule.** On a `409`, read `current_credits`, show it (or quote again), and when
+the user accepts, resend the same request with the new figure. Nothing was charged for the
+refused call. The AI video routes require a `request_id` (a UUID): keep the same one on
+the resend. A 409 creates no job, so the resend runs normally, and from then on any retry
+with that id returns the same job instead of billing a second one.
+
+```python
+import os, uuid, requests
+
+API = "https://apis.fotohub.app/v1"
+H = {"Authorization": f"Bearer {os.environ['FOTOHUB_API_KEY']}"}
+
+body = {"video_url": "https://example.com/clip.mp4", "scale": 2}
+quote = requests.post(f"{API}/upscale/pro/quote", headers=H, json={
+    "kind": "video", "width": 960, "height": 540, "fps": 30, "seconds": 6, "scale": 2,
+}).json()
+if quote.get("credits") is not None:
+    body["quote_credits"] = quote["credits"]        # the figure your user accepted
+
+res = requests.post(f"{API}/upscale/pro/video", headers=H, json=body)
+if res.status_code == 409 and res.json()["detail"].get("error") == "price_changed":
+    new_price = res.json()["detail"]["current_credits"]
+    # show new_price, ask again; nothing was charged for this attempt
+    body["quote_credits"] = new_price
+    res = requests.post(f"{API}/upscale/pro/video", headers=H, json=body)
+```
+
 ## Wallet & Pricing Endpoints
 
 ### GET /v1/billing/balance

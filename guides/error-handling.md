@@ -45,14 +45,15 @@ There is no universal code catalog spanning every status the way a REST API with
 
 | Status | Has an `error` code? | Recovery |
 |--------|----------------------|----------|
-| `400` | No — plain string in `detail` | Fix the request. Log `detail` for the reason. |
+| `400` | Usually not — plain string in `detail`. A refused media URL is the exception: `error: "url_blocked"` with the `field` that failed. | Fix the request. Log `detail` for the reason; for `url_blocked`, host the file at a public `https` URL. |
 | `401` | No — plain string in `detail` | Check the API key; see [Authentication](/api/authentication#error-responses). |
 | `402` | **Yes**, always `insufficient_funds` (or `plan_gate_exceeded` for a resource cap) | Top up, or upgrade the plan. |
 | `403` | Sometimes — `insufficient_scope`, `api_access_required`, `feature_not_available`, and a few others are structured; an IP-allowlist 403 is a plain string. | Depends on the code — see the reference. |
 | `404` | No — plain string | Verify the id/path. |
+| `409` | Sometimes — `price_changed` when the price you confirmed with `quote_credits` moved; a few resource conflicts carry their own code. | For `price_changed`: show `current_credits`, resend with the new figure. Nothing was charged. |
 | `422` | No — FastAPI's own array of `{type, loc, msg, input}` | Log the array; `loc` names the offending field. |
 | `429` | Sometimes — the per-key limiter's body has `error: "rate_limit_exceeded"`; the earlier gateway limiter's body has no `detail` wrapper at all (`{"error": "Rate limit exceeded..."}`, a plain string, not an object). | Respect `Retry-After`. |
-| `5xx` | No — plain string, the same shape for a timeout, an overloaded model, or a malformed upstream response | Retry with backoff; branch on the HTTP status, not on parsed text. |
+| `5xx` | Usually not — plain string, the same shape for a timeout, an overloaded model, or a malformed upstream response. A video model with no configured price answers `503` with `detail.code: "PRICING_NOT_CONFIGURED"`. | Retry with backoff; branch on the HTTP status, not on parsed text. For `PRICING_NOT_CONFIGURED`, switch model or retry much later. |
 
 Always branch on the **HTTP status code** first. Only read `detail.error` where the reference above says a given status/route actually carries one.
 
@@ -887,6 +888,65 @@ except ServerError as e:
             model="seedance-2-0-pro",
             duration=5,
         )
+```
+
+### Price Changed (409) — Re-confirm, Then Resend
+
+Only happens when you sent `quote_credits` (see [Confirmed prices](/api/billing#confirmed-prices)).
+The refused call charged nothing. Show the new price, and resend with it once the user
+accepts; on the AI video routes keep the same `request_id`.
+
+```python
+import requests
+
+def start_with_confirmed_price(url, headers, body, confirm):
+    """`confirm(new_price) -> bool` asks your user; `body` carries quote_credits."""
+    res = requests.post(url, headers=headers, json=body)
+    detail = res.json().get("detail") if res.status_code == 409 else None
+    if isinstance(detail, dict) and detail.get("error") == "price_changed":
+        new_price = detail["current_credits"]
+        if not confirm(new_price):
+            return None                       # user declined; nothing was charged
+        body = {**body, "quote_credits": new_price}   # same request_id, new figure
+        res = requests.post(url, headers=headers, json=body)
+    res.raise_for_status()
+    return res.json()
+```
+
+### URL Refused (400 `url_blocked`) — Fix the Link, Do Not Retry
+
+Every URL you pass must be public `https` on port 443, without credentials, on a host
+that resolves only to public addresses. Retrying the same URL gets the same answer.
+`detail.field` names the parameter (with the list index, e.g. `image_urls[2]`); the URL is
+not echoed, so log it yourself. Nothing was charged.
+
+```python
+res = requests.post("https://apis.fotohub.app/v1/images/enhance", headers=headers,
+                    json={"image_url": source_url})
+detail = res.json().get("detail") if res.status_code == 400 else None
+if isinstance(detail, dict) and detail.get("error") == "url_blocked":
+    log.warning("refused %s=%s", detail["field"], source_url)
+    # upload the file somewhere public over https (or to your FOTOhub storage) and retry
+```
+
+Full rules: [URL refused (400)](/api/errors#url-refused-400).
+
+### Pricing Not Configured (503) — Switch Model
+
+`503` with `detail.code: "PRICING_NOT_CONFIGURED"` means a video model cannot be bought
+right now because its price is missing on our side. Nothing was charged. It does not clear
+in seconds, so fall back to another model instead of backing off on the same one. On
+`POST /v1/ai/generate/video` the same condition can also arrive as a refunded `424` with
+the code inside the text — treat a `424` as a provider failure and fall back the same way.
+
+```python
+res = requests.post("https://apis.fotohub.app/v1/ai/generate/video", headers=headers,
+                    json={"model": "kling-v3", "prompt": prompt, "duration": 5})
+detail = res.json().get("detail")
+if res.status_code == 503 and isinstance(detail, dict) \
+        and detail.get("code") == "PRICING_NOT_CONFIGURED":
+    res = requests.post("https://apis.fotohub.app/v1/ai/generate/video", headers=headers,
+                        json={"model": "seedance-2-0-pro", "prompt": prompt, "duration": 5})
 ```
 
 ---

@@ -6,6 +6,36 @@ Track new models, features, and improvements to the FOTOhub API.
 
 ## October 2026
 
+### Confirmed prices, media URL checks, Kling V3 modes and IDA Q Image 2 <Badge type="warning" text="PRICE CHANGE" />
+
+- **Confirmed prices.** `POST /v1/upscale/pro/video`, `POST /v1/video/upscale` with
+  `"quality": "pro"`, and the AI video routes (`POST /v1/video/generations`,
+  `/v1/video/avatar`, `/v1/video/dub`) take an optional `quote_credits`: the price your
+  user accepted. If the price has moved, the start is refused with
+  `409 price_changed`, carrying `quoted_credits` and `current_credits`, and nothing is
+  charged. Re-quote, show, resend. Leaving the field out changes nothing. See
+  [Confirmed prices](/api/billing#confirmed-prices).
+- **Media URLs are checked before any charge.** A URL you pass for us to download or
+  forward must be public `https` on port 443, with no credentials and a public host;
+  anything else is refused with `400 url_blocked` and `field` naming the parameter. See
+  [URL refused](/api/errors#url-refused-400).
+- **Kling V3 video has two modes and a corrected price.** `kling-v3` and `kling-v3-omni`
+  on `/v1/ai/generate/video` take `mode`: `standard` (default, 720p) at **$0.084/s** and
+  `pro` (1080p) at **$0.112/s**; 5 s costs $0.42 / $0.56. `duration` is 5 or 10 seconds and
+  `resolution` is ignored. These pages previously listed $0.077/s and up to 15 s. Image
+  prices for the same ids are unchanged. See
+  [Kling V3: mode and price](/api/video-generation#kling-v3-mode-and-price).
+- **`503 PRICING_NOT_CONFIGURED`.** A video model whose price is missing on our side is
+  refused before any charge (`detail.code`), never billed at a guessed price. See
+  [Pricing not configured](/api/errors#pricing-not-configured-503).
+- **IDA Q Image 2** (`ida-q-image-2`) is available on `POST /v1/ai/generate/image`:
+  asynchronous, with size tiers, presets, styles, palettes, layout boxes and transparent
+  backgrounds, priced per image by tier and preset (`GET /v1/pricing?model=ida-q-image-2`),
+  with a documented table of queue refusals. **IDA Q 1.0** (`ida-q-image`) is billed per
+  delivered image from the wallet; earlier pages listed it at $0.00. See [IDA Q](/api/ida-q).
+- **New reference pages:** [Upscale Pro](/api/upscale-pro), [AI video](/api/ai-video),
+  [Compute jobs](/api/compute-jobs), [Render](/api/render) and [CPU tools](/api/cpu-tools).
+
 ### `sora-2-pro` is 1080p-only and billed at 1080p
 
 `sora-2-pro` always renders a 1080p frame (1920x1080, 1080x1920 or 1080x1080, chosen

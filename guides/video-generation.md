@@ -209,7 +209,7 @@ curl -s -X POST https://apis.fotohub.app/v1/ai/generate/video \
 | `wan2.2-t2v-plus` | up to 15s | 1080p | Anime, stylized, budget | 6 | 30-60s |
 | `hailuo-o2` | up to 10s | 1080p | Natural motion, people | 6 (flat) | 45-90s |
 | `veo-2.0-generate-001` | up to 30s | 720p | Fast + high quality, no audio | 155 | 60-120s |
-| `kling-v3` | up to 15s | 1080p | Cinematic, dramatic motion | 25 | 90-180s |
+| `kling-v3` | 5 or 10s | 720p (`mode: "standard"`) / 1080p (`mode: "pro"`) | Cinematic, dramatic motion | $0.42 / $0.56 USD | 90-180s |
 | `seedance-2-0-pro` | up to 15s | 4K | High-quality production, motion | 47 | 60-120s |
 | `seedance-2-5` | up to **30s** | 720p | Long single takes, video editing, audio included | 73 | 120-300s |
 | `sora-2` | up to 12s | 1080p | Physics realism, premium | 40 | 120-300s |
@@ -217,6 +217,11 @@ curl -s -X POST https://apis.fotohub.app/v1/ai/generate/video \
 | `veo-3.1-generate-001` | up to 8s | 4K | Best overall quality + native audio, up to 4K | 60 | 120-300s |
 | `gemini-omni-flash` | up to 10s | 720p | Native audio automatically, no surcharge tier | 30 | 60-120s |
 | `grok-imagine-video-1.5` | up to 15s | 1080p | Lip-sync (talking head from portrait + script) | 45 | 90-180s |
+
+API keys pay these renders in USD from the wallet; the per-second rates are in
+[Model Pricing](/api/video-generation#model-pricing). Kling V3 picks its resolution with
+`mode` (`standard` 720p at $0.084/s, `pro` 1080p at $0.112/s) and ignores `resolution` —
+see [Kling V3: mode and price](/api/video-generation#kling-v3-mode-and-price).
 
 ### Model Selection Decision Tree
 

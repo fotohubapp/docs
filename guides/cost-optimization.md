@@ -85,7 +85,7 @@ Budget-conscious bulk video?
   → hailuo-o2 ($0.017/s, but its shortest render is 6s → $0.102)
 Production quality?
   → veo-3.1-lite-generate-001 ($0.03/s → $0.15)
-    kling-v3 ($0.077/s → $0.385)
+    kling-v3 ($0.084/s → $0.42 in standard 720p; $0.112/s → $0.56 with mode "pro", 1080p)
     seedance-2-0-pro ($0.7623 for 5s at 720p, token-priced)
 Longest single clip?
   → seedance-2-5 (up to 30s; $6.94 at 720p, $3.09 at 480p)

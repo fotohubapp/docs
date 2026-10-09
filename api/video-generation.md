@@ -31,7 +31,9 @@ POST /v1/ai/generate/video
 | `duration` | integer | No | `5` | Whole seconds. Providers each accept their own set of lengths, so this is snapped to the nearest one they will render — and you are billed for the snapped value, never for what you asked. See [Duration is snapped before it is billed](#duration-is-snapped-before-it-is-billed). |
 | `aspect_ratio` | string | No | `"16:9"` | Output aspect ratio. Options: `"16:9"` (landscape), `"9:16"` (portrait/vertical), `"1:1"` (square). |
 | `image_url` | string | No | — | URL of a source image for image-to-video generation. When provided, the video will animate from this starting frame. Must be a publicly accessible URL or a FOTOhub storage URL. |
-| `resolution` | string | No | `"1080p"` | Output video resolution. Options: `"720p"`, `"1080p"`, `"4k"` — availability depends on model (e.g. `veo-2.0-generate-001` is 720p-only; `gemini-omni-flash` is fixed at 720p; `sora-2-pro` is 1080p-only). |
+| `resolution` | string | No | `"1080p"` | Output video resolution. Options: `"720p"`, `"1080p"`, `"4k"` — availability depends on model (e.g. `veo-2.0-generate-001` is 720p-only; `gemini-omni-flash` is fixed at 720p; `sora-2-pro` is 1080p-only). **Ignored by Kling models**, which render by `mode`. |
+| `mode` | string | No | `"standard"` | Kling models only. `"standard"` renders 720p, `"pro"` renders 1080p, and the render is billed at that mode's rate. Any other value is treated as `"standard"`. See [Kling V3](#kling-v3-mode-and-price). |
+| `negative_prompt` | string | No | — | Kling models: what to keep out of the video. |
 
 ## Response Format
 
@@ -143,6 +145,30 @@ different length than you asked for (see
 send. The response carries `"resolution": "1080p"`, plus `"resolution_requested"`
 when you asked for something else; `POST /v1/billing/estimate` quotes the same way.
 
+### Kling V3: mode and price
+
+`kling-v3` and `kling-v3-omni` share one per-second video rate, chosen by `mode`, not by
+`resolution`:
+
+| `mode` | Renders | USD per second | 5 s | 10 s |
+|--------|---------|---------------:|----:|-----:|
+| `standard` (default) | 720p | $0.084 | $0.42 | $0.84 |
+| `pro` | 1080p | $0.112 | $0.56 | $1.12 |
+
+`duration` snaps to **5 or 10 seconds** (a tie goes to the shorter one), and you are billed
+for the snapped length. `resolution` is ignored: a `pro` render with
+`"resolution": "720p"` is still 1080p and billed $0.112/s. Renders are silent. Sent to
+`/v1/ai/generate/image` instead, the same two ids are image models at $0.025 per image.
+
+```json
+{ "model": "kling-v3", "prompt": "Slow dolly-in on a lighthouse at dusk", "duration": 5, "mode": "pro" }
+```
+
+If the Kling V3 video price is not configured on our side, the request is refused before
+anything is charged: `503` with `detail.code: "PRICING_NOT_CONFIGURED"`, or, when that is
+only detected after the request was accepted, a refunded `424` — see
+[Pricing not configured](/api/errors#pricing-not-configured-503).
+
 **Seedance is metered per 1000 output tokens**, not per second, because that is how
 ByteDance bills it. A 5-second 720p render is $0.38115 on `seedance-2-0-mini` and
 $1.16523 on `seedance-2-5`; the full rate table, the token formula and worked
@@ -218,7 +244,7 @@ real debit to reclaim. Never infer a refund from the error code alone.
 | `veo-3.1-generate-001` | Google | $0.20/s | 8s | 4K | native | last-frame, reference images |
 | `gemini-omni-flash` | Google | $0.1014/s | 10s | 720p | native (automatic) | reference-to-video |
 | `wan2.2-t2v-plus` / `-i2v-plus` | Alibaba | $0.02/s | 10s | 1080p | none | cheapest, artistic |
-| `kling-v3` | Kuaishou | $0.077/s | 10s | 1080p | optional | realistic motion |
+| `kling-v3` | Kuaishou | $0.084/s (`standard`) · $0.112/s (`pro`) | 10s (5 or 10) | 720p / 1080p by `mode` | none | realistic motion |
 | `hailuo-o2` | MiniMax | $0.017/s | 10s | 1080p | none | first+last frame |
 | `seedance-2-5` | ByteDance | $0.0107 / 1K tokens | **30s** | 720p | native, **included** | longest single clip, video-to-video editing, 30 image + 10 video + 10 audio references |
 | `seedance-2-0-pro` | ByteDance | $0.004–$0.0077 / 1K tokens | 15s | 4K | native | highest Seedance resolution |
@@ -723,7 +749,7 @@ When `audio: true` is set with a Veo 3.x model, or automatically with `gemini-om
 - **Speech** -- if characters are talking in the prompt, dialogue is generated
 - **Music** -- if musical instruments or singing are described
 
-The output MP4 includes a full AAC audio track. Audio generation adds approximately 15-30 seconds to processing time. Other models (`veo-2.0-generate-001`, `kling-v3`, `wan2.2-t2v-plus`, etc.) produce silent video by default.
+The output MP4 includes a full AAC audio track. Audio generation adds approximately 15-30 seconds to processing time. Other models (`veo-2.0-generate-001`, `kling-v3`, `wan2.2-t2v-plus`, etc.) produce silent video by default; Kling renders on this endpoint are always silent.
 :::
 
 ---
@@ -1696,8 +1722,11 @@ deliveries.
 | `401` | `unauthorized` | Missing or invalid API key. Ensure your `Authorization` header contains a valid `Bearer fh_live_...` token. |
 | `402` | `insufficient_funds` | Your wallet cannot cover this render. The body carries `required_usd`, `balance_usd` and `shortfall_usd`, so you can size the top-up exactly. Nothing was charged — no provider was called. |
 | `402` | `spend_limit_reached` | The wallet has the money but your own monthly cap does not allow the spend. Raise or clear the cap in the console; `spent_usd` and `limit_usd` are in the body. Distinct from `insufficient_funds` because topping up will not fix it. |
+| `400` | `url_blocked` | `image_url` is not a public `https` URL (port 443, no credentials, public host). `detail.field` names it; nothing was charged. See [URL refused](/api/errors#url-refused-400). |
+| `424` | — | The provider failed after the request was accepted. The charge is reversed and `detail` (a string) ends with `Your wallet was not charged for this request.`; if the reversal could not be made, the text says so instead. |
 | `429` | `rate_limit_exceeded` | Submitting video is limited to **5 requests per minute**; polling a job you already paid for has its own 60/min budget, so a normal poll loop cannot exhaust the submit allowance. `Retry-After` tells you when to retry. |
 | `501` | — | The model ID is real and priced but not yet routed on the public API. |
+| `503` | `PRICING_NOT_CONFIGURED` | The model has no video price configured on our side. Refused before any charge; sent as `detail.code`. Use another model or retry later. |
 | `504` | `gateway_timeout` | The generation exceeded the synchronous wait. Long durations and 4K normally return a `job_id` for polling instead of blocking, so this is rare — retry with a shorter duration or lower resolution. |
 
 ### Error Response Example
