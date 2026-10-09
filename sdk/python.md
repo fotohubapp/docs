@@ -1324,7 +1324,8 @@ client.generate_video("A fox in the snow", model="kling-v3", mode="pro", duratio
 - **Confirmed prices.** `quote_credits` is optional. When sent and the price moved, the call raises `PriceChangedError` (409, nothing charged) with `quoted_credits`, `current_credits` and, for Upscale Pro video, `billed_seconds`. Re-quote, show the new figure, resend (same `request_id` on the AI video routes).
 - **URL refusals.** A URL parameter that is not a public `https://` URL on port 443 without credentials raises `UrlBlockedError` (400, a `ValidationError`; `field` names the parameter, nothing charged).
 - **No price configured.** `PricingNotConfiguredError` (a `ServerError`; 503, or 424 on the video route) means the model has no price yet; the SDK does not retry it.
-- **IDA Q refusals** keep their status class and carry the server code in `exc.code`: `QUEUE_FULL` / `TOO_MANY_ACTIVE` / `DAILY_LIMIT` (`RateLimitError`), `PLAN_REQUIRED` (`AuthError`), `MODEL_DISABLED` / `TEMPORARY_ERROR` (`ServerError`), `INVALID_REQUEST` / `CONTENT_POLICY` (`ValidationError`).
+- **IDA Q refusals** keep their status class and carry the server code in `exc.code`: `QUEUE_FULL` / `TOO_MANY_ACTIVE` / `DAILY_LIMIT` (`RateLimitError`), `PLAN_REQUIRED` (`AuthError`), `MODEL_DISABLED` / `TEMPORARY_ERROR` (`ServerError`), `INVALID_REQUEST` / `CONTENT_POLICY` (`ValidationError`). The exception message is the server's reason (`detail.error`) followed by its no-charge note. `DAILY_LIMIT` and `TOO_MANY_ACTIVE` are raised at once, not retried; `QUEUE_FULL` is retried after its `Retry-After`.
+- **Bad `quote_credits`.** NaN, infinity, a negative number or a non-number raises `ValidationError` before any request is sent; `None` (a quote whose `credits` is null: the wallet pays) skips the price check.
 
 ## Error Handling & Exception Hierarchy
 
@@ -1677,7 +1678,7 @@ namespaces. Rows marked "raw HTTP only" have no SDK wrapper at all; call the end
 | `flux-kontext-pro` | In-context image editing & multi-turn alteration | Up to 2K | ~4.5s | $0.0400 / image |
 | `gpt-image-1` | OpenAI GPT Image 1 | Up to 1024x1024 | ~3.0s | $0.0420 / image |
 | `gpt-image-2-mini` | OpenAI GPT Image 2 Mini (Economical high-speed) | Up to 1024x1024 | ~1.5s | $0.0050 / image |
-| `ida-q-image` | FOTOhub IDA Q 1.0 (Self-hosted zero-markup engine) | Up to 1024x1024 | ~2.0s | $0.0000 / image |
+| `ida-q-image` | FOTOhub IDA Q 1.0 (proprietary) | Up to 1024x1024 | ~2.0s | Charged to the wallet per image; see [`GET /v1/pricing`](/api/ida-q#pricing) |
 
 ### Video Models
 
@@ -1715,7 +1716,7 @@ Billed strictly on input and output token consumption from prepaid USD wallet:
 
 | SDK Version | Release Date | Key Additions | Target Python |
 |:---|:---|:---|:---|
-| **`1.13.0`** (Current, PyPI `fotohub`) | October 2026 | `client.upscale_pro`, `client.ai_video`, `generate_ida_q2()`, `generate_video(mode=)` for Kling V3, `PriceChangedError`, `UrlBlockedError`, `PricingNotConfiguredError`; `code` read from `{"detail": {...}}` bodies; 503 `MODEL_DISABLED` no longer retried. | Python 3.9+ |
+| **`1.13.0`** (Current, PyPI `fotohub`) | October 2026 | `client.upscale_pro`, `client.ai_video`, `generate_ida_q2()`, `generate_video(mode=)` for Kling V3, `PriceChangedError`, `UrlBlockedError`, `PricingNotConfiguredError`; `code` read from `{"detail": {...}}` bodies; 503 `MODEL_DISABLED` and 429 `DAILY_LIMIT` / `TOO_MANY_ACTIVE` no longer retried; error messages keep the server's reason ahead of the no-charge note; `quote_credits` validated client-side; a JSON-array error body no longer raises `AttributeError`. | Python 3.9+ |
 | **`1.12.0`** | October 2026 | AI Wave 1 namespaces: `characters`, `product_shot`, `video_edit`, `music_edit`. | Python 3.9+ |
 | **`v2.6.0`** | September 2026 | Added Compute Engine API (`client.compute.*`), Firecracker MicroVMs (`client.sandbox.*`), Seedance 2.5 30s clips, Shorts 11-step pipeline, and pure USD prepaid wallet metering. | **Python 3.8+** |
 | **`v2.5.0`** | August 2026 | Added Stability AI editing suite, Gemini TTS, BYOB external destinations, and HTTP/2 transport. | Python 3.8+ |

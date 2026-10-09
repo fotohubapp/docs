@@ -3824,12 +3824,14 @@ await client.generateVideo({ prompt: "A fox in the snow", model: "kling-v3", mod
 - **Confirmed prices.** `quoteCredits` is optional. When sent and the price moved, the call throws `PriceChangedError` (409, nothing charged) with `quotedCredits`, `currentCredits` and, for Upscale Pro video, `billedSeconds`. Re-quote, show the new figure, resend (same `requestId` on the AI video routes).
 - **URL refusals.** A URL parameter that is not a public `https://` URL on port 443 without credentials throws `UrlBlockedError` (400, `field` names the parameter, nothing charged).
 - **No price configured.** `PricingNotConfiguredError` (503, or 424 on the video route) means the model has no price yet; the SDK does not retry it.
+- **IDA Q refusals** keep their status class and carry the server code in `err.code`: `QUEUE_FULL` / `TOO_MANY_ACTIVE` / `DAILY_LIMIT` (`RateLimitError`), `PLAN_REQUIRED` (`PermissionError`), `MODEL_DISABLED` / `TEMPORARY_ERROR` (`ServerError`), `INVALID_REQUEST` / `CONTENT_POLICY` (`ValidationError`, for a 400 as well as a 422). The message is the server's reason (`detail.error`) followed by its no-charge note. `DAILY_LIMIT` and `TOO_MANY_ACTIVE` are thrown at once, not retried; `QUEUE_FULL` is retried.
+- **Bad `quoteCredits`.** NaN, `Infinity`, a negative number or a non-number throws `ValidationError` before any request is sent (`JSON.stringify` would otherwise send `null` and skip the check); `null` or `undefined` skips the price check.
 
 #### Changelog
 
 | Version | Changes |
 |---|---|
-| 1.13.0 (October 2026) | `upscalePro`, `aiVideo`, `generateIdaQ2`, `generateVideo({ mode })`, `PriceChangedError`, `UrlBlockedError`, `PricingNotConfiguredError`; `code` from `{"detail": {...}}` bodies; 503 `MODEL_DISABLED` and coded 409s are no longer retried |
+| 1.13.0 (October 2026) | `upscalePro`, `aiVideo`, `generateIdaQ2`, `generateVideo({ mode })`, `PriceChangedError`, `UrlBlockedError`, `PricingNotConfiguredError`; `code` from `{"detail": {...}}` bodies; 503 `MODEL_DISABLED`, coded 409s and 429 `DAILY_LIMIT` / `TOO_MANY_ACTIVE` are no longer retried; every 400 is a `ValidationError`; error messages keep the server's reason ahead of the no-charge note; `quoteCredits` validated client-side |
 | 1.12.0 | AI Wave 1 namespaces: `characters`, `productShot`, `videoEdit`, `musicEdit` |
 
 ### Virtual Try-On
