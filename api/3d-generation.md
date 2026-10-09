@@ -20,6 +20,8 @@ POST /v1/ai/generate/3d
 
 ::: warning There is no 3D job queue
 Earlier versions of this page described a submit-then-poll flow. That was never how the endpoint behaved: `POST /v1/ai/generate/3d` blocks until the mesh is ready (up to ~60s for `fh-pro-3d`) and returns it in the response. Set a generous client timeout instead of writing a polling loop.
+
+The one exception is **`fh-fast-3d`** (FOTOhub 3D Fast, Professional plan): it runs as a job you poll. See [FOTOhub 3D Fast](#fotohub-3d-fast).
 :::
 
 ---
@@ -31,6 +33,7 @@ Earlier versions of this page described a submit-then-poll flow. That was never 
 | `fh-lite-3d` | FH Lite 3D | $0.160772 | ~3s | image-to-3d | Available |
 | `fh-text-3d` | FH Text 3D | $0.267953 | ~25s | text-to-3d | Available |
 | `fh-pro-3d` | FH Pro 3D | $0.803859 | ~60s | image-to-3d | Not yet enabled |
+| `fh-fast-3d` | FOTOhub 3D Fast | per detail preset, see [3D Fast](#fotohub-3d-fast) | ~1-5 min | image-to-3d | Professional plan; asynchronous job |
 
 Prefer [`GET /v1/ai/generate/3d/models`](#list-available-models) or [`GET /v1/pricing`](/api/billing) over hardcoding this table: both return the same ids with a live `available` flag and the live price, so a repricing or a model being switched on needs no client change.
 
@@ -1183,6 +1186,139 @@ curl https://apis.fotohub.app/v1/ai/generate/3d/models \
 
 ---
 
+## FOTOhub 3D Fast
+
+FOTOhub 3D Fast turns one image into a **textured 3D model (GLB)** on FOTOhub GPU servers in the EU (`processing_region: "eu"`). Unlike the other models it is an **asynchronous job**: the start answers `202` and you poll the job. It is charged once when accepted and refunded automatically if it fails or is cancelled. The finished model is also added to your 3D library.
+
+| Method | Path | Charged | Description |
+|--------|------|---------|-------------|
+| POST | `/v1/ai/generate/3d/fast` | **yes** | Start a model |
+| POST | `/v1/ai/generate/3d/fast/quote` | no | Plan check, both detail presets with their ETA and price key |
+| GET | `/v1/ai/generate/3d/fast/jobs` | no | Your recent jobs, newest first |
+| GET | `/v1/ai/generate/3d/fast/jobs/{job_id}` | no | Status; `result` with a download link once it succeeded |
+| POST | `/v1/ai/generate/3d/fast/jobs/{job_id}/cancel` | no | Cancel a queued or running job; refunded at once |
+
+`POST /v1/ai/generate/3d` with `"model": "fh-fast-3d"`, `"mode": "image-to-3d"` and `image_url` (or `image_base64`), plus optional `detail` and `seed`, starts the same job and answers the same `202`.
+
+::: warning Plan and availability
+3D Fast is part of the **Professional plan and above**: a lower plan answers `403 plan_required` (`required_plan`, `upgrade_url`, `feature`, `message`) and nothing is charged. While it is not released to your account, starts answer `403 {"detail": {"error": "feature_disabled", "flag": "<feature id>"}}` and the quote answers `{"available": false, "reason": "feature_disabled", "flag_on": false}`.
+:::
+
+### Request
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `image_url` | string | required | `https://` URL or `data:image/...;base64,...`: PNG, JPEG or WebP |
+| `detail` | `"standard"` \| `"high"` | `"standard"` | `standard` (about 1 minute) or `high` (about 3-5 minutes, finer geometry) |
+| `seed` | integer | none | `0` to `2147483647`: the same image, detail and seed give a repeatable result |
+| `client_ref` | object | none | Your own context, echoed back in the job. At most 2 KB as JSON |
+
+**Image limits:** at most 25 MB and 40 MP; each side at least 64 px.
+
+**Price:** one charge per model, by detail preset. The quote returns the `price_key` of each preset (`3d_fh-fast-3d` for `standard`, `3d_fh-fast-3d-high` for `high`); their USD wallet rates are listed by [`GET /v1/pricing`](/api/billing). The charge of a started job is in its response (`cost_usd`, `billing`).
+
+::: code-group
+
+```bash [cURL]
+curl https://apis.fotohub.app/v1/ai/generate/3d/fast \
+  -H "Authorization: Bearer fh_live_your_api_key" -H "Content-Type: application/json" \
+  -d '{"image_url": "https://example.com/sneaker.png", "detail": "standard"}'
+```
+
+```python [Python]
+import os, time, requests
+
+API = "https://apis.fotohub.app"
+H = {"Authorization": f"Bearer {os.environ['FOTOHUB_API_KEY']}"}
+
+job = requests.post(f"{API}/v1/ai/generate/3d/fast", headers=H,
+                    json={"image_url": "https://example.com/sneaker.png", "detail": "standard"},
+                    timeout=120).json()
+print("charged USD:", job["cost_usd"], "ETA s:", job["eta_s"])
+while job["status"] in ("queued", "running"):
+    time.sleep(15)
+    job = requests.get(f"{API}{job['poll_url']}", headers=H, timeout=30).json()
+if job["status"] == "succeeded":
+    glb = requests.get(job["result"]["url"], timeout=120).content   # signed link, valid 1 hour
+    open("sneaker.glb", "wb").write(glb)
+else:
+    print(job["error_code"], job["error"], "refunded:", job["refunded"])
+```
+
+```typescript [TypeScript]
+const API = "https://apis.fotohub.app";
+const H = { Authorization: `Bearer ${process.env.FOTOHUB_API_KEY}`, "Content-Type": "application/json" };
+
+let job: any = await (await fetch(`${API}/v1/ai/generate/3d/fast`, {
+  method: "POST", headers: H,
+  body: JSON.stringify({ image_url: "https://example.com/sneaker.png", detail: "standard" }),
+})).json();
+while (job.status === "queued" || job.status === "running") {
+  await new Promise((r) => setTimeout(r, 15000));
+  job = await (await fetch(`${API}${job.poll_url}`, { headers: H })).json();
+}
+console.log(job.status, job.result?.url, job.result?.triangles);
+```
+
+:::
+
+### The job
+
+```jsonc
+{
+  "job_id": "4b8f2c1d-6e3a-4f9b-a1c2-7d8e9f0a1b2c",
+  "model": "fh-fast-3d",
+  "engine": "FOTOhub 3D Fast",
+  "status": "queued",             // queued | running | succeeded | failed | cancelled
+  "detail": "standard",
+  "seed": null,
+  "source_size": {"width": 1024, "height": 1024},
+  "estimate_s": 63,
+  "eta_s": 63,                    // null once finished
+  "progress": null,               // 1.0 once succeeded
+  "queue_position": null,
+  "created_at": "2026-10-09T10:00:00+00:00",
+  "started_at": null,
+  "finished_at": null,
+  "client_ref": null,
+  "processing_region": "eu",
+  "poll_url": "/v1/ai/generate/3d/fast/jobs/4b8f2c1d-6e3a-4f9b-a1c2-7d8e9f0a1b2c"
+  // the start response adds the charge fields: cost_usd, currency, billing
+}
+```
+
+- **`result`** (once `status` is `succeeded`): `url` (a signed GLB link valid for 1 hour, `url_expires_in: 3600`; read the job again for a fresh one), `storage_path`, `bucket`, `name`, `mime_type: "model/gltf-binary"`, `size_bytes`, `triangles`, `vertices`, `has_normals`, `textures`, `detail`, `seed`, `duration_ms`.
+- **On `failed` / `cancelled`**: `error_code` (`engine_busy`, `engine_failed`, `engine_rejected`, `timeout`, `lost`, `bad_result`, `storage`, `interrupted`, `cancelled`), `error` and `refunded`.
+- When a model is ready, a `3d.fast.completed` webhook event is sent with `job_id`, `file_id`, `detail`, `triangles` and `poll_url`.
+
+### Quote
+
+`POST /v1/ai/generate/3d/fast/quote` with `{"detail": "standard" | "high"}` (default `standard`). Free. The answer: `flag_on`, `plan_ok`, `required_plan`, `upgrade_url`, `model`, `detail`, `price_key`, `estimate_s`, `cold_start` (true when the model has to load first; the estimate includes it), `presets` (both presets as `{detail, price_key, estimate_s}`), `processing_region`, `available`, and `reason: "plan_required"` when your plan does not include it.
+
+### Jobs and cancel
+
+- `GET /v1/ai/generate/3d/fast/jobs` returns `{"jobs": [...]}`, newest first; `active=true` lists unfinished jobs only, `limit` is 1-50 (default 20). The list does not sign download links: read one job for its `url`.
+- `POST /v1/ai/generate/3d/fast/jobs/{job_id}/cancel` stops a `queued` or `running` job and refunds it at once. A finished job answers `409 {"detail": {"error": "not_cancellable", "status": "...", "message": "This 3D model has already finished or is being delivered."}}`.
+- An unknown id, or a job of another account, answers `404 {"detail": "Job not found"}`.
+
+### Errors
+
+Refusals before the charge end their message with "Your wallet was not charged for this request.".
+
+| Status | `error` | When |
+|--------|---------|------|
+| 400 | `bad_input` | `image_url` could not be fetched, is not valid base64, or is not a readable image |
+| 400 | `url_blocked` | The URL is not a public https URL (see [URL refused](/api/errors#url-refused-400)) |
+| 402 | `insufficient_funds` | The wallet cannot cover the charge |
+| 403 | `feature_disabled`, `plan_required` | See above |
+| 409 | `not_cancellable` | Cancel of a finished job |
+| 413 | `too_large` | Image over 25 MB or 40 MP |
+| 422 | `fast3d_limit` | `code`: `bad_type` (not PNG, JPEG or WebP), `too_small` (under 64 px), `too_large`, `bad_detail`, `bad_seed`; with `message` and `limits` |
+| 429 | `engine_busy` | The 3D engine is busy: `retry_after_s` and a `Retry-After` header |
+| 503 | `engine_unavailable` | The 3D engine is temporarily unavailable |
+
+---
+
 ## Model Comparison
 
 | Feature | `fh-lite-3d` | `fh-text-3d` | `fh-pro-3d` |
@@ -1255,6 +1391,8 @@ Charged in USD from your prepaid wallet, at our provider cost with no markup.
 | FH Lite 3D (`fh-lite-3d`) | $0.160772 |
 | FH Text 3D (`fh-text-3d`) | $0.267953 |
 | FH Pro 3D (`fh-pro-3d`) | $0.803859 |
+
+FOTOhub 3D Fast (`fh-fast-3d`) is priced per detail preset; see [its price keys](#fotohub-3d-fast) and `GET /v1/pricing`.
 
 ::: info What does and does not change the price
 Quality (`draft`/`standard`/`high`) and output format do not affect the price — you pay the per-generation rate above regardless. Retrieving an asset with `GET /v1/ai/generate/3d/{file_id}` is free, and a generation that fails on our side is refunded to your wallet automatically.

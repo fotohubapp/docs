@@ -15,8 +15,13 @@ All endpoints accept video URLs (publicly accessible) and return processed video
 | `POST /v1/video/subtitles` | Generate & embed subtitles | 3 |
 | `POST /v1/video/effects` | Apply video effects | 2 |
 | `POST /v1/video/watermark` | Add watermark | 2 |
-| `POST /v1/video/upscale` | AI upscaling 2x/4x | 4 |
+| `POST /v1/video/upscale` | AI upscaling 2x-4x; `quality: "pro"` starts an [Upscale Pro](/api/upscale-pro) job | 4 (`pro`: per second, see [Upscale Pro](/api/upscale-pro#pricing)) |
 | `POST /v1/video/ai-director` | AI plan & remix | 5 |
+| `POST /v1/video/remove-object` | [Remove Object Pro](#remove-object-pro): remove an object from a video window (async job) | per started 5 s, see [quote](#remove-object-pro-quote) |
+| `POST /v1/video/remove-object/quote` | Free price, limits and ETA for a removal | free |
+| `GET /v1/video/remove-object/jobs` | Your recent removals | free |
+| `GET /v1/video/remove-object/jobs/{job_id}` | Status and result of one removal | free |
+| `POST /v1/video/remove-object/jobs/{job_id}/cancel` | Cancel a queued or running removal; refunded at once | free |
 
 **Authentication:** Bearer token (API key)  
 **Base URL:** `https://apis.fotohub.app`
@@ -1053,12 +1058,14 @@ AI-powered video upscaling using deep learning super-resolution. Increases resol
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `video_url` | string | Yes | — | URL of the video to upscale. Max 2GB. Input resolution must be at most 1080p for 4x, 2160p for 2x. |
-| `scale` | integer | Yes | — | Upscale factor: `2` (2x resolution) or `4` (4x resolution). |
-| `model` | string | No | `general` | AI model optimized for content type: `general` (balanced), `animation` (anime/cartoon), `face` (face-focused enhancement), `film` (legacy film restoration). |
-| `denoise` | boolean | No | `true` | Apply AI denoising during upscale. Reduces compression artifacts and noise. |
-| `sharpen` | number | No | `0.5` | Post-upscale sharpening (0.0-1.0). Higher = sharper but may introduce ringing. |
-| `output_format` | string | No | `mp4` | Output format: `mp4`, `mov`. |
+| `video_url` | string | Yes | — | URL of the video to upscale. Must be a public https URL (otherwise `400 url_blocked`). |
+| `scale` | integer | No | `2` | Upscale factor: `2`, `3` or `4`. |
+| `quality` | string | No | `standard` | `standard` (this section) or `pro`: FOTOhub Upscale Pro 4K, an asynchronous job on the Professional plan and above. See [Upscale Pro (quality pro)](#upscale-pro-quality-pro). |
+| `start_seconds` | number | No | `0` | `quality: "pro"` only: where the span starts. |
+| `max_seconds` | number | No | to the end | `quality: "pro"` only: span length. |
+| `quote_credits` | number | No | — | `quality: "pro"` only: the `credits` of `POST /v1/upscale/pro/quote` you confirmed. Above it the start is refused with `409 price_changed` and nothing is charged. Ignored by `standard`. |
+
+Any other field is ignored.
 
 ### Response
 
@@ -1094,8 +1101,6 @@ client = FotoHub(api_key="fh_live_your_api_key")
 result = client.video.upscale(
     video_url="https://example.com/old-video-480p.mp4",
     scale=2,
-    model="film",
-    denoise=True,
 )
 
 print(f"Upscaled: {result.output_url}")
@@ -1105,8 +1110,6 @@ print(f"Resolution: {result.input_resolution} -> {result.output_resolution}")
 result = client.video.upscale(
     video_url="https://example.com/anime-720p.mp4",
     scale=4,
-    model="animation",
-    sharpen=0.3,
 )
 ```
 
@@ -1119,8 +1122,6 @@ const client = new FotoHub({ apiKey: "fh_live_your_api_key" });
 const result = await client.video.upscale({
   videoUrl: "https://example.com/old-video-480p.mp4",
   scale: 2,
-  model: "film",
-  denoise: true,
 });
 
 console.log(`Upscaled: ${result.outputUrl}`);
@@ -1130,8 +1131,6 @@ console.log(`Resolution: ${result.inputResolution} -> ${result.outputResolution}
 const anime = await client.video.upscale({
   videoUrl: "https://example.com/anime-720p.mp4",
   scale: 4,
-  model: "animation",
-  sharpen: 0.3,
 });
 ```
 
@@ -1151,8 +1150,6 @@ func main() {
 	payload := map[string]interface{}{
 		"video_url": "https://example.com/old-video-480p.mp4",
 		"scale":     2,
-		"model":     "film",
-		"denoise":   true,
 	}
 	body, _ := json.Marshal(payload)
 
@@ -1178,13 +1175,32 @@ curl -X POST "https://apis.fotohub.app/v1/video/upscale" \
   -H "Content-Type: application/json" \
   -d '{
     "video_url": "https://example.com/old-video-480p.mp4",
-    "scale": 2,
-    "model": "film",
-    "denoise": true
+    "scale": 2
   }'
 ```
 
 :::
+
+### Upscale Pro (quality pro)
+
+`"quality": "pro"` starts a **FOTOhub Upscale Pro 4K** job instead: a generative upscale of one span of up to 30 s and 240 frames, output up to 1920 x 1080. It is the same job as [`POST /v1/upscale/pro/video`](/api/upscale-pro#upscale-a-video), with the same plan gate (Professional and above, `403 plan_required` otherwise), limits, price and errors. The answer is **`202`** with a job to poll at `poll_url` (`/v1/upscale/pro/jobs/{job_id}`), not a finished file, and it carries the charge fields (`cost_usd`, `currency`, `billing`).
+
+The price is per second of the span, rounded up to 10-second blocks; get it first from the free `POST /v1/upscale/pro/quote` and send its `credits` as `quote_credits` to be protected against a longer or larger file than you quoted (`409 price_changed`, nothing charged).
+
+```bash
+curl -X POST "https://apis.fotohub.app/v1/video/upscale" \
+  -H "Authorization: Bearer fh_live_your_api_key" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "video_url": "https://example.com/clip-540p.mp4",
+    "scale": 2,
+    "quality": "pro",
+    "start_seconds": 4,
+    "max_seconds": 6
+  }'
+```
+
+Full reference: [Upscale Pro](/api/upscale-pro).
 
 ---
 
@@ -1351,6 +1367,177 @@ curl -X POST "https://apis.fotohub.app/v1/video/ai-director" \
 ```
 
 :::
+
+---
+
+## Remove Object Pro
+
+```
+POST /v1/video/remove-object
+```
+
+FOTOhub Remove Object Pro removes an object you mark with masks from a window of a video and fills the background in, frame by frame. It is an asynchronous job: the start answers `202` and you poll the job. The job is charged once when accepted and refunded automatically if it fails or is cancelled.
+
+::: warning Plan and availability
+Remove Object Pro is part of the **Professional plan and above**: a lower plan answers `403 plan_required` (`required_plan`, `upgrade_url`, `feature`, `message`) and nothing is charged. While it is not released to your account, starts answer `403 {"detail": {"error": "feature_disabled", "flag": "<feature id>"}}` and the quote answers `{"available": false, "reason": "feature_disabled", "flag_on": false}`.
+:::
+
+**Authentication:** API key (or a dashboard session) on every route of this section.
+
+### Parameters
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `video_url` | string | Yes | — | `https://` URL of the source video. At most 1 GB and 30 minutes long. |
+| `masks_url` | string | One of the two | — | `https://` URL of a ZIP (at most 64 MB) with **one PNG mask per frame of the window**, in name order. White = remove. |
+| `static_mask_url` | string | One of the two | — | One PNG mask (at most 16 MB) used for every frame: `https://` URL or `data:image/png;base64,...`. White = remove. |
+| `start_frame` | integer | No | `0` | First frame of the window, counting from 0. |
+| `end_frame` | integer | No | see below | The frame **after** the window (>= 1). Default: as many frames as the ZIP has masks, or (static mask) the longest window one job takes from `start_frame`. |
+| `dilation` | integer | No | `8` | Grow the mask by this many pixels before the removal, `0`-`24`. |
+| `client_ref` | object | No | — | Your own context, echoed back in the job. At most 2 KB as JSON. |
+
+Send **exactly one** of `masks_url` and `static_mask_url` (both or neither is a `422`). Masks are scaled to the video's size. A ZIP must hold exactly one mask per window frame (`422 bad_masks` says how many it has and how many the window needs); masks that mark nothing are `422 mask_empty`.
+
+**Limits per job:** a window of **at most 5 seconds and at most 97 frames**, whichever is shorter at the clip's frame rate (97 frames is 4.04 s at 24 fps); the video's long side at most 3840 px and each side at least 32 px. A longer window is refused with the exact limit for that frame rate (`422 pro_limit`, `code: "too_long"`, `limits.max_frames`, `limits.max_seconds`) rather than split, because separate jobs would leave a visible seam. These are the default limits; `quote` returns the current ones as `limits`.
+
+### Engines and where they run
+
+The job runs on the **Pro** engine, processed in the EU (`processing_region: "eu"`). When the Pro engine is unavailable, the **Standard** remover may run the job instead, on Google Cloud in the United States (us-central1): the job then says `engine: "standard"`, `fallback: true`, `fallback_reason` and `processing_region: "us"`. If a job charged at the Pro price is finished by the Standard remover, the price difference is refunded and the job shows `fallback_refunded_credits`, `fallback_refunded_usd` and `fallback_note`.
+
+### Pricing
+
+The Pro engine is charged **per started 5 seconds** of the window (`billed_seconds` is a multiple of 5). A job that starts on the Standard remover costs nothing on a plan that includes processing on FOTOhub GPUs, and the Standard rate otherwise. The start response's `price` object says which applied: `tier` (`pro` or `standard`), `region`, `included_in_plan`, `credits`, and for Pro also the price key and `units` (5-second blocks) to look up in [`GET /v1/pricing`](/api/billing). The USD charge itself is in `cost_usd` and `billing`.
+
+### Response
+
+`202 Accepted`:
+
+```jsonc
+{
+  "job_id": "7c1e9a52-0d4b-4f3e-8a61-5b2c3d4e5f60",
+  "status": "queued",            // queued | running | succeeded | failed | cancelled
+  "engine": "pro",               // "pro" | "standard"
+  "fallback": false,
+  "fallback_reason": null,
+  "processing_region": "eu",
+  "start_frame": 48,
+  "end_frame": 120,
+  "frames": 72,
+  "seconds": 3.0,
+  "fps": 24.0,
+  "billed_seconds": 5,
+  "estimate_s": 95,
+  "eta_s": 95,
+  "progress": null,
+  "queue_position": null,
+  "created_at": "2026-10-09T10:00:00+00:00",
+  "started_at": null,
+  "finished_at": null,
+  "client_ref": null,
+  "poll_url": "/v1/video/remove-object/jobs/7c1e9a52-0d4b-4f3e-8a61-5b2c3d4e5f60",
+  "price": {"tier": "pro", "region": "eu", "included_in_plan": false, "credits": 15.0,
+            "price_key": "<key in GET /v1/pricing>", "units": 1}
+  // + cost_usd, currency, billing
+}
+```
+
+`GET /v1/video/remove-object/jobs/{job_id}` returns the same job (without `price` and the charge fields). Once `status` is `succeeded` it has `result`: the whole video with the object removed, as `url` (a signed link valid for 7 days, `expires_in`), `storage_path`, `bucket`, `mime_type: "video/mp4"`, `width`, `height`, `fps`, `frames`, `duration_s`, `size_bytes` and `engine`. A failed or cancelled job has `error_code` (`engine_busy`, `engine_failed`, `engine_rejected`, `timeout`, `lost`, `bad_result`, `storage`, `interrupted`, `cancelled`), `error` and `refunded`. A webhook event `video.remove_object.completed` or `video.remove_object.failed` is sent when the job ends.
+
+### Code Examples
+
+::: code-group
+
+```bash [cURL]
+curl -X POST "https://apis.fotohub.app/v1/video/remove-object" \
+  -H "Authorization: Bearer fh_live_your_api_key" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "video_url": "https://example.com/street.mp4",
+    "static_mask_url": "https://example.com/street-mask.png",
+    "start_frame": 48,
+    "end_frame": 120
+  }'
+```
+
+```python [Python]
+import os, time, requests
+
+API = "https://apis.fotohub.app"
+H = {"Authorization": f"Bearer {os.environ['FOTOHUB_API_KEY']}"}
+
+job = requests.post(f"{API}/v1/video/remove-object", headers=H, json={
+    "video_url": "https://example.com/street.mp4",
+    "static_mask_url": "https://example.com/street-mask.png",
+    "start_frame": 48, "end_frame": 120,
+}, timeout=300).json()
+print(job["engine"], job["processing_region"], job["cost_usd"])
+while job["status"] in ("queued", "running"):
+    time.sleep(10)
+    job = requests.get(f"{API}{job['poll_url']}", headers=H, timeout=30).json()
+print(job["status"], job.get("result", {}).get("url"))
+```
+
+```typescript [TypeScript]
+const API = "https://apis.fotohub.app";
+const H = { Authorization: `Bearer ${process.env.FOTOHUB_API_KEY}`, "Content-Type": "application/json" };
+
+let job: any = await (await fetch(`${API}/v1/video/remove-object`, {
+  method: "POST", headers: H,
+  body: JSON.stringify({
+    video_url: "https://example.com/street.mp4",
+    static_mask_url: "https://example.com/street-mask.png",
+    start_frame: 48, end_frame: 120,
+  }),
+})).json();
+while (job.status === "queued" || job.status === "running") {
+  await new Promise((r) => setTimeout(r, 10000));
+  job = await (await fetch(`${API}${job.poll_url}`, { headers: H })).json();
+}
+console.log(job.status, job.result?.url);
+```
+
+:::
+
+### Remove Object Pro: quote
+
+```
+POST /v1/video/remove-object/quote
+```
+
+Free. Nothing is fetched or charged.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `width`, `height` | integer | Yes | Video size in pixels, 1-100000 |
+| `fps` | number | Yes | Frame rate, > 0 and <= 1000 |
+| `frames` | integer | No | Window length in frames (default: the longest window one job takes) |
+| `source_frames` | integer | No | Frames of the whole source (it affects the ETA) |
+
+The answer: `flag_on`, `plan_ok`, `required_plan`, `upgrade_url`, `price_key`, `max_frames` and `max_seconds` (the longest window at this frame rate), `frames`, `limits` (`max_frames`, `max_long_side`), `engine` (which engine would run it now) and `processing_region`, `eligible`, `available` and, when not available, `reason` (`plan_required` or `pro_limit`). An eligible window adds `seconds`, `units` (5-second blocks), `billed_seconds`, `estimate_s` (`{"pro": ..., "standard": ...}`), `eta_s` for the engine that would run it, `price` (as in the start response) and `cold_start: true` when the Pro model has to load first. An ineligible one adds `refusal: {code, message, limits}`.
+
+### Jobs and cancel
+
+- `GET /v1/video/remove-object/jobs` returns `{"jobs": [...]}`, newest first; `active=true` lists unfinished jobs only, `limit` is 1-50 (default 20). The list does not sign result links: read one job for its `url`.
+- `POST /v1/video/remove-object/jobs/{job_id}/cancel` stops a `queued` or `running` job and refunds it at once. A finished job answers `409 {"detail": {"error": "not_cancellable", "status": "...", "message": "This removal has already finished or is being delivered."}}`.
+- An unknown id, or a job of another account, answers `404 {"detail": "Job not found"}`.
+
+### Errors
+
+Refusals before the charge end their message with "Your wallet was not charged for this request.".
+
+| Status | `error` | When |
+|--------|---------|------|
+| 400 | `bad_input`, `unreadable`, `bad_masks` | A URL is not https or could not be fetched; the video or a mask cannot be read; the ZIP is not a ZIP, is damaged, has no PNG or a non-PNG entry |
+| 400 | `url_blocked` | A URL is not a public https URL (see [URL refused](/api/errors#url-refused-400)) |
+| 402 | `insufficient_funds` | The wallet cannot cover the charge |
+| 403 | `feature_disabled`, `plan_required` | See above |
+| 409 | `host_capacity` | The window needs more capacity than is available right now (`code`, `limits`, `charged: false`); try later or select a shorter stretch |
+| 409 | `not_cancellable` | Cancel of a finished job |
+| 413 | `too_large`, `too_long_source`, `bad_masks` | Video over 1 GB, source over 30 minutes, masks archive over 64 MB, static mask over 16 MB, a mask or the unpacked archive too large |
+| 422 | `pro_limit` | `code`: `too_small`, `too_large` (long side over 3840 px), `too_long`, `bad_window` (`start_frame` / `end_frame` outside the video, or `end_frame` <= `start_frame`), `unreadable`; with `message` and `limits` |
+| 422 | `bad_masks`, `mask_empty` | Mask count does not match the window; masks mark nothing |
+| 429 | `engine_busy` | The remover is busy: `retry_after_s` and a `Retry-After` header |
+| 503 | `engine_unavailable` | The remover is temporarily unavailable |
 
 ---
 
