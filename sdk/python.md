@@ -1283,6 +1283,49 @@ print(job["result"]["outputs"]["delivery"]["url"])
 - **Errors.** `403 feature_disabled` is an `AuthError`, `402` an `InsufficientFundsError`, `422` a `ValidationError` (nothing charged), `429` a `RateLimitError` with `retry_after`.
 - **Selections.** `video_edit.edit(..., selection=(2.0, 6.0))` or `selection={"start_s": 2.0, "end_s": 6.0}`.
 
+## Upscale Pro, AI Video and IDA Q Image 2 (1.13.0)
+
+Version 1.13.0 adds `client.upscale_pro`, `client.ai_video`, `generate_ida_q2()`, the Kling V3 `mode` argument on `generate_video()` and three typed errors. The same methods exist on `AsyncFotoHub`. Endpoints, fields and prices: [Upscale Pro](/api/upscale-pro), [AI Video](/api/ai-video), [IDA Q](/api/ida-q).
+
+```python
+from fotohub import FotoHub, PriceChangedError
+
+client = FotoHub()
+
+# Upscale Pro: quote first (free), then send the confirmed figure back as quote_credits
+q = client.upscale_pro.quote("video", width=1280, height=720, fps=30, seconds=18)
+try:
+    job = client.upscale_pro.video("https://example.com/clip.mp4", quote_credits=q.get("credits"))
+    done = client.upscale_pro.wait_for_job(job["job_id"])
+    print(done["result"]["url"])
+except PriceChangedError as e:
+    # nothing was charged: show e.current_credits, then resend with the new figure
+    print(e.quoted_credits, e.current_credits, e.billed_seconds)
+
+# AI video: request_id is minted for you and reused on retries
+out = client.ai_video.generate("A lighthouse at dusk, waves rolling in")
+video = client.ai_video.wait_for_job(out["job"]["id"])
+
+# IDA Q Image 2: submit + poll
+img = client.generate_ida_q2("A jazz night poster, bold typography", aspect_ratio="4:5")
+print(img["images"][0], img["cost_usd"])
+
+# Kling V3: mode picks the output ("standard" 720p, "pro" 1080p); duration 5 or 10 s
+client.generate_video("A fox in the snow", model="kling-v3", mode="pro", duration=5)
+```
+
+| Namespace / method | Methods / notes |
+|---|---|
+| `client.upscale_pro` | `quote`, `image`, `video` (`quote_credits`), `jobs`, `job`, `cancel`, `wait_for_job`. Professional plan and up. The start routes take no idempotency key, so `image` / `video` are not replayed after a 5xx or a timeout: check `jobs(active=True)` before starting again |
+| `client.ai_video` | `generate` (`fotohub-motion-audio`, 720p, 5 s), `avatar` (`consent` required), `dub` (up to 5 languages; `quote_credits` is the total), `get`, `wait_for_job`. API keys only; `request_id` minted when omitted |
+| `generate_ida_q2(prompt, ...)` | `size_tier` (`1K` / `HD` / `FULL`), `preset` (`fast` / `balanced` / `max`), `aspect_ratio`, `num_images`, `transparent`, `seed`, `style`, `palette`, `layout`, `job_id` (the idempotency key; minted when omitted). Price: `GET /v1/pricing` |
+| `generate_video(..., mode=)` | Kling V3 only: `"standard"` (default, 720p) or `"pro"` (1080p); `resolution` is ignored for these models |
+
+- **Confirmed prices.** `quote_credits` is optional. When sent and the price moved, the call raises `PriceChangedError` (409, nothing charged) with `quoted_credits`, `current_credits` and, for Upscale Pro video, `billed_seconds`. Re-quote, show the new figure, resend (same `request_id` on the AI video routes).
+- **URL refusals.** A URL parameter that is not a public `https://` URL on port 443 without credentials raises `UrlBlockedError` (400, a `ValidationError`; `field` names the parameter, nothing charged).
+- **No price configured.** `PricingNotConfiguredError` (a `ServerError`; 503, or 424 on the video route) means the model has no price yet; the SDK does not retry it.
+- **IDA Q refusals** keep their status class and carry the server code in `exc.code`: `QUEUE_FULL` / `TOO_MANY_ACTIVE` / `DAILY_LIMIT` (`RateLimitError`), `PLAN_REQUIRED` (`AuthError`), `MODEL_DISABLED` / `TEMPORARY_ERROR` (`ServerError`), `INVALID_REQUEST` / `CONTENT_POLICY` (`ValidationError`).
+
 ## Error Handling & Exception Hierarchy
 
 All SDK operations raise distinct, typed exceptions inheriting from `FotoHubError`. This enables granular, zero-guessing error handling:
@@ -1297,6 +1340,9 @@ FotoHubError (Base)
 ├── ValidationError (422 - Schema parameter validation failure)
 ├── RateLimitError (429 - Requests exceeded tier rate limits)
 ├── ServerError (500, 502, 503 - Upstream cloud infrastructure errors)
+│   └── PricingNotConfiguredError (503/424 PRICING_NOT_CONFIGURED - no price configured, not retried)
+├── PriceChangedError (409 price_changed - quote_credits is stale; nothing charged)
+├── UrlBlockedError (400 url_blocked - subclass of ValidationError; field, charged)
 └── TimeoutError (Local client request timeout)
 ```
 
@@ -1669,7 +1715,9 @@ Billed strictly on input and output token consumption from prepaid USD wallet:
 
 | SDK Version | Release Date | Key Additions | Target Python |
 |:---|:---|:---|:---|
-| **`v2.6.0`** (Current) | September 2026 | Added Compute Engine API (`client.compute.*`), Firecracker MicroVMs (`client.sandbox.*`), Seedance 2.5 30s clips, Shorts 11-step pipeline, and pure USD prepaid wallet metering. | **Python 3.8+** |
+| **`1.13.0`** (Current, PyPI `fotohub`) | October 2026 | `client.upscale_pro`, `client.ai_video`, `generate_ida_q2()`, `generate_video(mode=)` for Kling V3, `PriceChangedError`, `UrlBlockedError`, `PricingNotConfiguredError`; `code` read from `{"detail": {...}}` bodies; 503 `MODEL_DISABLED` no longer retried. | Python 3.9+ |
+| **`1.12.0`** | October 2026 | AI Wave 1 namespaces: `characters`, `product_shot`, `video_edit`, `music_edit`. | Python 3.9+ |
+| **`v2.6.0`** | September 2026 | Added Compute Engine API (`client.compute.*`), Firecracker MicroVMs (`client.sandbox.*`), Seedance 2.5 30s clips, Shorts 11-step pipeline, and pure USD prepaid wallet metering. | **Python 3.8+** |
 | **`v2.5.0`** | August 2026 | Added Stability AI editing suite, Gemini TTS, BYOB external destinations, and HTTP/2 transport. | Python 3.8+ |
 | **`v2.0.0`** | July 2026 | Ground-up rewrite with Pydantic v2 schemas and native `AsyncFotoHub` client. | Python 3.8+ |
 

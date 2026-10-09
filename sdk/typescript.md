@@ -3414,7 +3414,33 @@ class ValidationError extends FotoHubError {
   /** Field-level validation errors */
   fieldErrors: Record<string, string[]> | undefined;
 }
+
+// 1.13.0
+class PriceChangedError extends FotoHubError {
+  // 409, code "price_changed": the price moved away from the quoteCredits you sent
+  quotedCredits: number | undefined;
+  currentCredits: number | undefined;
+  /** Upscale Pro video only: the seconds the measured file is billed for */
+  billedSeconds: number | undefined;
+  get charged(): boolean; // always false
+}
+
+class UrlBlockedError extends ValidationError {
+  // 400, code "url_blocked": a URL parameter is not a public https URL
+  /** The parameter that carried the URL, e.g. "image_url" or "image_urls[2]" */
+  field: string | undefined;
+  charged: boolean; // false
+}
+
+class PricingNotConfiguredError extends ServerError {
+  // 503 (or 424), code "PRICING_NOT_CONFIGURED": the model has no price configured; not retried
+  get charged(): boolean; // always false
+}
 ```
+
+From 1.13.0 `code` also carries the server's own code from a `{"detail": {...}}` body
+(`detail.code`, else `detail.error`): for example `QUEUE_FULL` on a `RateLimitError`,
+`PLAN_REQUIRED` on a `PermissionError`, `MODEL_DISABLED` on a `ServerError`.
 
 ### Error Codes Reference
 
@@ -3751,6 +3777,60 @@ console.log((job.result as any).outputs.delivery.url);
 - **Waiting.** `waitForJob` / `waitForTurn` resolve with the finished view, throw `AiWaveJobError` when the job failed or was cancelled (`error.job` says whether it was refunded) and `JobTimeoutError` when `maxWait` passes (the job keeps running). `batches.wait` resolves with a finished batch even when some images failed.
 - **Errors.** `403 feature_disabled` is a `PermissionError`, `402` an `InsufficientFundsError`, `422` a `ValidationError` (nothing charged), `429` a `RateLimitError`.
 - **Selections.** `videoEdit.edit(id, { instruction, selection: [2, 6] })` or `selection: { startS: 2, endS: 6 }`.
+
+### Upscale Pro, AI Video and IDA Q Image 2 (1.13.0)
+
+Version 1.13.0 adds `client.upscalePro`, `client.aiVideo`, `generateIdaQ2()`, the Kling V3 `mode` option on `generateVideo()` and three typed errors. Endpoints, fields and prices: [Upscale Pro](/api/upscale-pro), [AI Video](/api/ai-video), [IDA Q](/api/ida-q).
+
+```typescript
+import { FotoHub, PriceChangedError } from "fotohub";
+
+const client = new FotoHub({ apiKey: process.env.FOTOHUB_API_KEY! });
+
+// Upscale Pro: quote first (free), then send the confirmed figure back as quoteCredits
+const quote = (await client.upscalePro.quote({ kind: "video", width: 1280, height: 720, fps: 30, seconds: 18 })) as any;
+try {
+  const job = (await client.upscalePro.video({
+    videoUrl: "https://example.com/clip.mp4",
+    quoteCredits: quote.credits ?? undefined,
+  })) as any;
+  const done = await client.upscalePro.waitForJob(job.job_id);
+  console.log((done.result as any).url);
+} catch (err) {
+  if (err instanceof PriceChangedError) {
+    // nothing was charged: show err.currentCredits, then resend with the new figure
+  }
+}
+
+// AI video: requestId is minted for you and reused on retries
+const out = (await client.aiVideo.generate({ prompt: "A lighthouse at dusk, waves rolling in" })) as any;
+const video = await client.aiVideo.waitForJob(out.job.id);
+
+// IDA Q Image 2: submit + poll
+const img = await client.generateIdaQ2({ prompt: "A jazz night poster, bold typography", aspect_ratio: "4:5" });
+console.log(img.images[0], img.cost_usd);
+
+// Kling V3: mode picks the output ("standard" 720p, "pro" 1080p); duration 5 or 10 s
+await client.generateVideo({ prompt: "A fox in the snow", model: "kling-v3", mode: "pro", duration: 5 });
+```
+
+| Namespace / method | Methods / notes |
+|---|---|
+| `client.upscalePro` | `quote`, `image`, `video` (`quoteCredits`), `jobs`, `job`, `cancel`, `waitForJob`. Professional plan and up. The start routes take no idempotency key, so `image` / `video` are not replayed after a 5xx or a timeout: check `jobs({ active: true })` before starting again |
+| `client.aiVideo` | `generate` (`fotohub-motion-audio`, 720p, 5 s), `avatar` (`consent` required), `dub` (up to 5 languages; `quoteCredits` is the total), `get`, `waitForJob`. API keys only; `requestId` minted when omitted |
+| `generateIdaQ2(options)` | `size_tier` (`1K` / `HD` / `FULL`), `preset` (`fast` / `balanced` / `max`), `aspect_ratio`, `num_images`, `transparent`, `seed`, `style`, `palette`, `layout`, `job_id` (the idempotency key; minted when omitted). Price: `GET /v1/pricing` |
+| `generateVideo({ mode })` | Kling V3 only: `"standard"` (default, 720p) or `"pro"` (1080p); `resolution` is ignored for these models |
+
+- **Confirmed prices.** `quoteCredits` is optional. When sent and the price moved, the call throws `PriceChangedError` (409, nothing charged) with `quotedCredits`, `currentCredits` and, for Upscale Pro video, `billedSeconds`. Re-quote, show the new figure, resend (same `requestId` on the AI video routes).
+- **URL refusals.** A URL parameter that is not a public `https://` URL on port 443 without credentials throws `UrlBlockedError` (400, `field` names the parameter, nothing charged).
+- **No price configured.** `PricingNotConfiguredError` (503, or 424 on the video route) means the model has no price yet; the SDK does not retry it.
+
+#### Changelog
+
+| Version | Changes |
+|---|---|
+| 1.13.0 (October 2026) | `upscalePro`, `aiVideo`, `generateIdaQ2`, `generateVideo({ mode })`, `PriceChangedError`, `UrlBlockedError`, `PricingNotConfiguredError`; `code` from `{"detail": {...}}` bodies; 503 `MODEL_DISABLED` and coded 409s are no longer retried |
+| 1.12.0 | AI Wave 1 namespaces: `characters`, `productShot`, `videoEdit`, `musicEdit` |
 
 ### Virtual Try-On
 
