@@ -1633,19 +1633,19 @@ Three FOTOhub AI edits that run as **asynchronous jobs**: the start answers `202
 
 **Authentication:** API key (or a dashboard session).
 **Where it runs:** these edits are processed by FOTOhub AI on Google Cloud in the **United States**; every job says `processing_region: "us"`.
-**Inputs:** every image is a public `https://` URL or `data:image/...;base64,...`, at most 25 MB and 4096 x 4096 px, each side at least 16 px.
+**Inputs:** every image is a public `https://` URL or `data:image/...;base64,...`, at most 25 MB and at most 16,777,216 pixels in area (4096 x 4096; a 2048 x 8192 image fits), each side at least 16 px.
 
 ### Pricing
 
-Prices are not hard-coded in this page; the USD wallet rates are listed by [`GET /v1/pricing`](/api/billing) under these price keys, and the charge of a started job is in its response (`cost_usd`, `billing`):
+Prices are not hard-coded in this page: the current USD wallet rates are listed by [`GET /v1/pricing`](/api/billing), and the charge of a started job is in its response (`cost_usd`, `billing`). Each of these is priced separately:
 
-| Edit | Price key | Unit |
-|------|-----------|------|
-| Instruction edit, `mode: "fast"`, output up to 1024 px | `fh-instruct-edit` | per edit |
-| Instruction edit, `mode: "fast"`, output above 1024 px (up to 1536 px) | `fh-instruct-edit-1536` | per edit |
-| Instruction edit, `mode: "quality"` (output up to 1024 px; Professional plan and above) | `fh-instruct-edit-quality` | per edit |
-| Extend | `fh-outpaint` | per edit |
-| Variations | `fh-variations` | per variation (`count`) |
+| Edit | Unit |
+|------|------|
+| Instruction edit, `mode: "fast"`, output up to 1024 px | per edit |
+| Instruction edit, `mode: "fast"`, output above 1024 px (up to 1536 px) | per edit (higher rate) |
+| Instruction edit, `mode: "quality"` (output up to 1024 px; Professional plan and above) | per edit |
+| Extend | per edit |
+| Variations | per variation (`count`) |
 
 ### Instruction edit
 
@@ -1666,7 +1666,7 @@ POST /v1/images/instruct-edit
 
 The output is never upscaled: its long side is at most 1536 px with `fast` and 1024 px with `quality`. A style reference needs an output of at most 1024 px (`422` otherwise: use a smaller image or no reference).
 
-The start response is `202` with `job_id`, `kind: "instruct"`, `status: "queued"`, `mode`, `estimate_s`, `eta_s`, `poll_url`, `processing_region: "us"`, `queue_position` (when queued behind others) and the charge fields. A queued instruction edit can be cancelled and refunded; **once it is running it cannot be stopped** and it will finish: cancel answers `409` with `reason: "already_running"`.
+The start response is `202` with `job_id`, `kind: "instruct"`, `status: "queued"`, `mode`, `estimate_s`, `eta_s`, `poll_url`, `processing_region: "us"`, `queue_position` (when queued behind others) and the charge fields. Only this `202` carries `poll_url` (a relative path, `/v1/images/edit-jobs/{job_id}`); the job read back has no `poll_url` and no charge fields, so keep the URL or build it from `job_id`. A queued instruction edit can be cancelled and refunded; **once it is running it cannot be stopped** and it will finish: cancel answers `409` with `reason: "already_running"`.
 
 ::: code-group
 
@@ -1685,9 +1685,10 @@ H = {"Authorization": f"Bearer {os.environ['FOTOHUB_API_KEY']}"}
 job = requests.post(f"{API}/v1/images/instruct-edit", headers=H, json={
     "image_url": "https://example.com/car.jpg", "preset": "recolor", "prompt": "deep metallic red",
 }, timeout=60).json()
+poll_url = f"{API}{job['poll_url']}"  # only the 202 carries poll_url; keep it
 while job["status"] in ("queued", "running"):
     time.sleep(5)
-    job = requests.get(f"{API}{job['poll_url']}", headers=H, timeout=30).json()
+    job = requests.get(poll_url, headers=H, timeout=30).json()
 if job["status"] == "succeeded":
     print([img["url"] for img in job["result"]["images"]])
 else:
@@ -1702,9 +1703,10 @@ let job: any = await (await fetch(`${API}/v1/images/instruct-edit`, {
   method: "POST", headers: H,
   body: JSON.stringify({ image_url: "https://example.com/car.jpg", preset: "recolor", prompt: "deep metallic red" }),
 })).json();
+const pollUrl = `${API}${job.poll_url}`; // only the 202 carries poll_url; keep it
 while (job.status === "queued" || job.status === "running") {
   await new Promise((r) => setTimeout(r, 5000));
-  job = await (await fetch(`${API}${job.poll_url}`, { headers: H })).json();
+  job = await (await fetch(pollUrl, { headers: H })).json();
 }
 console.log(job.status, job.result?.images?.map((i: any) => i.url));
 ```
@@ -1727,7 +1729,7 @@ POST /v1/images/extend
 | `seed` | integer | none | `0` to `2147483647` |
 | `client_ref` | object | none | Echoed back in the job. At most 2 KB as JSON |
 
-Send either margins or `canvas` + `offset`, not both. Each side may grow by at most 2048 px, and the extended canvas may not exceed 6144 x 6144 pixels. One charge per request; when the primary extend engine is busy or failing, the same job continues on the instruction editor at no extra cost and its result says `fallback: true`.
+Send either margins or `canvas` + `offset`, not both. Each side may grow by at most 2048 px, and the extended canvas may not exceed 37,748,736 pixels in area (6144 x 6144; the limit is width x height, not each side), otherwise `422`. One charge per request; when the primary extend engine is busy or failing, the same job continues on the instruction editor at no extra cost and its result says `fallback: true`.
 
 ### Variations
 
@@ -1779,7 +1781,7 @@ These routes answer a plain message in `detail`, which ends with "Your wallet wa
 
 | Status | When |
 |--------|------|
-| 400 | An image could not be fetched, is not valid base64, is not readable, or is larger than 4096 x 4096 px; `url_blocked` for a URL that is not a public https URL (see [URL refused](/api/errors#url-refused-400)) |
+| 400 | An image could not be fetched, is not valid base64, is not readable, or is over the 4096 x 4096 px area limit; `url_blocked` for a URL that is not a public https URL (see [URL refused](/api/errors#url-refused-400)) |
 | 402 | Not enough wallet balance: `{"detail": {"error": "insufficient_funds", "message", "currency": "USD", "charged": false, "topup_url"}}` |
 | 403 | Not released to your account (`{"detail": {"error": "feature_disabled", "flag": "<feature id>"}}`), or a tier your plan does not include (`plan_required`, or "Your plan does not include this edit tier") |
 | 409 | Cancel of a running or finished job (`not_cancellable`) |
@@ -1807,12 +1809,12 @@ Splits an image into **3 to 8 editable RGBA layers**, back to front, as an async
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `image_url` | string | required | Public `https://` URL or `data:image/...;base64,...`. At most 25 MB and 4096 x 4096 pixels; at least 16 x 16 |
+| `image_url` | string | required | Public `https://` URL or `data:image/...;base64,...`. At most 25 MB and 16,777,216 pixels in area (4096 x 4096); at least 16 x 16 |
 | `layers` | integer | `4` | `3`-`8` |
 | `resolution` | `640` \| `1024` | `640` | `640` (faster, up to 8 layers) or `1024` (more detail, up to 4 layers) |
 | `client_ref` | object | none | Your own context, echoed back in the job. At most 2 KB as JSON |
 
-**Price keys** (USD rates in [`GET /v1/pricing`](/api/billing)): `fh-layers` (3-4 layers at 640 px), `fh-layers-8` (5-8 layers at 640 px) and `fh-layers-1024` (at 1024 px). The last two are part of the **Professional plan and above** (`403 plan_required` otherwise, nothing charged). More layers than fit at the chosen resolution is a `422` that names the limit.
+**Pricing** (current USD rates in [`GET /v1/pricing`](/api/billing); the charge is in the `202`): three tiers, 3-4 layers at 640 px, 5-8 layers at 640 px, and any split at 1024 px. The last two are part of the **Professional plan and above** (`403 plan_required` otherwise, nothing charged). More layers than fit at the chosen resolution is a `422` that names the limit.
 
 ::: code-group
 
@@ -1831,9 +1833,10 @@ H = {"Authorization": f"Bearer {os.environ['FOTOHUB_API_KEY']}"}
 job = requests.post(f"{API}/v1/images/layers", headers=H, json={
     "image_url": "https://example.com/poster.png", "layers": 4, "resolution": 640,
 }, timeout=60).json()
+poll_url = f"{API}{job['poll_url']}"  # only the 202 carries poll_url; keep it
 while job["status"] in ("queued", "running"):
     time.sleep(5)
-    job = requests.get(f"{API}{job['poll_url']}", headers=H, timeout=30).json()
+    job = requests.get(poll_url, headers=H, timeout=30).json()
 for layer in job.get("result", {}).get("layers", []):
     print(layer["z"], layer["url"], layer["bbox"])
 ```
@@ -1846,16 +1849,17 @@ let job: any = await (await fetch(`${API}/v1/images/layers`, {
   method: "POST", headers: H,
   body: JSON.stringify({ image_url: "https://example.com/poster.png", layers: 4, resolution: 640 }),
 })).json();
+const pollUrl = `${API}${job.poll_url}`; // only the 202 carries poll_url; keep it
 while (job.status === "queued" || job.status === "running") {
   await new Promise((r) => setTimeout(r, 5000));
-  job = await (await fetch(`${API}${job.poll_url}`, { headers: H })).json();
+  job = await (await fetch(pollUrl, { headers: H })).json();
 }
 console.log(job.status, job.result?.layers?.length);
 ```
 
 :::
 
-The start answers `202` with `job_id`, `status: "queued"`, `layers_requested`, `resolution`, `estimate_s`, `eta_s`, `poll_url`, `processing_region: "us"`, `queue_position` (when queued behind others) and the charge fields (`cost_usd`, `currency`, `billing`). The job read back has the same fields plus `created_at`, `started_at`, `finished_at`, `client_ref` and, once succeeded:
+The start answers `202` with `job_id`, `status: "queued"`, `layers_requested`, `resolution`, `estimate_s`, `eta_s`, `poll_url`, `processing_region: "us"`, `queue_position` (when queued behind others) and the charge fields (`cost_usd`, `currency`, `billing`). The job read back (`GET /v1/images/layers/jobs/{job_id}`) has `job_id`, `status`, `layers_requested`, `resolution`, `estimate_s`, `eta_s`, `created_at`, `started_at`, `finished_at`, `client_ref`, `processing_region` and `queue_position` while queued, but no `poll_url` and no charge fields, so keep the URL from the `202` (or build it from `job_id`). Once succeeded:
 
 ```json
 {
@@ -1871,7 +1875,20 @@ The start answers `202` with `job_id`, `status: "queued"`, `layers_requested`, `
 }
 ```
 
-`z` is the stacking order, `0` = bottom. A failed or cancelled split has `error_code`, `error` and `refunded`. Errors follow the table of the edit jobs above, with "split" in the messages (for example `429` "You already have the maximum number of active splits; wait for one to finish").
+`z` is the stacking order, `0` = bottom. A failed or cancelled split has `error_code`, `error` and `refunded`.
+
+Errors of a split, all answered before anything is charged (`detail` ends with "Your wallet was not charged for this request."):
+
+| Status | When |
+|--------|------|
+| 400 | `image_url` could not be fetched, is not valid base64 or not a readable image, or the image is smaller than 16 x 16 px |
+| 402 | Not enough wallet balance (`insufficient_funds`, as above) |
+| 403 | Not released to your account (`feature_disabled`), or a tier your plan does not include (5-8 layers or 1024 px below the Professional plan) |
+| 409 | Cancel of a running or finished split (`not_cancellable`, with `reason`) |
+| 413 | An image over 25 MB, or over the 4096 x 4096 px area limit |
+| 422 | More layers than fit at the chosen resolution, a split too long for one run, or "These split settings are not offered" |
+| 429 | The engine is busy (`Retry-After`), you already have the maximum number of active splits, or the daily limit of the tier is used up |
+| 503 | Splitting or storage is temporarily unavailable (`Retry-After`) |
 
 ---
 

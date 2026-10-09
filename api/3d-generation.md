@@ -1215,7 +1215,7 @@ FOTOhub 3D Fast turns one image into a **textured 3D model (GLB)** on FOTOhub GP
 
 **Image limits:** at most 25 MB and 40 MP; each side at least 64 px.
 
-**Price:** one charge per model, by detail preset. The quote returns the `price_key` of each preset (`3d_fh-fast-3d` for `standard`, `3d_fh-fast-3d-high` for `high`); their USD wallet rates are listed by [`GET /v1/pricing`](/api/billing). The charge of a started job is in its response (`cost_usd`, `billing`).
+**Price:** one charge per model, by detail preset: `high` costs more than `standard`. The quote returns each preset's ETA and a `price_key`; look that key up in [`GET /v1/pricing`](/api/billing) for the current USD wallet rate. The charge of a started job is in its response (`cost_usd`, `billing`).
 
 ::: code-group
 

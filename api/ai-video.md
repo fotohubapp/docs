@@ -27,7 +27,7 @@ Every job is charged once, when it is accepted, and refunded automatically if it
 | Starts per API key (all three `POST` routes together) | 12 per minute | `429 rate_limited`, `Retry-After: 60` |
 | Reads per API key | 240 per minute | `429 rate_limited`, `Retry-After: 60` |
 | Starts per account, per feature | 4 per minute | `429 rate_limited`, `Retry-After: 60` |
-| Running jobs per account, per feature | set per feature | `429 too_many_active_jobs` (`limit`, `active`) |
+| Runs per minute, runs in progress, engine capacity and daily processing, per account and feature | set per feature | `429 ceiling_exceeded`, with `Retry-After` (see [Errors](#errors)) |
 
 ```json
 {"detail": {"error": "rate_limited", "charged": false,
@@ -45,7 +45,7 @@ Prices are not hard-coded in this page and there is no separate quote route on t
 - The accepted response carries `quote`: `credits` and `usd` (the price of this run), `eta_s` and `queue_depth`. For dubbing, `quote` is the **total over all languages**, with `per_language` when you asked for more than one.
 - The job carries `charged_credits` once it is charged.
 - The USD wallet rates are listed by [`GET /v1/pricing`](/api/billing).
-- Every run also has a per-run ceiling and a daily processing ceiling (see [Errors](#errors)).
+- Every run also has a per-run ceiling, and each feature has per-minute, concurrency and daily processing limits (see [Errors](#errors)).
 
 ### Price check: `quote_credits`
 
@@ -174,7 +174,7 @@ POST /v1/video/avatar
 |-------|------|---------|-------------|
 | `request_id` | UUID | required | See [Idempotency](#idempotency-request-id) |
 | `consent` | object | required | The consent declaration, see below |
-| `portrait` | string | required | `photos/<your user id>/...`: a PNG, JPEG or WebP of your own, at most 3.75 MB |
+| `portrait` | string | required | `photos/<your user id>/...`: a PNG, JPEG or WebP of your own, at most 3.75 MB, shortest side at least 64 px and longest side at most 4096 px |
 | `mode` | `"audio"` \| `"script"` | `"audio"` | Animate your own speech, or a text |
 | `audio` | string | none | `mode: "audio"`: your speech in your storage, WAV or MP3, at most 25 MB and **at most 5 seconds** (at least 0.5 s) |
 | `script` | string | none | `mode: "script"`: what the avatar says, at most 80 characters (about 5 seconds of speech) |
@@ -202,7 +202,7 @@ The clip is 480p and at most 5 seconds. Speech longer than 5 seconds is refused 
 - `subject`: `"self"` (the portrait shows you) or `"consented_person"` (an adult who gave you explicit permission).
 - `version`: the current declaration version, `avatar-2026-10-05.1`. `locale`: `en`, `pl` or `de`. `sha256` is optional; when you send it, it must match the text of that locale.
 - Without `consent`, or with an outdated version, the answer is `403 consent_required` and its `consent` field carries the **current declaration**: `version`, `subjects`, `residency`, `retention_years` and `texts` (`{"en": {"text", "sha256"}, "pl": ..., "de": ...}`). Show the text to the person who decides, then send it back as above. Nothing is charged.
-- The portrait is then reviewed before the charge. Portraits with nudity or sexual content, of minors or of public figures are refused (`422 content_blocked`, `minor_not_allowed`, `public_figure_not_allowed`); a portrait over 3.75 MB is `413 portrait_too_large`.
+- The portrait is then reviewed before the charge. Portraits with nudity or sexual content, of minors or of public figures are refused (`422 content_blocked`, `minor_not_allowed`, `public_figure_not_allowed`); a portrait over 3.75 MB is `413 portrait_too_large`; a portrait that cannot be read, is not PNG, JPEG or WebP, has a side under 64 px or a side over 4096 px is `422 invalid_portrait`.
 - A consent record (without the photo) is kept for 6 years as proof of consent.
 
 **Where it runs:** the portrait is reviewed by an AI vision model hosted in the **United States**, and the video is rendered on FOTOhub GPU servers in the **United States** (Google Cloud, us-east4). A script is turned into speech on FOTOhub servers in the EU, and the result is stored in the EU (Azure, Poland Central). The declaration text says this; if you resell Avatar, pass it on to your users.
@@ -397,7 +397,12 @@ A job started through the API sends one webhook when it ends: `generation.comple
 
 ## Errors
 
-Every refusal before the charge has `"charged": false` and says "You were not charged." in its message. Bodies are `{"detail": {"error": ..., "message": ..., "charged": false, ...}}`.
+Every refusal happens before the charge: nothing is charged. Bodies are `{"detail": {"error": ..., "message": ..., ...}}`, but the **`charged` field is not on every one of them**:
+
+- **With `"charged": false`:** `402 insufficient_funds`, `409 idempotency_key_reused`, `429 rate_limited`, the `403` consent refusals, the `413` and `422` input and content-review refusals, `422 invalid_portrait`, and `503 temporarily_unavailable` / `moderation_unavailable` raised by the feature itself.
+- **Without `charged`:** `401 api_key_required`, `403 feature_disabled`, the read-only-key `403`, `409 price_changed`, `422` and `429 ceiling_exceeded`, `429 busy`, and the `503 temporarily_unavailable` that carries a `reason` (from the price check). Their `message` still ends with "You were not charged." where there is one.
+
+Treat any of these statuses as "not charged"; do not rely on the field being present.
 
 | Status | `error` | When |
 |--------|---------|------|
@@ -409,12 +414,13 @@ Every refusal before the charge has `"charged": false` and says "You were not ch
 | 409 | `price_changed` | `quote_credits` is stale (see above) |
 | 409 | `idempotency_key_reused` | The `request_id` was already used for a different kind of job (`job_id` names it) |
 | 413 | `input_too_large`, `image_too_large`, `portrait_too_large` | A file over its limit (`limit_bytes`) |
+| 422 | `invalid_portrait` | Avatar: the portrait cannot be read, is not PNG, JPEG or WebP, or a side is under 64 px or over 4096 px |
 | 422 | `invalid_params`, `prompt_required`, `image_required`, `input_not_allowed`, `input_not_found`, `unsupported_input`, `unsupported_language`, `same_language`, `invalid_glossary`, `script_required`, `script_too_long`, `audio_too_short`, `audio_too_long`, `input_too_short`, `input_too_long`, `no_audio_track`, `unreadable_media`, `duration_over_cap` | The request cannot run as sent; `field` names the input |
 | 422 | `content_policy`, `content_blocked`, `minor_not_allowed`, `public_figure_not_allowed` | The text or image was refused by the content review |
 | 422 | `ceiling_exceeded` | The run is above the per-run limit (`limit`, `credits`) |
-| 429 | `rate_limited`, `too_many_active_jobs` | See [Rate limits](#rate-limits) |
+| 429 | `rate_limited` | See [Rate limits](#rate-limits) |
 | 429 | `busy` | The feature is busy right now (`retry_after_s`, `queue_depth`, `Retry-After`) |
-| 429 | `ceiling_exceeded` | The daily processing limit is used up; `Retry-After` points to midnight UTC |
+| 429 | `ceiling_exceeded` | A usage limit of the feature was hit, not only the daily one: too many runs started in the last minute, too many of your runs in progress, the engine at capacity, or the daily processing limit used up. The `message` says which; `retry_after_s` and `Retry-After` say when to retry (within about a minute for the per-minute and concurrency limits, midnight UTC for the daily limit); `limit` when there is one |
 | 503 | `temporarily_unavailable`, `moderation_unavailable`, `capability_unavailable` | Try again after `Retry-After` |
 
 `input_not_allowed` means the path is not in your own storage: every input (`image`, `portrait`, `audio`, `voice_ref`, `source`) must be a file of yours, addressed by its storage path, not a URL.

@@ -73,11 +73,17 @@ Convert a video to a different format, codec, resolution, or bitrate. Supports a
 ::: code-group
 
 ```python [Python]
-from fotohub import FotoHub
+import requests
 
-client = FotoHub(api_key="fh_live_your_api_key")
+API = "https://apis.fotohub.app/v1/video"
+H = {"Authorization": "Bearer fh_live_your_api_key"}
 
-result = client.video.transcode(
+def video_op(op, **body):
+    r = requests.post(f"{API}/{op}", headers=H, json=body, timeout=600)
+    r.raise_for_status()
+    return r.json()
+
+result = video_op("transcode",
     video_url="https://example.com/raw-footage.mov",
     format="mp4",
     codec="h265",
@@ -85,25 +91,30 @@ result = client.video.transcode(
     bitrate="10M",
 )
 
-print(f"Transcoded: {result.output_url}")
-print(f"File size: {result.file_size_bytes / 1024 / 1024:.1f} MB")
+print(f"Transcoded: {result['output_url']}")
+print(f"File size: {result['file_size_bytes'] / 1024 / 1024:.1f} MB")
 ```
 
 ```typescript [TypeScript]
-import { FotoHub } from "fotohub";
+const API = "https://apis.fotohub.app/v1/video";
+const H = { Authorization: "Bearer fh_live_your_api_key", "Content-Type": "application/json" };
 
-const client = new FotoHub({ apiKey: "fh_live_your_api_key" });
+async function videoOp(op: string, body: Record<string, unknown>): Promise<any> {
+  const res = await fetch(`${API}/${op}`, { method: "POST", headers: H, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+  return res.json();
+}
 
-const result = await client.video.transcode({
-  videoUrl: "https://example.com/raw-footage.mov",
+const result = await videoOp("transcode", {
+  video_url: "https://example.com/raw-footage.mov",
   format: "mp4",
   codec: "h265",
   resolution: "1080p",
   bitrate: "10M",
 });
 
-console.log(`Transcoded: ${result.outputUrl}`);
-console.log(`File size: ${(result.fileSizeBytes / 1024 / 1024).toFixed(1)} MB`);
+console.log(`Transcoded: ${result.output_url}`);
+console.log(`File size: ${(result.file_size_bytes / 1024 / 1024).toFixed(1)} MB`);
 ```
 
 ```go [Go]
@@ -202,11 +213,17 @@ Merge multiple video clips into a single video. Clips are concatenated in the or
 ::: code-group
 
 ```python [Python]
-from fotohub import FotoHub
+import requests
 
-client = FotoHub(api_key="fh_live_your_api_key")
+API = "https://apis.fotohub.app/v1/video"
+H = {"Authorization": "Bearer fh_live_your_api_key"}
 
-result = client.video.merge(
+def video_op(op, **body):
+    r = requests.post(f"{API}/{op}", headers=H, json=body, timeout=600)
+    r.raise_for_status()
+    return r.json()
+
+result = video_op("merge",
     video_urls=[
         "https://example.com/intro.mp4",
         "https://example.com/main-content.mp4",
@@ -217,30 +234,35 @@ result = client.video.merge(
     normalize_audio=True,
 )
 
-print(f"Merged video: {result.output_url}")
-print(f"Total duration: {result.duration_seconds}s")
-print(f"Clips merged: {result.clips_merged}")
+print(f"Merged video: {result['output_url']}")
+print(f"Total duration: {result['duration_seconds']}s")
+print(f"Clips merged: {result['clips_merged']}")
 ```
 
 ```typescript [TypeScript]
-import { FotoHub } from "fotohub";
+const API = "https://apis.fotohub.app/v1/video";
+const H = { Authorization: "Bearer fh_live_your_api_key", "Content-Type": "application/json" };
 
-const client = new FotoHub({ apiKey: "fh_live_your_api_key" });
+async function videoOp(op: string, body: Record<string, unknown>): Promise<any> {
+  const res = await fetch(`${API}/${op}`, { method: "POST", headers: H, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+  return res.json();
+}
 
-const result = await client.video.merge({
-  videoUrls: [
+const result = await videoOp("merge", {
+  video_urls: [
     "https://example.com/intro.mp4",
     "https://example.com/main-content.mp4",
     "https://example.com/outro.mp4",
   ],
   transition: "crossfade",
-  transitionDuration: 1.0,
-  normalizeAudio: true,
+  transition_duration: 1.0,
+  normalize_audio: true,
 });
 
-console.log(`Merged video: ${result.outputUrl}`);
-console.log(`Total duration: ${result.durationSeconds}s`);
-console.log(`Clips merged: ${result.clipsMerged}`);
+console.log(`Merged video: ${result.output_url}`);
+console.log(`Total duration: ${result.duration_seconds}s`);
+console.log(`Clips merged: ${result.clips_merged}`);
 ```
 
 ```go [Go]
@@ -345,22 +367,28 @@ Change video playback speed or create slow-motion effects. Supports speed factor
 ::: code-group
 
 ```python [Python]
-from fotohub import FotoHub
+import requests
 
-client = FotoHub(api_key="fh_live_your_api_key")
+API = "https://apis.fotohub.app/v1/video"
+H = {"Authorization": "Bearer fh_live_your_api_key"}
+
+def video_op(op, **body):
+    r = requests.post(f"{API}/{op}", headers=H, json=body, timeout=600)
+    r.raise_for_status()
+    return r.json()
 
 # Slow motion (4x slower)
-result = client.video.speed(
+result = video_op("speed",
     video_url="https://example.com/action-clip.mp4",
     speed=0.25,
     interpolation="optical_flow",
 )
 
-print(f"Slow-mo: {result.output_url}")
-print(f"Duration: {result.original_duration_seconds}s -> {result.output_duration_seconds}s")
+print(f"Slow-mo: {result['output_url']}")
+print(f"Duration: {result['original_duration_seconds']}s -> {result['output_duration_seconds']}s")
 
 # Speed up (2x faster)
-result = client.video.speed(
+result = video_op("speed",
     video_url="https://example.com/tutorial.mp4",
     speed=2.0,
     preserve_audio_pitch=True,
@@ -368,25 +396,30 @@ result = client.video.speed(
 ```
 
 ```typescript [TypeScript]
-import { FotoHub } from "fotohub";
+const API = "https://apis.fotohub.app/v1/video";
+const H = { Authorization: "Bearer fh_live_your_api_key", "Content-Type": "application/json" };
 
-const client = new FotoHub({ apiKey: "fh_live_your_api_key" });
+async function videoOp(op: string, body: Record<string, unknown>): Promise<any> {
+  const res = await fetch(`${API}/${op}`, { method: "POST", headers: H, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+  return res.json();
+}
 
 // Slow motion (4x slower)
-const result = await client.video.speed({
-  videoUrl: "https://example.com/action-clip.mp4",
+const result = await videoOp("speed", {
+  video_url: "https://example.com/action-clip.mp4",
   speed: 0.25,
   interpolation: "optical_flow",
 });
 
-console.log(`Slow-mo: ${result.outputUrl}`);
-console.log(`Duration: ${result.originalDurationSeconds}s -> ${result.outputDurationSeconds}s`);
+console.log(`Slow-mo: ${result.output_url}`);
+console.log(`Duration: ${result.original_duration_seconds}s -> ${result.output_duration_seconds}s`);
 
 // Speed up (2x faster)
-const fast = await client.video.speed({
-  videoUrl: "https://example.com/tutorial.mp4",
+const fast = await videoOp("speed", {
+  video_url: "https://example.com/tutorial.mp4",
   speed: 2.0,
-  preserveAudioPitch: true,
+  preserve_audio_pitch: true,
 });
 ```
 
@@ -485,37 +518,48 @@ AI-powered video stabilization that removes camera shake and jitter. Uses deep l
 ::: code-group
 
 ```python [Python]
-from fotohub import FotoHub
+import requests
 
-client = FotoHub(api_key="fh_live_your_api_key")
+API = "https://apis.fotohub.app/v1/video"
+H = {"Authorization": "Bearer fh_live_your_api_key"}
 
-result = client.video.stabilize(
+def video_op(op, **body):
+    r = requests.post(f"{API}/{op}", headers=H, json=body, timeout=600)
+    r.raise_for_status()
+    return r.json()
+
+result = video_op("stabilize",
     video_url="https://example.com/handheld-footage.mp4",
     strength="heavy",
     smoothness=0.9,
     crop_mode="auto",
 )
 
-print(f"Stabilized: {result.output_url}")
-print(f"Stability score: {result.stability_score['before']} -> {result.stability_score['after']}")
-print(f"Crop applied: {result.crop_percentage}%")
+print(f"Stabilized: {result['output_url']}")
+print(f"Stability score: {result['stability_score']['before']} -> {result['stability_score']['after']}")
+print(f"Crop applied: {result['crop_percentage']}%")
 ```
 
 ```typescript [TypeScript]
-import { FotoHub } from "fotohub";
+const API = "https://apis.fotohub.app/v1/video";
+const H = { Authorization: "Bearer fh_live_your_api_key", "Content-Type": "application/json" };
 
-const client = new FotoHub({ apiKey: "fh_live_your_api_key" });
+async function videoOp(op: string, body: Record<string, unknown>): Promise<any> {
+  const res = await fetch(`${API}/${op}`, { method: "POST", headers: H, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+  return res.json();
+}
 
-const result = await client.video.stabilize({
-  videoUrl: "https://example.com/handheld-footage.mp4",
+const result = await videoOp("stabilize", {
+  video_url: "https://example.com/handheld-footage.mp4",
   strength: "heavy",
   smoothness: 0.9,
-  cropMode: "auto",
+  crop_mode: "auto",
 });
 
-console.log(`Stabilized: ${result.outputUrl}`);
-console.log(`Stability: ${result.stabilityScore.before} -> ${result.stabilityScore.after}`);
-console.log(`Crop applied: ${result.cropPercentage}%`);
+console.log(`Stabilized: ${result.output_url}`);
+console.log(`Stability: ${result.stability_score.before} -> ${result.stability_score.after}`);
+console.log(`Crop applied: ${result.crop_percentage}%`);
 ```
 
 ```go [Go]
@@ -620,12 +664,18 @@ Automatically transcribes speech in the video using AI speech recognition and em
 ::: code-group
 
 ```python [Python]
-from fotohub import FotoHub
+import requests
 
-client = FotoHub(api_key="fh_live_your_api_key")
+API = "https://apis.fotohub.app/v1/video"
+H = {"Authorization": "Bearer fh_live_your_api_key"}
+
+def video_op(op, **body):
+    r = requests.post(f"{API}/{op}", headers=H, json=body, timeout=600)
+    r.raise_for_status()
+    return r.json()
 
 # Auto-detect language, embed styled subtitles
-result = client.video.subtitles(
+result = video_op("subtitles",
     video_url="https://example.com/interview.mp4",
     style="bold",
     font_size=28,
@@ -633,13 +683,13 @@ result = client.video.subtitles(
     max_words_per_line=8,
 )
 
-print(f"Subtitled video: {result.output_url}")
-print(f"SRT file: {result.srt_url}")
-print(f"Language: {result.language_detected}")
-print(f"Segments: {result.segments}")
+print(f"Subtitled video: {result['output_url']}")
+print(f"SRT file: {result['srt_url']}")
+print(f"Language: {result['language_detected']}")
+print(f"Segments: {result['segments']}")
 
 # Translate subtitles to English
-result = client.video.subtitles(
+result = video_op("subtitles",
     video_url="https://example.com/polish-video.mp4",
     language="pl",
     translate_to="en",
@@ -648,28 +698,33 @@ result = client.video.subtitles(
 ```
 
 ```typescript [TypeScript]
-import { FotoHub } from "fotohub";
+const API = "https://apis.fotohub.app/v1/video";
+const H = { Authorization: "Bearer fh_live_your_api_key", "Content-Type": "application/json" };
 
-const client = new FotoHub({ apiKey: "fh_live_your_api_key" });
+async function videoOp(op: string, body: Record<string, unknown>): Promise<any> {
+  const res = await fetch(`${API}/${op}`, { method: "POST", headers: H, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+  return res.json();
+}
 
 // Auto-detect language, embed styled subtitles
-const result = await client.video.subtitles({
-  videoUrl: "https://example.com/interview.mp4",
+const result = await videoOp("subtitles", {
+  video_url: "https://example.com/interview.mp4",
   style: "bold",
-  fontSize: 28,
+  font_size: 28,
   position: "bottom",
-  maxWordsPerLine: 8,
+  max_words_per_line: 8,
 });
 
-console.log(`Subtitled video: ${result.outputUrl}`);
-console.log(`SRT file: ${result.srtUrl}`);
-console.log(`Language: ${result.languageDetected}`);
+console.log(`Subtitled video: ${result.output_url}`);
+console.log(`SRT file: ${result.srt_url}`);
+console.log(`Language: ${result.language_detected}`);
 
 // Translate subtitles
-const translated = await client.video.subtitles({
-  videoUrl: "https://example.com/polish-video.mp4",
+const translated = await videoOp("subtitles", {
+  video_url: "https://example.com/polish-video.mp4",
   language: "pl",
-  translateTo: "en",
+  translate_to: "en",
   style: "tiktok",
 });
 ```
@@ -786,11 +841,17 @@ Each effect in the array is an object with `type` and effect-specific parameters
 ::: code-group
 
 ```python [Python]
-from fotohub import FotoHub
+import requests
 
-client = FotoHub(api_key="fh_live_your_api_key")
+API = "https://apis.fotohub.app/v1/video"
+H = {"Authorization": "Bearer fh_live_your_api_key"}
 
-result = client.video.effects(
+def video_op(op, **body):
+    r = requests.post(f"{API}/{op}", headers=H, json=body, timeout=600)
+    r.raise_for_status()
+    return r.json()
+
+result = video_op("effects",
     video_url="https://example.com/raw-video.mp4",
     effects=[
         {"type": "color_grade", "preset": "cinematic"},
@@ -800,17 +861,22 @@ result = client.video.effects(
     ],
 )
 
-print(f"Styled video: {result.output_url}")
-print(f"Effects applied: {result.effects_applied}")
+print(f"Styled video: {result['output_url']}")
+print(f"Effects applied: {result['effects_applied']}")
 ```
 
 ```typescript [TypeScript]
-import { FotoHub } from "fotohub";
+const API = "https://apis.fotohub.app/v1/video";
+const H = { Authorization: "Bearer fh_live_your_api_key", "Content-Type": "application/json" };
 
-const client = new FotoHub({ apiKey: "fh_live_your_api_key" });
+async function videoOp(op: string, body: Record<string, unknown>): Promise<any> {
+  const res = await fetch(`${API}/${op}`, { method: "POST", headers: H, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+  return res.json();
+}
 
-const result = await client.video.effects({
-  videoUrl: "https://example.com/raw-video.mp4",
+const result = await videoOp("effects", {
+  video_url: "https://example.com/raw-video.mp4",
   effects: [
     { type: "color_grade", preset: "cinematic" },
     { type: "vignette", intensity: 0.4 },
@@ -819,8 +885,8 @@ const result = await client.video.effects({
   ],
 });
 
-console.log(`Styled video: ${result.outputUrl}`);
-console.log(`Effects applied: ${result.effectsApplied}`);
+console.log(`Styled video: ${result.output_url}`);
+console.log(`Effects applied: ${result.effects_applied}`);
 ```
 
 ```go [Go]
@@ -928,12 +994,18 @@ Add a text or image watermark to a video. Supports positioning, opacity, scaling
 ::: code-group
 
 ```python [Python]
-from fotohub import FotoHub
+import requests
 
-client = FotoHub(api_key="fh_live_your_api_key")
+API = "https://apis.fotohub.app/v1/video"
+H = {"Authorization": "Bearer fh_live_your_api_key"}
+
+def video_op(op, **body):
+    r = requests.post(f"{API}/{op}", headers=H, json=body, timeout=600)
+    r.raise_for_status()
+    return r.json()
 
 # Image watermark (logo)
-result = client.video.watermark(
+result = video_op("watermark",
     video_url="https://example.com/client-preview.mp4",
     watermark_type="image",
     image_url="https://example.com/my-logo.png",
@@ -944,7 +1016,7 @@ result = client.video.watermark(
 )
 
 # Text watermark (copyright)
-result = client.video.watermark(
+result = video_op("watermark",
     video_url="https://example.com/portfolio-piece.mp4",
     watermark_type="text",
     text="PREVIEW - example.com",
@@ -955,19 +1027,24 @@ result = client.video.watermark(
     repeat=True,
 )
 
-print(f"Watermarked: {result.output_url}")
+print(f"Watermarked: {result['output_url']}")
 ```
 
 ```typescript [TypeScript]
-import { FotoHub } from "fotohub";
+const API = "https://apis.fotohub.app/v1/video";
+const H = { Authorization: "Bearer fh_live_your_api_key", "Content-Type": "application/json" };
 
-const client = new FotoHub({ apiKey: "fh_live_your_api_key" });
+async function videoOp(op: string, body: Record<string, unknown>): Promise<any> {
+  const res = await fetch(`${API}/${op}`, { method: "POST", headers: H, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+  return res.json();
+}
 
 // Image watermark (logo)
-const result = await client.video.watermark({
-  videoUrl: "https://example.com/client-preview.mp4",
-  watermarkType: "image",
-  imageUrl: "https://example.com/my-logo.png",
+const result = await videoOp("watermark", {
+  video_url: "https://example.com/client-preview.mp4",
+  watermark_type: "image",
+  image_url: "https://example.com/my-logo.png",
   position: "bottom_right",
   opacity: 0.6,
   scale: 0.12,
@@ -975,18 +1052,18 @@ const result = await client.video.watermark({
 });
 
 // Text watermark (copyright)
-const text = await client.video.watermark({
-  videoUrl: "https://example.com/portfolio-piece.mp4",
-  watermarkType: "text",
+const text = await videoOp("watermark", {
+  video_url: "https://example.com/portfolio-piece.mp4",
+  watermark_type: "text",
   text: "PREVIEW - example.com",
   position: "center",
   opacity: 0.3,
-  fontSize: 48,
+  font_size: 48,
   rotation: -30,
   repeat: true,
 });
 
-console.log(`Watermarked: ${result.outputUrl}`);
+console.log(`Watermarked: ${result.output_url}`);
 ```
 
 ```go [Go]
@@ -1093,43 +1170,54 @@ Any other field is ignored.
 ::: code-group
 
 ```python [Python]
-from fotohub import FotoHub
+import requests
 
-client = FotoHub(api_key="fh_live_your_api_key")
+API = "https://apis.fotohub.app/v1/video"
+H = {"Authorization": "Bearer fh_live_your_api_key"}
+
+def video_op(op, **body):
+    r = requests.post(f"{API}/{op}", headers=H, json=body, timeout=600)
+    r.raise_for_status()
+    return r.json()
 
 # Upscale old 480p footage to 1080p (2x)
-result = client.video.upscale(
+result = video_op("upscale",
     video_url="https://example.com/old-video-480p.mp4",
     scale=2,
 )
 
-print(f"Upscaled: {result.output_url}")
-print(f"Resolution: {result.input_resolution} -> {result.output_resolution}")
+print(f"Upscaled: {result['output_url']}")
+print(f"Resolution: {result['input_resolution']} -> {result['output_resolution']}")
 
 # Upscale anime to 4K (4x)
-result = client.video.upscale(
+result = video_op("upscale",
     video_url="https://example.com/anime-720p.mp4",
     scale=4,
 )
 ```
 
 ```typescript [TypeScript]
-import { FotoHub } from "fotohub";
+const API = "https://apis.fotohub.app/v1/video";
+const H = { Authorization: "Bearer fh_live_your_api_key", "Content-Type": "application/json" };
 
-const client = new FotoHub({ apiKey: "fh_live_your_api_key" });
+async function videoOp(op: string, body: Record<string, unknown>): Promise<any> {
+  const res = await fetch(`${API}/${op}`, { method: "POST", headers: H, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+  return res.json();
+}
 
 // Upscale old footage to 1080p
-const result = await client.video.upscale({
-  videoUrl: "https://example.com/old-video-480p.mp4",
+const result = await videoOp("upscale", {
+  video_url: "https://example.com/old-video-480p.mp4",
   scale: 2,
 });
 
-console.log(`Upscaled: ${result.outputUrl}`);
-console.log(`Resolution: ${result.inputResolution} -> ${result.outputResolution}`);
+console.log(`Upscaled: ${result.output_url}`);
+console.log(`Resolution: ${result.input_resolution} -> ${result.output_resolution}`);
 
 // Upscale anime to 4K
-const anime = await client.video.upscale({
-  videoUrl: "https://example.com/anime-720p.mp4",
+const anime = await videoOp("upscale", {
+  video_url: "https://example.com/anime-720p.mp4",
   scale: 4,
 });
 ```
@@ -1252,12 +1340,18 @@ AI analyzes your video content and automatically creates a polished edit. The AI
 ::: code-group
 
 ```python [Python]
-from fotohub import FotoHub
+import requests
 
-client = FotoHub(api_key="fh_live_your_api_key")
+API = "https://apis.fotohub.app/v1/video"
+H = {"Authorization": "Bearer fh_live_your_api_key"}
+
+def video_op(op, **body):
+    r = requests.post(f"{API}/{op}", headers=H, json=body, timeout=600)
+    r.raise_for_status()
+    return r.json()
 
 # Simple: let AI edit a long video into a short
-result = client.video.ai_director(
+result = video_op("ai-director",
     video_url="https://example.com/raw-footage-10min.mp4",
     style="social",
     target_duration=60,
@@ -1265,11 +1359,11 @@ result = client.video.ai_director(
     include_subtitles=True,
 )
 
-print(f"AI edit: {result.output_url}")
-print(f"Summary: {result.edit_summary}")
+print(f"AI edit: {result['output_url']}")
+print(f"Summary: {result['edit_summary']}")
 
 # Advanced: multi-clip with music and instructions
-result = client.video.ai_director(
+result = video_op("ai-director",
     video_url="https://example.com/main-interview.mp4",
     video_urls=[
         "https://example.com/broll-1.mp4",
@@ -1283,32 +1377,37 @@ result = client.video.ai_director(
 ```
 
 ```typescript [TypeScript]
-import { FotoHub } from "fotohub";
+const API = "https://apis.fotohub.app/v1/video";
+const H = { Authorization: "Bearer fh_live_your_api_key", "Content-Type": "application/json" };
 
-const client = new FotoHub({ apiKey: "fh_live_your_api_key" });
+async function videoOp(op: string, body: Record<string, unknown>): Promise<any> {
+  const res = await fetch(`${API}/${op}`, { method: "POST", headers: H, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+  return res.json();
+}
 
 // Let AI create a social media clip
-const result = await client.video.aiDirector({
-  videoUrl: "https://example.com/raw-footage-10min.mp4",
+const result = await videoOp("ai-director", {
+  video_url: "https://example.com/raw-footage-10min.mp4",
   style: "social",
-  targetDuration: 60,
-  aspectRatio: "9:16",
-  includeSubtitles: true,
+  target_duration: 60,
+  aspect_ratio: "9:16",
+  include_subtitles: true,
 });
 
-console.log(`AI edit: ${result.outputUrl}`);
-console.log(`Summary: ${result.editSummary}`);
+console.log(`AI edit: ${result.output_url}`);
+console.log(`Summary: ${result.edit_summary}`);
 
 // Multi-clip documentary edit
-const doc = await client.video.aiDirector({
-  videoUrl: "https://example.com/main-interview.mp4",
-  videoUrls: [
+const doc = await videoOp("ai-director", {
+  video_url: "https://example.com/main-interview.mp4",
+  video_urls: [
     "https://example.com/broll-1.mp4",
     "https://example.com/broll-2.mp4",
   ],
-  musicUrl: "https://example.com/background-track.mp3",
+  music_url: "https://example.com/background-track.mp3",
   style: "documentary",
-  targetDuration: 120,
+  target_duration: 120,
   instructions: "Keep the interview as the main thread. Cut to B-roll during pauses.",
 });
 ```
@@ -1406,7 +1505,7 @@ The job runs on the **Pro** engine, processed in the EU (`processing_region: "eu
 
 ### Pricing
 
-The Pro engine is charged **per started 5 seconds** of the window (`billed_seconds` is a multiple of 5). A job that starts on the Standard remover costs nothing on a plan that includes processing on FOTOhub GPUs, and the Standard rate otherwise. The start response's `price` object says which applied: `tier` (`pro` or `standard`), `region`, `included_in_plan`, `credits`, and for Pro also the price key and `units` (5-second blocks) to look up in [`GET /v1/pricing`](/api/billing). The USD charge itself is in `cost_usd` and `billing`.
+The Pro engine is charged **per started 5 seconds** of the window (`billed_seconds` is a multiple of 5). A job that starts on the Standard remover costs nothing on a plan that includes processing on FOTOhub GPUs, and the Standard rate otherwise. The start response's `price` object says which applied: `tier` (`pro` or `standard`), `region`, `included_in_plan`, `credits`, and for Pro also `units` (5-second blocks); the current per-block USD rate is listed by [`GET /v1/pricing`](/api/billing). The USD charge itself is in `cost_usd` and `billing`.
 
 ### Response
 
@@ -1688,43 +1787,17 @@ Exceeding the limit returns HTTP 429 with a `Retry-After` header (seconds until 
 
 ## SDK Reference
 
-### Python SDK
+The Python and TypeScript SDKs (`pip install fotohub`, `npm install fotohub`) have **no dedicated methods** for the editing routes on this page (transcode, merge, speed, stabilize, subtitles, effects, watermark, upscale, AI director). Call them over HTTP as in the examples above: `POST https://apis.fotohub.app/v1/video/<operation>` with your API key as a Bearer token and the snake_case JSON body from each Parameters table.
 
-```bash
-pip install fotohub
-```
+The SDKs do cover **Upscale Pro** (the `quality: "pro"` path of `/v1/video/upscale` runs the same job):
 
-All video editing methods are under `client.video.*`:
+| Python | TypeScript | Endpoint |
+|--------|------------|----------|
+| `client.upscale_pro.quote("video", width=..., height=..., fps=..., seconds=...)` | `client.upscalePro.quote({ kind: "video", ... })` | POST /v1/upscale/pro/quote |
+| `client.upscale_pro.video(video_url, quote_credits=...)` | `client.upscalePro.video({ videoUrl, quoteCredits })` | POST /v1/upscale/pro/video |
+| `client.upscale_pro.wait_for_job(job_id)` | `client.upscalePro.waitForJob(jobId)` | GET /v1/upscale/pro/jobs/{job_id} |
 
-| Method | Endpoint |
-|--------|----------|
-| `client.video.transcode()` | POST /v1/video/transcode |
-| `client.video.merge()` | POST /v1/video/merge |
-| `client.video.speed()` | POST /v1/video/speed |
-| `client.video.stabilize()` | POST /v1/video/stabilize |
-| `client.video.subtitles()` | POST /v1/video/subtitles |
-| `client.video.effects()` | POST /v1/video/effects |
-| `client.video.watermark()` | POST /v1/video/watermark |
-| `client.video.upscale()` | POST /v1/video/upscale |
-| `client.video.ai_director()` | POST /v1/video/ai-director |
-
-### TypeScript SDK
-
-```bash
-npm install fotohub
-```
-
-| Method | Endpoint |
-|--------|----------|
-| `client.video.transcode()` | POST /v1/video/transcode |
-| `client.video.merge()` | POST /v1/video/merge |
-| `client.video.speed()` | POST /v1/video/speed |
-| `client.video.stabilize()` | POST /v1/video/stabilize |
-| `client.video.subtitles()` | POST /v1/video/subtitles |
-| `client.video.effects()` | POST /v1/video/effects |
-| `client.video.watermark()` | POST /v1/video/watermark |
-| `client.video.upscale()` | POST /v1/video/upscale |
-| `client.video.aiDirector()` | POST /v1/video/ai-director |
+See [Upscale Pro](/api/upscale-pro) for the full contract.
 
 ---
 
@@ -1737,70 +1810,81 @@ Process raw footage through multiple operations in sequence to produce a polishe
 ::: code-group
 
 ```python [Python]
-from fotohub import FotoHub
+import requests
 
-client = FotoHub(api_key="fh_live_your_api_key")
+API = "https://apis.fotohub.app/v1/video"
+H = {"Authorization": "Bearer fh_live_your_api_key"}
+
+def video_op(op, **body):
+    r = requests.post(f"{API}/{op}", headers=H, json=body, timeout=600)
+    r.raise_for_status()
+    return r.json()
 
 source = "https://example.com/raw-footage.mov"
 
 # Step 1: Stabilize shaky footage
-stabilized = client.video.stabilize(
+stabilized = video_op("stabilize",
     video_url=source,
     strength="medium",
     smoothness=0.8,
 )
-print(f"Stabilized: {stabilized.output_url}")
+print(f"Stabilized: {stabilized['output_url']}")
 
 # Step 2: Apply cinematic color grade and effects
-styled = client.video.effects(
-    video_url=stabilized.output_url,
+styled = video_op("effects",
+    video_url=stabilized['output_url'],
     effects=[
         {"type": "color_grade", "preset": "teal_orange"},
         {"type": "vignette", "intensity": 0.3},
         {"type": "film_grain", "intensity": 0.15, "size": "fine"},
     ],
 )
-print(f"Styled: {styled.output_url}")
+print(f"Styled: {styled['output_url']}")
 
 # Step 3: Add subtitles
-subtitled = client.video.subtitles(
-    video_url=styled.output_url,
+subtitled = video_op("subtitles",
+    video_url=styled['output_url'],
     style="bold",
     font_size=24,
     position="bottom",
 )
-print(f"Subtitled: {subtitled.output_url}")
+print(f"Subtitled: {subtitled['output_url']}")
 
 # Step 4: Add branding watermark
-final = client.video.watermark(
-    video_url=subtitled.output_url,
+final = video_op("watermark",
+    video_url=subtitled['output_url'],
     watermark_type="image",
     image_url="https://example.com/logo.png",
     position="top_right",
     opacity=0.5,
     scale=0.08,
 )
-print(f"Final: {final.output_url}")
+print(f"Final: {final['output_url']}")
 # Total credits: 3 + 2 + 3 + 2 = 10
 ```
 
 ```typescript [TypeScript]
-import { FotoHub } from "fotohub";
+const API = "https://apis.fotohub.app/v1/video";
+const H = { Authorization: "Bearer fh_live_your_api_key", "Content-Type": "application/json" };
 
-const client = new FotoHub({ apiKey: "fh_live_your_api_key" });
+async function videoOp(op: string, body: Record<string, unknown>): Promise<any> {
+  const res = await fetch(`${API}/${op}`, { method: "POST", headers: H, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+  return res.json();
+}
 
 const source = "https://example.com/raw-footage.mov";
 
 // Step 1: Stabilize
-const stabilized = await client.video.stabilize({
-  videoUrl: source,
+const stabilized = await videoOp("stabilize", {
+  video_url: source,
   strength: "medium",
   smoothness: 0.8,
 });
 
 // Step 2: Color grade + effects
-const styled = await client.video.effects({
-  videoUrl: stabilized.outputUrl,
+const styled = await videoOp("effects", {
+  video_url: stabilized.output_url,
   effects: [
     { type: "color_grade", preset: "teal_orange" },
     { type: "vignette", intensity: 0.3 },
@@ -1809,24 +1893,24 @@ const styled = await client.video.effects({
 });
 
 // Step 3: Subtitles
-const subtitled = await client.video.subtitles({
-  videoUrl: styled.outputUrl,
+const subtitled = await videoOp("subtitles", {
+  video_url: styled.output_url,
   style: "bold",
-  fontSize: 24,
+  font_size: 24,
   position: "bottom",
 });
 
 // Step 4: Watermark
-const final = await client.video.watermark({
-  videoUrl: subtitled.outputUrl,
-  watermarkType: "image",
-  imageUrl: "https://example.com/logo.png",
+const final = await videoOp("watermark", {
+  video_url: subtitled.output_url,
+  watermark_type: "image",
+  image_url: "https://example.com/logo.png",
   position: "top_right",
   opacity: 0.5,
   scale: 0.08,
 });
 
-console.log(`Final: ${final.outputUrl}`);
+console.log(`Final: ${final.output_url}`);
 ```
 
 ```go [Go]
@@ -1936,9 +2020,15 @@ Generate multiple output versions optimized for different platforms.
 ::: code-group
 
 ```python [Python]
-from fotohub import FotoHub
+import requests
 
-client = FotoHub(api_key="fh_live_your_api_key")
+API = "https://apis.fotohub.app/v1/video"
+H = {"Authorization": "Bearer fh_live_your_api_key"}
+
+def video_op(op, **body):
+    r = requests.post(f"{API}/{op}", headers=H, json=body, timeout=600)
+    r.raise_for_status()
+    return r.json()
 
 source = "https://example.com/master-4k.mov"
 
@@ -1952,23 +2042,28 @@ platforms = [
 
 results = []
 for platform in platforms:
-    result = client.video.transcode(
+    result = video_op("transcode",
         video_url=source,
         format=platform.get("format", "mp4"),
         codec=platform["codec"],
         resolution=platform["resolution"],
         bitrate=platform.get("bitrate", "auto"),
     )
-    results.append({"name": platform["name"], "url": result.output_url, "size": result.file_size_bytes})
-    print(f"{platform['name']}: {result.output_url} ({result.file_size_bytes / 1024 / 1024:.1f} MB)")
+    results.append({"name": platform["name"], "url": result['output_url'], "size": result['file_size_bytes']})
+    print(f"{platform['name']}: {result['output_url']} ({result['file_size_bytes'] / 1024 / 1024:.1f} MB)")
 
 print(f"\nTotal USD charged: {len(platforms)} (1 per transcode)")
 ```
 
 ```typescript [TypeScript]
-import { FotoHub } from "fotohub";
+const API = "https://apis.fotohub.app/v1/video";
+const H = { Authorization: "Bearer fh_live_your_api_key", "Content-Type": "application/json" };
 
-const client = new FotoHub({ apiKey: "fh_live_your_api_key" });
+async function videoOp(op: string, body: Record<string, unknown>): Promise<any> {
+  const res = await fetch(`${API}/${op}`, { method: "POST", headers: H, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+  return res.json();
+}
 
 const source = "https://example.com/master-4k.mov";
 
@@ -1981,8 +2076,8 @@ const platforms = [
 
 const results = await Promise.all(
   platforms.map(p =>
-    client.video.transcode({
-      videoUrl: source,
+    videoOp("transcode", {
+      video_url: source,
       format: p.format ?? "mp4",
       codec: p.codec,
       resolution: p.resolution,
@@ -1992,7 +2087,7 @@ const results = await Promise.all(
 );
 
 results.forEach((r, i) => {
-  console.log(`${platforms[i].name}: ${r.outputUrl} (${(r.fileSizeBytes / 1024 / 1024).toFixed(1)} MB)`);
+  console.log(`${platforms[i].name}: ${r.output_url} (${(r.file_size_bytes / 1024 / 1024).toFixed(1)} MB)`);
 });
 ```
 
@@ -2076,61 +2171,72 @@ Let AI select the best moments from raw footage, then upscale the result.
 ::: code-group
 
 ```python [Python]
-from fotohub import FotoHub
+import requests
 
-client = FotoHub(api_key="fh_live_your_api_key")
+API = "https://apis.fotohub.app/v1/video"
+H = {"Authorization": "Bearer fh_live_your_api_key"}
+
+def video_op(op, **body):
+    r = requests.post(f"{API}/{op}", headers=H, json=body, timeout=600)
+    r.raise_for_status()
+    return r.json()
 
 # AI selects best moments and creates highlight reel
-highlights = client.video.ai_director(
+highlights = video_op("ai-director",
     video_url="https://example.com/event-footage-2hr.mp4",
     style="fast_paced",
     target_duration=90,
     music_url="https://example.com/upbeat-track.mp3",
     instructions="Pick the most energetic and visually striking moments. Cut to the beat.",
 )
-print(f"AI highlight: {highlights.output_url}")
-print(f"Summary: {highlights.edit_summary}")
+print(f"AI highlight: {highlights['output_url']}")
+print(f"Summary: {highlights['edit_summary']}")
 
 # Upscale the 720p highlight reel to 4K
-upscaled = client.video.upscale(
-    video_url=highlights.output_url,
+upscaled = video_op("upscale",
+    video_url=highlights['output_url'],
     scale=4,
     model="general",
     denoise=True,
     sharpen=0.4,
 )
-print(f"4K version: {upscaled.output_url}")
-print(f"Resolution: {upscaled.input_resolution} -> {upscaled.output_resolution}")
+print(f"4K version: {upscaled['output_url']}")
+print(f"Resolution: {upscaled['input_resolution']} -> {upscaled['output_resolution']}")
 # Total credits: 5 (director) + 4 (upscale) = 9
 ```
 
 ```typescript [TypeScript]
-import { FotoHub } from "fotohub";
+const API = "https://apis.fotohub.app/v1/video";
+const H = { Authorization: "Bearer fh_live_your_api_key", "Content-Type": "application/json" };
 
-const client = new FotoHub({ apiKey: "fh_live_your_api_key" });
+async function videoOp(op: string, body: Record<string, unknown>): Promise<any> {
+  const res = await fetch(`${API}/${op}`, { method: "POST", headers: H, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+  return res.json();
+}
 
 // AI highlight reel
-const highlights = await client.video.aiDirector({
-  videoUrl: "https://example.com/event-footage-2hr.mp4",
+const highlights = await videoOp("ai-director", {
+  video_url: "https://example.com/event-footage-2hr.mp4",
   style: "fast_paced",
-  targetDuration: 90,
-  musicUrl: "https://example.com/upbeat-track.mp3",
+  target_duration: 90,
+  music_url: "https://example.com/upbeat-track.mp3",
   instructions: "Pick the most energetic and visually striking moments. Cut to the beat.",
 });
 
-console.log(`AI highlight: ${highlights.outputUrl}`);
+console.log(`AI highlight: ${highlights.output_url}`);
 
 // Upscale to 4K
-const upscaled = await client.video.upscale({
-  videoUrl: highlights.outputUrl,
+const upscaled = await videoOp("upscale", {
+  video_url: highlights.output_url,
   scale: 4,
   model: "general",
   denoise: true,
   sharpen: 0.4,
 });
 
-console.log(`4K version: ${upscaled.outputUrl}`);
-console.log(`Resolution: ${upscaled.inputResolution} -> ${upscaled.outputResolution}`);
+console.log(`4K version: ${upscaled.output_url}`);
+console.log(`Resolution: ${upscaled.input_resolution} -> ${upscaled.output_resolution}`);
 ```
 
 ```go [Go]
