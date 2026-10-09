@@ -6,17 +6,17 @@ Each operation takes a public `https://` video URL, processes it synchronously a
 
 ## Endpoints
 
-| Endpoint | Description | Credits |
+| Endpoint | Description | Billing |
 |----------|-------------|---------|
-| `POST /v1/video/transcode` | Change container, codec, encode quality or resolution | 1 |
-| `POST /v1/video/merge` | Join 2-20 clips, with optional transitions | 2 |
-| `POST /v1/video/speed` | Slow motion or speed-up | 2 |
-| `POST /v1/video/stabilize` | Remove camera shake | 3 |
-| `POST /v1/video/subtitles` | Burn subtitles you provide (SRT) into the video | 3 |
-| `POST /v1/video/effects` | Colour adjustments, looks, sharpen, blur, denoise | 2 |
-| `POST /v1/video/watermark` | Burn in a text watermark | 2 |
-| `POST /v1/video/upscale` | Upscale 2x-4x; `quality: "pro"` starts an [Upscale Pro](/api/upscale-pro) job | 4 (`pro`: per second, see [Upscale Pro](/api/upscale-pro#pricing)) |
-| `POST /v1/video/ai-director` | Shot plan, remix plan, or a rendered remix of your clips | 5 |
+| `POST /v1/video/transcode` | Change container, codec, encode quality or resolution | flat per call |
+| `POST /v1/video/merge` | Join 2-20 clips, with optional transitions | flat per call |
+| `POST /v1/video/speed` | Slow motion or speed-up | flat per call |
+| `POST /v1/video/stabilize` | Remove camera shake | flat per call |
+| `POST /v1/video/subtitles` | Burn subtitles you provide (SRT) into the video | flat per call |
+| `POST /v1/video/effects` | Colour adjustments, looks, sharpen, blur, denoise | flat per call |
+| `POST /v1/video/watermark` | Burn in a text watermark | flat per call |
+| `POST /v1/video/upscale` | Upscale 2x-4x; `quality: "pro"` starts an [Upscale Pro](/api/upscale-pro) job | flat per call (`pro`: per second, see [Upscale Pro](/api/upscale-pro#pricing)) |
+| `POST /v1/video/ai-director` | Shot plan, remix plan, or a rendered remix of your clips | flat per call |
 | `POST /v1/video/remove-object` | [Remove Object Pro](#remove-object-pro): remove an object from a video window (async job) | per started 5 s, see [quote](#remove-object-pro-quote) |
 | `POST /v1/video/remove-object/quote` | Free price, limits and ETA for a removal | free |
 | `GET /v1/video/remove-object/jobs` | Your recent removals | free |
@@ -433,7 +433,7 @@ Burn subtitles **you provide** into the video. This route does not transcribe sp
 | `srt_content` | string | Yes | — | The subtitles in SRT format (not empty). Content that is not subtitles (for example a playlist) is refused with `422` and the call is refunded. |
 | `font` | string | No | `Arial` | Font family name, up to 64 characters: letters, digits, space, `_` and `-` only. |
 | `font_size` | integer | No | `24` | Font size in points, `10`-`120`. |
-| `position` | string | No | `bottom` | `top`, `center` or `bottom`. |
+| `position` | string | No | `bottom` | `bottom` or `top` (both horizontally centred). `center` is accepted but currently renders the subtitles at the **top left**, not in the middle of the frame — use `top` or `bottom`. |
 
 Response: the [common shape](#response-format), `metadata` is `null`.
 
@@ -503,23 +503,23 @@ curl -X POST "https://apis.fotohub.app/v1/video/subtitles" \
 POST /v1/video/effects
 ```
 
-Colour-grade and filter a video in one pass: pick a `preset` look, set individual adjustments, or both (the preset is applied on top of the adjustments). Every adjustment is a top-level field; leave a field out to keep it unchanged. The audio is copied unchanged.
+Colour-grade and filter a video in one pass: **either** pick a `preset` look **or** set individual adjustments. The two do not combine: when `preset` is set, the preset's own values replace the whole adjustment set, so every other adjustment you send — including `sharpen`, `blur`, `denoise` and `stabilize` — is silently ignored (no error). To grade and stabilize, call [`stabilize`](#stabilize) separately, or use manual adjustments with `stabilize: true`. Every adjustment is a top-level field; leave a field out to keep it unchanged. The audio is copied unchanged.
 
 ### Parameters
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `video_url` | string | Yes | — | Public `https://` URL of the source video. |
-| `preset` | string | No | none | `vintage`, `noir`, `warm`, `cool`, `cinematic` or `hdr`. |
+| `preset` | string | No | none | `vintage`, `noir`, `warm`, `cool`, `cinematic` or `hdr`. When set, all fields below except `output_format` and `quality` are ignored. |
 | `brightness` | number | No | `0.0` | `-1.0`-`1.0`; `0` = unchanged. |
 | `contrast` | number | No | `1.0` | Multiplier, `0.0`-`3.0`; `1.0` = unchanged. |
 | `saturation` | number | No | `1.0` | Multiplier, `0.0`-`3.0`; `0` = greyscale, `1.0` = unchanged. |
 | `hue` | number | No | `0.0` | Hue rotation in degrees, `-180`-`180`. |
 | `gamma` | number | No | `1.0` | `0.1`-`10.0`; `1.0` = unchanged. |
-| `sharpen` | number | No | `0.0` | Sharpening strength, `0`-`10`. |
+| `sharpen` | number | No | `0.0` | Sharpening strength. The effective range is `0`-`5`: values up to `10` pass validation, but a value above `5` currently fails the render (`502`, the call is refunded). |
 | `blur` | number | No | `0.0` | Blur strength, `0`-`20`. |
 | `denoise` | boolean | No | `false` | Reduce noise. |
-| `stabilize` | boolean | No | `false` | Also stabilize (two passes; the call can take up to 15 minutes). |
+| `stabilize` | boolean | No | `false` | Also stabilize (two passes; the call can take up to 15 minutes). Ignored when `preset` is set. |
 | `output_format` | string | No | `mp4` | `mp4` or `mov`. `webm` is accepted but currently fails (the call is refunded). |
 | `quality` | string | No | `standard` | Encode quality: `draft`, `standard`, `high` or `ultra`. |
 
@@ -530,31 +530,43 @@ Response: the [common shape](#response-format), `metadata` is `null`.
 ::: code-group
 
 ```python [Python]
+# Manual adjustments (no preset)
 result = video_op("effects",
     video_url="https://example.com/raw-footage.mp4",
-    preset="cinematic",
     contrast=1.15,
     saturation=0.9,
     sharpen=0.5,
     denoise=True,
     quality="high",
 )
-
 print(f"Processed: {result['output_url']}")
+
+# A preset look: send the preset alone, other adjustments would be ignored
+look = video_op("effects",
+    video_url="https://example.com/raw-footage.mp4",
+    preset="cinematic",
+    quality="high",
+)
 ```
 
 ```typescript [TypeScript]
+// Manual adjustments (no preset)
 const result = await videoOp("effects", {
   video_url: "https://example.com/raw-footage.mp4",
-  preset: "cinematic",
   contrast: 1.15,
   saturation: 0.9,
   sharpen: 0.5,
   denoise: true,
   quality: "high",
 });
-
 console.log(`Processed: ${result.output_url}`);
+
+// A preset look: send the preset alone, other adjustments would be ignored
+const look = await videoOp("effects", {
+  video_url: "https://example.com/raw-footage.mp4",
+  preset: "cinematic",
+  quality: "high",
+});
 ```
 
 ```bash [cURL]
@@ -563,7 +575,6 @@ curl -X POST "https://apis.fotohub.app/v1/video/effects" \
   -H "Content-Type: application/json" \
   -d '{
     "video_url": "https://example.com/raw-footage.mp4",
-    "preset": "cinematic",
     "contrast": 1.15,
     "saturation": 0.9,
     "sharpen": 0.5,
@@ -1043,23 +1054,24 @@ Refusals before the charge end their message with "Your wallet was not charged f
 
 ## Pricing
 
-The editing operations are billed flat per call in USD:
+The editing operations are billed **flat per call** from your prepaid USD wallet: the price depends on the operation, not on the length or resolution of the video. There are no API credits — see [Billing & Pricing](/api/billing).
 
-| Operation | Price Key | USD Cost | Description |
-|-----------|-----------|---------:|-------------|
-| Transcode | `video_transcode` | $0.053591 | Container, codec, quality, resolution |
-| Merge | `video_merge` | $0.107181 | Concatenate multiple video clips |
-| Speed | `video_speed` | $0.107181 | Speed change, 0.1x-10x |
-| Stabilize | `video_stabilize` | $0.160772 | Camera-shake removal |
-| Subtitles | `video_subtitles` | $0.160772 | Burn in your SRT subtitles |
-| Effects | `video_effects` | $0.107181 | Colour adjustments and looks |
-| Watermark | `video_watermark` | $0.107181 | Text watermark |
-| Upscale (`standard`) | `video_upscale` | $0.214362 | 2x-4x resampling; `pro` is priced per second, see [Upscale Pro](/api/upscale-pro#pricing) |
-| AI Director | `video_ai_director` | $0.267953 | Any mode: plan, remix or rendered remix |
+| Operation | Billing | Description |
+|-----------|---------|-------------|
+| Transcode | flat per call | Container, codec, quality, resolution |
+| Merge | flat per call | Concatenate multiple video clips |
+| Speed | flat per call | Speed change, 0.1x-10x |
+| Stabilize | flat per call | Camera-shake removal |
+| Subtitles | flat per call | Burn in your SRT subtitles |
+| Effects | flat per call | Colour adjustments and looks |
+| Watermark | flat per call | Text watermark |
+| Upscale (`standard`) | flat per call | 2x-4x resampling; `pro` is priced per second, see [Upscale Pro](/api/upscale-pro#pricing) |
+| AI Director | flat per call | Any mode: plan, remix or rendered remix |
 
 **Billing notes:**
-- Billed directly from your prepaid USD wallet at 1:1 pass-through cost.
-- Video duration does not change the operation cost — flat rate per request.
+- The current USD price of each operation is listed by [`GET /v1/pricing`](/api/models#pricing-notes), the source of truth; the amounts in the response examples on this page are illustrative.
+- Every successful response carries what it charged: `cost_usd`, `currency` and the `billing` object (with `balance_usd` after the charge). See [The `billing` Object](/api/billing#the-billing-object).
+- A call that fails after the charge is refunded; one refused by validation (`422`) is never charged.
 
 ## Rate Limits
 
@@ -1079,19 +1091,9 @@ Rate limits depend on your subscription tier:
 | `upscale` | 2/min | 5/min | 15/min | 40/min | Custom |
 | `ai-director` | 2/min | 5/min | 15/min | 40/min | Custom |
 
-### Monthly Credits Included
-
-| Tier | Monthly Credits | Transcodes | AI Upscales | AI Director |
-|------|----------------|------------|-------------|-------------|
-| Free | 50 | 50 | 12 | 10 |
-| Creator | 500 | 500 | 125 | 100 |
-| Pro | 2000 | 2000 | 500 | 400 |
-| Business | 8000 | 8000 | 2000 | 1600 |
-| Enterprise | Custom | Custom | Custom | Custom |
-
 ### Burst Limits
 
-All tiers have a burst limit of 3x the per-minute rate for up to 10 seconds. Example: Pro tier can burst to 120 req/min on `transcode` for 10s before throttling to 40/min.
+All tiers have a burst limit of 3x the per-minute rate for up to 10 seconds. Example: the Growth tier can burst to 120 req/min on `transcode` for 10s before throttling to 40/min.
 
 ### Rate Limit Headers
 
@@ -1194,8 +1196,6 @@ step1 = video_op("stabilize",
 step2 = video_op("effects",
     video_url=step1["output_url"],
     preset="cinematic",
-    contrast=1.1,
-    sharpen=0.5,
 )
 
 # Step 3: Burn in your subtitles
@@ -1213,7 +1213,7 @@ final = video_op("watermark",
     opacity=0.4,
 )
 print(f"Final: {final['output_url']}")
-# Credits: 3 + 2 + 3 + 2 = 10
+# Billed: 4 flat-rate calls; each response's cost_usd is what it charged
 ```
 
 ```typescript [TypeScript]
@@ -1222,7 +1222,7 @@ import { readFileSync } from "node:fs";
 const srt = readFileSync("captions.srt", "utf-8");
 
 const step1 = await videoOp("stabilize", { video_url: "https://example.com/raw-handheld.mp4", preset: "smooth" });
-const step2 = await videoOp("effects", { video_url: step1.output_url, preset: "cinematic", contrast: 1.1, sharpen: 0.5 });
+const step2 = await videoOp("effects", { video_url: step1.output_url, preset: "cinematic" });
 const step3 = await videoOp("subtitles", { video_url: step2.output_url, srt_content: srt, font_size: 28 });
 const final = await videoOp("watermark", {
   video_url: step3.output_url,
@@ -1231,7 +1231,7 @@ const final = await videoOp("watermark", {
   opacity: 0.4,
 });
 console.log(`Final: ${final.output_url}`);
-// Credits: 3 + 2 + 3 + 2 = 10
+// Billed: 4 flat-rate calls; each response's cost_usd is what it charged
 ```
 
 :::
@@ -1255,7 +1255,7 @@ for t in targets:
     name = t.pop("name")
     r = video_op("transcode", video_url=source, **t)
     print(f"{name}: {r['output_url']} ({r['output_size'] / 1024 / 1024:.1f} MB)")
-# Credits: 5 x 1 = 5
+# Billed: 5 flat-rate transcode calls
 ```
 
 ```typescript [TypeScript]
@@ -1273,7 +1273,7 @@ for (const { name, ...body } of targets) {
   const r = await videoOp("transcode", { video_url: source, ...body });
   console.log(`${name}: ${r.output_url} (${(r.output_size / 1024 / 1024).toFixed(1)} MB)`);
 }
-// Credits: 5 x 1 = 5
+// Billed: 5 flat-rate transcode calls
 ```
 
 :::
@@ -1300,7 +1300,7 @@ print(f"Highlight reel: {reel['output_url']}")
 
 big = video_op("upscale", video_url=reel["output_url"], scale=2)
 print(f"2x version: {big['output_url']}")
-# Credits: 5 (director) + 4 (upscale) = 9
+# Billed: 2 flat-rate calls (AI Director + upscale)
 ```
 
 ```typescript [TypeScript]
@@ -1319,7 +1319,7 @@ console.log(`Highlight reel: ${reel.output_url}`);
 
 const big = await videoOp("upscale", { video_url: reel.output_url, scale: 2 });
 console.log(`2x version: ${big.output_url}`);
-// Credits: 5 (director) + 4 (upscale) = 9
+// Billed: 2 flat-rate calls (AI Director + upscale)
 ```
 
 :::
@@ -1330,19 +1330,19 @@ console.log(`2x version: ${big.output_url}`);
 
 - **Use a long client timeout.** Every operation answers only when the file is ready: up to 15 minutes for stabilize, upscale, AI Director and effects with `stabilize: true`.
 - **`draft` quality for intermediate steps.** `transcode` and `effects` take `quality`; encode the final step at `high` or `ultra`.
-- **One `effects` call, many adjustments.** `preset`, colour, sharpen, blur, denoise and even stabilize go into a single call (2 credits).
-- **One `merge` call for all clips.** Up to 20 clips in one call (2 credits) instead of merging pairs.
+- **One `effects` call, many adjustments.** Colour, sharpen, blur, denoise and even stabilize go into a single flat-rate call. A `preset` replaces all of them, so send either a preset or manual adjustments.
+- **One `merge` call for all clips.** Up to 20 clips in one flat-rate call instead of merging pairs.
 - **Skip redundant transcodes.** The other operations read any common video format directly.
 
 ### Common Workflow Patterns
 
-| Workflow | Operations | Credits |
-|----------|-----------|---------|
-| Quick social clip | Speed + Effects + Subtitles | 7 |
-| Professional edit | Stabilize + Effects + Subtitles + Watermark | 10 |
-| AI highlight reel | AI Director (`advanced-remix`) + Upscale | 9 |
+| Workflow | Operations | Billed calls |
+|----------|-----------|-------------:|
+| Quick social clip | Speed + Effects + Subtitles | 3 |
+| Professional edit | Stabilize + Effects + Subtitles + Watermark | 4 |
+| AI highlight reel | AI Director (`advanced-remix`) + Upscale | 2 |
 | Multi-platform delivery | 4x Transcode | 4 |
-| Event recap | Merge + Speed + Effects + Subtitles | 9 |
+| Event recap | Merge + Speed + Effects + Subtitles | 4 |
 
 ---
 
