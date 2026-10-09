@@ -2,7 +2,7 @@
 
 Transform 2D product and object photographs into watertight, quad-remeshed, PBR-textured 3D models calibrated for Apple Vision Pro (USDZ), iOS AR Quick Look, WebXR, Three.js, React Three Fiber, and real-time game engines (GLB).
 
-This blueprint uses FOTOhub's self-hosted **3D Engine**, which runs across two dedicated GPU nodes: one handles geometric post-processing (manifold repair, decimation, UV unwrapping) and the other handles neural reconstruction and physically based rendering (PBR) texture synthesis. You reach both through a single endpoint, `POST /v1/ai/generate/3d` — see the [3D quickstart](/guides/quickstart-3d).
+This blueprint uses FOTOhub's self-hosted **3D Engine**, which handles neural reconstruction, geometric post-processing (manifold repair, decimation, UV unwrapping) and physically based rendering (PBR) texture synthesis. You reach all of it through a single endpoint, `POST /v1/ai/generate/3d` — see the [3D quickstart](/guides/quickstart-3d).
 
 ---
 

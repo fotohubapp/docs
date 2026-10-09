@@ -913,7 +913,7 @@ Send **exactly one** of `masks_url` and `static_mask_url` (both or neither is a 
 
 ### Engines and where they run
 
-The job runs on the **Pro** engine, processed in the EU (`processing_region: "eu"`). When the Pro engine is unavailable, the **Standard** remover may run the job instead, on Google Cloud in the United States (us-central1): the job then says `engine: "standard"`, `fallback: true`, `fallback_reason` and `processing_region: "us"`. If a job charged at the Pro price is finished by the Standard remover, the price difference is refunded and the job shows `fallback_refunded_credits`, `fallback_refunded_usd` and `fallback_note`.
+The job runs on the **Pro** engine, processed in the EU (`processing_region: "eu"`). When the Pro engine is unavailable, the **Standard** remover may run the job instead, on FOTOhub-operated GPU servers in the United States: the job then says `engine: "standard"`, `fallback: true`, `fallback_reason` and `processing_region: "us"`. If a job charged at the Pro price is finished by the Standard remover, the price difference is refunded and the job shows `fallback_refunded_credits`, `fallback_refunded_usd` and `fallback_note`.
 
 ### Pricing
 

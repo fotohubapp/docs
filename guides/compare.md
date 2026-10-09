@@ -83,7 +83,7 @@ Your users never see errors — they get a result from the next best model.
 
 Your files and generated results are stored in the EU, and most processing on FOTOhub's own infrastructure runs in the EU. Two exceptions:
 
-- **Image and video analysis tools and textured 3D** — segmentation, matting, background removal, inpainting, depth estimation, OCR, face detection, object tracking, video object removal and textured 3D generation — are processed on FOTOhub-operated GPU servers in the **United States** (Google Cloud). The results are stored in the EU.
+- **Image and video analysis tools and textured 3D** — segmentation, matting, background removal, inpainting, depth estimation, OCR, face detection, object tracking, standard video object removal and textured 3D generation — are processed on FOTOhub-operated GPU servers in the **United States** (Google Cloud). The results are stored in the EU. [Remove Object Pro](/api/video-editing#remove-object-pro) is processed in the EU; a Pro job that falls back to the standard remover runs in the United States and reports `processing_region: "us"`.
 - **Third-party models** are processed by the model's provider, in the regions that provider operates.
 
 ### 4. Gabriel AI — Smart Routing

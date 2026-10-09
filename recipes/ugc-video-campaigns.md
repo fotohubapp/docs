@@ -1364,15 +1364,15 @@ stateDiagram-v2
     [*] --> Queued : POST /render
     Queued --> Assets_Fetching : Wallet Authorized
     Assets_Fetching --> Queued : S3 Timeout (Retry)
-    Assets_Fetching --> Lipsync_GPU3
-    Lipsync_GPU3 --> Compositing_GPU4
-    Compositing_GPU4 --> Encoding_NVENC
-    Encoding_NVENC --> Delivery_R2
-    Delivery_R2 --> Completed
+    Assets_Fetching --> Lipsync
+    Lipsync --> Compositing
+    Compositing --> Encoding
+    Encoding --> Delivery
+    Delivery --> Completed
     
     Queued --> Failed : Insufficient Funds
-    Lipsync_GPU3 --> Failed : Face Mesh Error
-    Compositing_GPU4 --> Failed : Asset Load Failure
+    Lipsync --> Failed : Face Mesh Error
+    Compositing --> Failed : Asset Load Failure
     
     Completed --> [*] : Webhook Dispatched
     Failed --> [*] : Webhook Dispatched
@@ -1380,10 +1380,10 @@ stateDiagram-v2
 
 - `Queued`: The job is waiting for an available GPU slot. Billed amount is reserved.
 - `Assets_Fetching`: Downloading the `product_urls` and checking actor caches.
-- `Lipsync_GPU3`: Neural pass tracking the actor's mouth to the synthesized TTS.
-- `Compositing_GPU4`: Stitching the 9:16 background, actor layer, text, and music.
-- `Encoding_NVENC`: Final MP4 compression at `720p` or `1080p`.
-- `Delivery_R2`: Mirroring to Cloudflare R2 or Amazon S3.
+- `Lipsync`: Neural pass tracking the actor's mouth to the synthesized TTS.
+- `Compositing`: Stitching the 9:16 background, actor layer, text, and music.
+- `Encoding`: Final MP4 compression at `720p` or `1080p`.
+- `Delivery`: Mirroring to Cloudflare R2 or Amazon S3.
 
 ## 17. Advanced Error Handling & Exponential Backoff
 

@@ -770,8 +770,7 @@ Below are the exhaustive, un-truncated JSON payload examples for every event the
   "job_id": "job_948a01bf28",
   "data": {
     "source_url": "https://storage.fotohub.app/raw/tech_podcast_ep104.mp4",
-    "detected_duration_s": 3612.4,
-    "allocated_gpu": "gpu1_a100_80gb"
+    "detected_duration_s": 3612.4
   }
 }
 ```

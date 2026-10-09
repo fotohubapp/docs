@@ -90,16 +90,23 @@ the response says so explicitly.
 This matters if your compliance posture depends on EU-only processing, so it is
 worth being exact rather than reassuring.
 
-- `fh-lite-3d` and `fh-text-3d` — the two models that are available today — run
-  on our own GPU in AWS **eu-west-1**. Your data stays in the EU.
-- `fh-pro-3d` runs on a GPU in the **United States**. It is the single FOTOhub
-  workload outside Europe, because no European zone had the required GPU class
-  free when that capacity was provisioned. It is currently reported
-  `available: false` by `GET /v1/ai/generate/3d/models`, so in practice nothing
-  you can call today leaves the EU — but check that flag rather than assuming it,
-  because the model becoming available is what changes the answer.
+- Generated models and your uploaded files are **stored in the EU**.
+- `fh-lite-3d` and `fh-text-3d` — the two models that are available today — are
+  processed on FOTOhub-operated GPU servers in the EU.
+- `fh-pro-3d` (textured 3D) is processed on FOTOhub-operated GPU servers in the
+  **United States**, because no European zone had the required GPU class free
+  when that capacity was provisioned. It is currently reported
+  `available: false` by `GET /v1/ai/generate/3d/models` — check that flag rather
+  than assuming, because the model becoming available changes the answer.
 
-Everything else on the platform runs on our own European infrastructure.
+Textured 3D is not the only workload processed in the United States. The image
+and video analysis family — segmentation, matting, background removal,
+inpainting, depth estimation, OCR, face detection, object tracking and standard
+video object removal — also runs on FOTOhub-operated GPU servers in the United
+States. If you combine 3D with those tools (for example, cutting out the
+background of a photo before reconstructing it), that step leaves the EU even
+when the 3D model itself does not. See [Compare](/guides/compare#_3-eu-data-storage)
+for the full picture.
 
 ## Next
 

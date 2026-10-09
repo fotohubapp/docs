@@ -292,10 +292,12 @@ Beyond dedicated models, FOTOhub's AI layer provides:
 Your files and generated results are stored in the EU, and most proprietary models
 run on FOTOhub-operated GPU servers in the EU. Image and video analysis —
 segmentation, matting, background removal, inpainting, depth estimation, OCR, face
-detection, object tracking and video object removal — and textured 3D generation are
+detection, object tracking and standard video object removal — and textured 3D generation are
 processed on FOTOhub-operated GPU servers in the **United States** (Google Cloud),
 because the required GPU capacity was not available in any EU cloud zone. Those
-workloads are not EU-hosted; their results are stored in the EU.
+workloads are not EU-hosted; their results are stored in the EU. Remove Object Pro is
+processed in the EU, unless a job falls back to the standard remover (the job then
+reports `processing_region: "us"`).
 
 | Resource | Specification |
 |----------|--------------|
@@ -310,7 +312,7 @@ workloads are not EU-hosted; their results are stored in the EU.
 |-----------|---------|
 | **Cost** | 60–80% lower per-inference cost vs cloud APIs |
 | **Latency** | Most inference runs in the EU, close to EU users |
-| **Privacy** | Data never leaves FOTOhub infrastructure |
+| **Privacy** | Proprietary models run on FOTOhub-operated servers, not at third-party model providers (see [Infrastructure](#infrastructure) for where each workload is processed) |
 | **Control** | Custom quality tuning, no provider deprecation risk |
 | **Rate Limits** | No external throttling — capacity scales with demand |
 
