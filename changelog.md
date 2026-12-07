@@ -8,14 +8,13 @@ Track new models, features, and improvements to the FOTOhub API.
 
 ### GPT-6 chat models <Badge type="tip" text="NEW" />
 
-Four GPT-6 models join the chat catalog. They are better than GPT-5.6 in our tests and cost less per token:
+Three GPT-6 models join the chat catalog. They are better than GPT-5.6 in our tests and cost less per token:
 
 | Model | ID | Input / output $ per 1M tokens |
 |-------|-----|-------------------------------|
 | GPT-6.2 Sol (best quality) | `gpt-6.2-sol` | 2.00 / 10.00 |
 | GPT-6.1 Terra (strong, low price) | `gpt-6.1-terra` | 1.00 / 5.00 |
 | GPT-6 Luna (fastest, cheapest) | `gpt-6-luna` | 0.10 / 0.50 |
-| GPT-6.2 Astra (maximum capability) | `gpt-6.2-astra` | 8.00 / 40.00 |
 
 - They work on every chat endpoint (`/v1/ai/chat/completions` with streaming and tools, `/v1/ai/chat/claude`, `/v1/ai/agent`) and are listed by `GET /v1/models`.
 - The GPT-5.6 and GPT-5.4 IDs keep working, and the default model is unchanged (`gpt-5.6-terra`).

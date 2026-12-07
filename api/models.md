@@ -565,14 +565,13 @@ The HappyHorse family (`happyhorse-1.0-t2v`, `happyhorse-1.0-i2v`, `happyhorse-1
 
 **Every chat endpoint bills from real token counts.** There is no flat per-request chat price. The wallet is checked for a plausible worst case *before* the model runs, then the exact input/output token cost is charged *after* the response comes back. If the wallet is empty you get a `402` and nothing runs.
 
-Nine chat models are available. `GET /v1/models` (category `chat`) lists the same nine with their prices.
+Eight chat models are available. `GET /v1/models` (category `chat`) lists the same eight with their prices.
 
 | Model | ID | Input $/1M | Output $/1M | Best for |
 |-------|-----|-----------:|------------:|----------|
 | GPT-6.2 Sol | `gpt-6.2-sol` | 2.00 | 10.00 | Best quality |
 | GPT-6.1 Terra | `gpt-6.1-terra` | 1.00 | 5.00 | Strong quality, low price |
 | GPT-6 Luna | `gpt-6-luna` | 0.10 | 0.50 | Fastest, cheapest |
-| GPT-6.2 Astra | `gpt-6.2-astra` | 8.00 | 40.00 | Maximum capability |
 | GPT-5.6 Sol | `gpt-5.6-sol` | 5.00 | 30.00 | Most capable |
 | GPT-5.6 Terra | `gpt-5.6-terra` | 2.00 | 12.00 | Balanced |
 | GPT-5.6 Luna | `gpt-5.6-luna` | 0.20 | 1.20 | Fast, cheapest |
@@ -585,15 +584,15 @@ Claude and Nova models, and every other former chat model, are removed. Requests
 
 ### `POST /v1/ai/chat/completions` (OpenAI-compatible)
 
-Takes any of the nine IDs. Supports `stream: true` (OpenAI `chat.completion.chunk` events) and `tools` / `tool_choice`. See [Chat / LLM](/api/chat-llm).
+Takes any of the eight IDs. Supports `stream: true` (OpenAI `chat.completion.chunk` events) and `tools` / `tool_choice`. See [Chat / LLM](/api/chat-llm).
 
 ### `POST /v1/ai/chat/claude` (token-based chat)
 
-Same nine IDs, default `gpt-5.6-terra`, single complete response with a per-token cost breakdown.
+Same eight IDs, default `gpt-5.6-terra`, single complete response with a per-token cost breakdown.
 
 ### `POST /v1/ai/agent` and `/v1/ai/agent/stream` (tool-using agent)
 
-Same nine IDs, default `gpt-5.6-terra`. Send either `messages` or a `task` string.
+Same eight IDs, default `gpt-5.6-terra`. Send either `messages` or a `task` string.
 
 ::: tip How a chat charge lands in your wallet
 1. The request arrives and the wallet is checked against an upper-bound estimate. Not enough balance returns `402 insufficient_funds`, nothing runs, nothing is charged.
