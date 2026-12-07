@@ -493,7 +493,7 @@ foreach ( $result['images'] as $image ) {
 
 Useful methods on `Fotohub_API`: `generate_image()`, `edit_image()`, `remove_background()`, `replace_background()`, `upscale_image()`, `enhance_image()`, `clip_tag()`, `analyze_image()`, `generate_alt_text()`, `enhance_prompt()`, `chat()`, `generate_video()`, `generate_music()`, `generate_sfx()`, `generate_speech()`, `transcribe()`, `stability_tool()` and the per-tool wrappers, `get_balance()`, `get_cached_balance()`, `get_pricing()`, `estimate_cost()`, `get_transactions()`, `list_models()`, `get_stability_tools()`, `test_connection()`.
 
-`chat()` accepts four model aliases only — `gemini-flash`, `gemini-pro`, `gpt-4o`, `claude-sonnet` — and silently coerces anything else to `claude-sonnet`, because the endpoint rejects unknown IDs with HTTP 400.
+`chat()` accepts four model aliases only — `gemini-flash`, `gemini-pro`, `gpt-4o`, `gpt-5.6-terra` — and silently coerces anything else to `gpt-5.6-terra`, because the endpoint rejects unknown IDs with HTTP 400.
 
 ## Database tables
 

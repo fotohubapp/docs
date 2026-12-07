@@ -2,18 +2,11 @@
 
 Receive AI responses token-by-token using Server-Sent Events (SSE). Streaming provides real-time output for chat interfaces without waiting for the full response to complete.
 
-::: warning One endpoint streams: `/v1/ai/agent/stream`
-`POST /v1/ai/agent/stream` is the **only** streaming endpoint in the FOTOhub API.
+::: info Two ways to stream
+- `POST /v1/ai/chat/completions` with `stream: true` returns OpenAI-compatible `chat.completion.chunk` events, then a final usage chunk, then `data: [DONE]`. Use it with the OpenAI SDKs.
+- `POST /v1/ai/agent/stream` returns `type`-keyed frames (`text_delta`, `tool_use`, `done`, `error`), documented in this guide.
 
-The chat endpoints do **not** stream:
-
-- `/v1/ai/chat/completions` accepts `stream: true` for drop-in OpenAI SDK
-  compatibility and then ignores it — you get one ordinary JSON body back.
-- `/v1/ai/chat/claude` always returns a single complete response.
-
-There is no `chat.completion.chunk` object anywhere in this API. An earlier
-revision of this guide documented a `POST /v1/ai/chat` endpoint and a
-`chat_stream()` SDK method; neither exists — that path returns `404`.
+`/v1/ai/chat/claude` always returns a single complete response.
 :::
 
 ::: info When to Use Streaming
@@ -64,15 +57,14 @@ optional metadata** — a client that blocks waiting for `done` can hang.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `messages` | array | **Yes** | The conversation so far. Empty or missing returns `400`. |
-| `model` | string | No | `claude-sonnet-4.6` (default), `claude-sonnet-4.5`, `claude-sonnet-4`, `claude-haiku-4.5`. Any other value returns `400` listing the valid ones. |
+| `model` | string | No | Any chat model: `gpt-5.6-terra` (default), `gpt-5.6-sol`, `gpt-5.6-luna`, `gpt-5.4`, `gpt-5.4-mini`. Any other value returns `400` listing the valid ones. |
 | `system` | string | No | System prompt. Pass it here, not as a `system` role in `messages`. |
 | `tools` | array | No | Tool definitions. Must be a list if present, else `400`. |
 | `max_tokens` | integer | No | Default `4096`. |
 | `temperature` | number | No | Default `0.7`. |
 
 This route is the streaming twin of `POST /v1/ai/agent`: same contract, same
-billing, same single-turn semantics. Only tool-capable models are accepted, which
-is why the Nova models offered on `/v1/ai/chat/claude` are absent here.
+billing, same single-turn semantics. It accepts the same chat models as the other chat endpoints.
 
 ---
 
@@ -93,7 +85,7 @@ resp = requests.post(
         "Content-Type": "application/json",
     },
     json={
-        "model": "claude-sonnet-4.6",
+        "model": "gpt-5.6-terra",
         "messages": [
             {"role": "user", "content": "Explain quantum computing in simple terms"}
         ],
@@ -136,7 +128,7 @@ const response = await fetch("https://apis.fotohub.app/v1/ai/agent/stream", {
     "Content-Type": "application/json",
   },
   body: JSON.stringify({
-    model: "claude-sonnet-4.6",
+    model: "gpt-5.6-terra",
     messages: [
       { role: "user", content: "Explain quantum computing in simple terms" },
     ],
@@ -216,7 +208,7 @@ type StreamFrame struct {
 
 func main() {
     payload, _ := json.Marshal(map[string]interface{}{
-        "model": "claude-sonnet-4.6",
+        "model": "gpt-5.6-terra",
         "messages": []map[string]string{
             {"role": "user", "content": "Explain quantum computing in simple terms"},
         },
@@ -279,7 +271,7 @@ curl -N -X POST https://apis.fotohub.app/v1/ai/agent/stream \
   -H "Authorization: Bearer $FOTOHUB_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "claude-sonnet-4.6",
+    "model": "gpt-5.6-terra",
     "messages": [
       {"role": "user", "content": "Explain quantum computing in simple terms"}
     ]
@@ -312,7 +304,7 @@ def stream_turn(messages: list[dict]) -> str:
     """Stream one assistant turn and return its full text."""
     resp = requests.post(
         URL, headers=HEADERS,
-        json={"model": "claude-sonnet-4.6", "system": SYSTEM, "messages": messages},
+        json={"model": "gpt-5.6-terra", "system": SYSTEM, "messages": messages},
         stream=True,
     )
     resp.raise_for_status()
@@ -358,7 +350,7 @@ async function streamTurn(messages: Msg[]): Promise<string> {
       Authorization: `Bearer ${process.env.FOTOHUB_API_KEY}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ model: "claude-sonnet-4.6", system: SYSTEM, messages }),
+    body: JSON.stringify({ model: "gpt-5.6-terra", system: SYSTEM, messages }),
   });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
@@ -407,7 +399,7 @@ curl -N -X POST https://apis.fotohub.app/v1/ai/agent/stream \
   -H "Authorization: Bearer $FOTOHUB_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "claude-sonnet-4.6",
+    "model": "gpt-5.6-terra",
     "system": "You are a helpful coding assistant.",
     "messages": [
       {"role": "user", "content": "What is a closure in JavaScript?"},
@@ -438,7 +430,7 @@ def one_round(messages, tools):
         "https://apis.fotohub.app/v1/ai/agent/stream",
         headers={"Authorization": "Bearer fh_live_your_api_key",
                  "Content-Type": "application/json"},
-        json={"model": "claude-sonnet-4.6", "messages": messages, "tools": tools},
+        json={"model": "gpt-5.6-terra", "messages": messages, "tools": tools},
         stream=True,
     )
     resp.raise_for_status()
@@ -687,7 +679,7 @@ resp = requests.post(
     "https://apis.fotohub.app/v1/ai/agent/stream",
     headers={"Authorization": "Bearer fh_live_your_api_key",
              "Content-Type": "application/json"},
-    json={"model": "claude-sonnet-4.6",
+    json={"model": "gpt-5.6-terra",
           "messages": [{"role": "user", "content": "Write a long essay about space"}]},
     stream=True,
 )
@@ -722,7 +714,7 @@ const response = await fetch("https://apis.fotohub.app/v1/ai/agent/stream", {
     "Content-Type": "application/json",
   },
   body: JSON.stringify({
-    model: "claude-sonnet-4.6",
+    model: "gpt-5.6-terra",
     messages: [{ role: "user", content: "Write a long essay about space" }],
   }),
   signal: controller.signal,
@@ -766,7 +758,7 @@ timeout 5 curl -N -X POST https://apis.fotohub.app/v1/ai/agent/stream \
   -H "Authorization: Bearer $FOTOHUB_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "claude-sonnet-4.6",
+    "model": "gpt-5.6-terra",
     "messages": [{"role": "user", "content": "Write a long essay about space"}]
   }'
 ```
@@ -862,7 +854,7 @@ def stream_with_retry(messages: list[dict], max_retries: int = 3) -> str:
                 "https://apis.fotohub.app/v1/ai/agent/stream",
                 headers={"Authorization": "Bearer fh_live_your_api_key",
                          "Content-Type": "application/json"},
-                json={"model": "claude-sonnet-4.6", "messages": messages},
+                json={"model": "gpt-5.6-terra", "messages": messages},
                 stream=True,
                 # (connect, read) -- a stalled stream must not hang forever.
                 timeout=(10, 60),
@@ -914,7 +906,7 @@ async function streamWithRetry(
         Authorization: `Bearer ${process.env.FOTOHUB_API_KEY}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ model: "claude-sonnet-4.6", messages }),
+      body: JSON.stringify({ model: "gpt-5.6-terra", messages }),
     });
 
     if (response.status === 400 || response.status === 401) {
@@ -963,7 +955,7 @@ STATUS=$(curl -s -o /tmp/stream.txt -w "%{http_code}" -N -X POST \
   https://apis.fotohub.app/v1/ai/agent/stream \
   -H "Authorization: Bearer $FOTOHUB_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"model":"claude-sonnet-4.6","messages":[{"role":"user","content":"Hello"}]}')
+  -d '{"model":"gpt-5.6-terra","messages":[{"role":"user","content":"Hello"}]}')
 
 if [ "$STATUS" -ge 400 ]; then
   echo "Rejected before streaming: HTTP $STATUS" >&2
@@ -986,7 +978,7 @@ fi
 1. **Keep connections alive** — reuse the HTTP client/session across streams
 2. **Buffer rendering** — don't update the DOM on every fragment; batch with `requestAnimationFrame`
 3. **Buffer parsing** — split on `\n\n`; never assume one `read()` is one frame
-4. **Pick the right model** — `claude-haiku-4.5` is the fastest and cheapest of the four
+4. **Pick the right model** — `gpt-5.6-luna` is the fastest and cheapest of the five
 5. **Set timeouts** — a stream stalled for >30 s should be cancelled and retried
 6. **Don't expect cancellation to save credits** — see [Stream Cancellation](#stream-cancellation)
 

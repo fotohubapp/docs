@@ -1,13 +1,65 @@
 # Chat / LLM
 
-FOTOhub provides two chat completion endpoints supporting multiple LLM providers.
+FOTOhub provides two chat completion endpoints, both serving the same chat models.
 The **OpenAI-compatible** endpoint follows the standard OpenAI chat completions format, making it a drop-in replacement for existing integrations.
-The **premium** endpoint provides access to premium chat models with token-based billing for precise cost control.
+The **token-based** endpoint takes a simpler request body and returns a per-token cost breakdown.
 
-Both endpoints support multi-turn conversations, system prompts, and return detailed billing information in every response. Streaming via Server-Sent Events is available on the OpenAI-compatible endpoint.
+Both endpoints support multi-turn conversations, system prompts, and return detailed billing information in every response. Streaming via Server-Sent Events and tool calling are available on the OpenAI-compatible endpoint.
 
 ::: info OpenAI SDK Compatible
-The `/v1/ai/chat/completions` endpoint is fully compatible with the OpenAI Python and TypeScript SDKs. Simply change the base URL to `https://apis.fotohub.app/v1/ai` and use your FOTOhub API key — the SDK appends `/chat/completions` itself, so there is no separate request to the bare base URL. See the [OpenAI Compatibility](#openai-sdk-compatibility) section below for drop-in usage examples.
+The `/v1/ai/chat/completions` endpoint is fully compatible with the OpenAI Python and TypeScript SDKs. Simply change the base URL to `https://apis.fotohub.app/v1/ai` and use your FOTOhub API key. The SDK appends `/chat/completions` itself, so there is no separate request to the bare base URL. See the [OpenAI Compatibility](#openai-sdk-compatibility) section below for drop-in usage examples.
+:::
+
+---
+
+## Chat models
+
+| Model | ID | Input ($/1M tokens) | Output ($/1M tokens) | Best for |
+|-------|-----|:-------------------:|:--------------------:|----------|
+| GPT-5.6 Sol | `gpt-5.6-sol` | $5.00 | $30.00 | Most capable: hard reasoning, code, analysis |
+| GPT-5.6 Terra | `gpt-5.6-terra` | $2.00 | $12.00 | Balanced quality and cost (default on the token-based endpoint) |
+| GPT-5.6 Luna | `gpt-5.6-luna` | $0.20 | $1.20 | Fast and cheapest: bulk tasks, classification |
+| GPT-5.4 | `gpt-5.4` | $2.50 | $15.00 | General use |
+| GPT-5.4 mini | `gpt-5.4-mini` | $0.75 | $4.50 | Light general use |
+
+`GET /v1/models` is the source of truth for IDs and prices. Chat models have `category: "chat"` and
+`pricing_type: "tokens"`; the list endpoint quotes prices per 1K tokens.
+
+Billing is per token, from real input and output token counts. The charge comes back on every response in
+`cost_usd`, with the per-leg detail in `billing.legs` (`tokens_in`, `tokens_out`).
+
+::: warning Removed models
+Claude and Nova models, and every other chat model that is not in the table above, are no longer available.
+A request with any other model ID, for example `claude-*` or `nova-*`, returns `400` with code
+`model_not_available` and the list of available models:
+
+```json
+{
+  "error": {
+    "message": "Model 'gpt-5.6-terra' is no longer available. Available chat models: gpt-5.6-sol, gpt-5.6-terra, gpt-5.6-luna, gpt-5.4, gpt-5.4-mini.",
+    "type": "invalid_request_error",
+    "param": "model",
+    "code": "model_not_available"
+  }
+}
+```
+:::
+
+::: info `gpt-4o` is redirected
+`gpt-4o` is no longer listed, but requests that still send it keep working. They are served and billed as
+`gpt-5.4`. The response `model` is `gpt-5.4`, and the metadata fields `served_model`, `requested_model` and
+`model_switch` tell you a redirect happened:
+
+```json
+{
+  "model": "gpt-5.4",
+  "served_model": "gpt-5.4",
+  "requested_model": "gpt-4o",
+  "model_switch": { "from": "gpt-4o", "to": "gpt-5.4" }
+}
+```
+
+Switch your code to an explicit model ID so the bill matches what you expect.
 :::
 
 ---
@@ -20,97 +72,104 @@ POST /v1/ai/chat/completions
 
 **Auth:** API Key (Bearer token) | **Billing:** per token
 
-Standard chat completions endpoint compatible with OpenAI SDKs. Supports Google Gemini, OpenAI GPT, and Anthropic Claude models.
+Standard chat completions endpoint compatible with OpenAI SDKs. Supports streaming and tool calling.
 
 ### Parameters
 
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| `model` | string | No | `gemini-flash` | Model ID to use for completion. See pricing table below for available models. |
-| `messages` | array | **Yes** | -- | Array of message objects. Each message has a `role` (system, user, or assistant) and `content` (string or array for vision). System messages set behavior, user messages are inputs, assistant messages are for multi-turn context. |
-| `temperature` | number | No | -- | **Accepted but ignored.** See the compatibility note below. |
-| `max_tokens` | integer | No | -- | **Accepted but ignored.** See the compatibility note below. |
-| `stream` | boolean | No | -- | **Accepted but ignored.** This endpoint does not stream; see [Streaming](#streaming). |
-
-::: warning Only `model` and `messages` are read
-This endpoint exists for drop-in OpenAI SDK compatibility, so it accepts the full
-OpenAI request body without erroring — but it only acts on `model` and
-`messages`. `temperature`, `max_tokens`, `stream`, `top_p`,
-`frequency_penalty` and `presence_penalty` are discarded silently: sending them
-is harmless, but they will not change the output. If you need sampling control
-or streaming, use the premium endpoint (`/v1/ai/chat/claude`) or the agent
-endpoint (`/v1/ai/agent/stream`) instead.
-:::
-
-### Pricing Table
-
-Billed on the tokens you actually use, in credits, at the per-1M rates below. The
-charge is fractional: a short reply costs a fraction of one credit rather than
-rounding up to a whole one. When your included credits are exhausted the request
-is billed from your USD wallet instead.
-
-| Model | ID | Credits/1M in | Credits/1M out | Best for |
-|-------|-----|:-------------:|:--------------:|----------|
-| Gemini Flash | `gemini-flash` | 20 | 166.7 | Fast responses, bulk tasks |
-| Gemini Pro | `gemini-pro` | 83 | 667 | Balanced quality, general use |
-| GPT-4o | `gpt-4o` | 200 | 1000 | Multimodal, vision, creative |
-| Claude Sonnet | `claude-sonnet` | 200 | 1000 | Code, analysis, reasoning |
-
-Output tokens cost 4-8x input tokens, which is why the two columns are quoted
-separately -- a single blended number would misprice any workload that is not
-half prompt and half completion. A 25-token prompt with a 150-token answer on
-`gemini-flash` costs `25/1e6 * 20 + 150/1e6 * 166.7` = **0.0255 credits**.
-
-The exact amount charged comes back on every response in `billing.usd_charged`,
-with `billing.basis: "tokens"` confirming it was derived from real token counts.
-
-### Available Models
-
-This endpoint accepts exactly the four IDs in the pricing table above. Any other
-value returns `400 Unknown chat model` listing the supported set -- it is never
-silently substituted with a default, so a typo fails loudly instead of quietly
-serving you a different model.
-
-`GET /v1/models?category=text` returns the same four. The premium endpoint
-(`/v1/ai/chat/claude`) serves a different and larger family of models with their
-own IDs in dot notation (`claude-sonnet-4.6`); those IDs are not accepted here.
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `model` | string | **Yes** | One of the [chat models](#chat-models). Send an explicit ID. |
+| `messages` | array | **Yes** | Array of message objects. Each message has a `role` (system, user, or assistant) and `content` (string or array for vision). |
+| `max_tokens` | integer | No | Maximum tokens to generate. |
+| `stream` | boolean | No | `true` returns an SSE stream of `chat.completion.chunk` objects. See [Streaming](#streaming). |
+| `tools` | array | No | OpenAI-format function definitions. See [Tool calling](#tool-calling). |
+| `tool_choice` | string or object | No | `auto`, `required`, `none` or a specific function. |
 
 ### Response
 
 ```json
 {
-  "id": "chatcmpl-fh-abc123",
+  "id": "chatcmpl-fh-gpt-5.6-luna",
   "object": "chat.completion",
-  "created": 1719849600,
-  "model": "gemini-flash",
-  "usd_charged": 0.0255,
+  "model": "gpt-5.6-luna",
+  "cost_usd": 0.000008,
+  "currency": "USD",
   "billing": {
+    "cost_usd": 0.000008,
+    "balance_usd": 47.78,
+    "currency": "USD",
     "method": "wallet",
-    "usd_charged": 0.0255,
-    "usd_charged": 0,
+    "legs": [
+      { "leg": "tokens_in", "unit": "per_1m_tokens", "quantity": 8, "rate_usd": 0.2, "amount_usd": 0.000002 },
+      { "leg": "tokens_out", "unit": "per_1m_tokens", "quantity": 5, "rate_usd": 1.2, "amount_usd": 0.000006 }
+    ],
     "basis": "tokens"
   },
   "choices": [
     {
       "index": 0,
-      "message": {
-        "role": "assistant",
-        "content": "The Eiffel Tower is a wrought-iron lattice tower located on the Champ de Mars in Paris, France. It was constructed from 1887 to 1889 as the centerpiece of the 1889 World's Fair."
-      },
+      "message": { "role": "assistant", "content": "Hi!" },
       "finish_reason": "stop"
     }
   ],
-  "usage": {
-    "prompt_tokens": 25,
-    "completion_tokens": 150,
-    "total_tokens": 175
-  }
+  "usage": { "prompt_tokens": 8, "completion_tokens": 5, "total_tokens": 13 }
+}
+```
+
+### Tool calling
+
+Pass `tools` and, optionally, `tool_choice`. When the model decides to call a function, the response carries
+`message.tool_calls` and `finish_reason: "tool_calls"`. You run the function and send the result back as a
+`tool` message in the next request.
+
+```bash
+curl -X POST "https://apis.fotohub.app/v1/ai/chat/completions" \
+  -H "Authorization: Bearer $FOTOHUB_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "gpt-5.6-luna",
+    "messages": [{"role": "user", "content": "What is the weather in Paris?"}],
+    "tools": [{
+      "type": "function",
+      "function": {
+        "name": "get_weather",
+        "description": "Get the current weather for a city",
+        "parameters": {
+          "type": "object",
+          "properties": { "city": { "type": "string" } },
+          "required": ["city"]
+        }
+      }
+    }],
+    "tool_choice": "required"
+  }'
+```
+
+```json
+{
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_S9yM4gYeh2vAapNjg9dAHIST",
+            "type": "function",
+            "function": { "name": "get_weather", "arguments": "{\"city\":\"Paris\"}" }
+          }
+        ]
+      },
+      "finish_reason": "tool_calls"
+    }
+  ]
 }
 ```
 
 ---
 
-## Premium Chat (Token-Based Billing)
+## Token-based chat
 
 ```
 POST /v1/ai/chat/claude
@@ -118,95 +177,50 @@ POST /v1/ai/chat/claude
 
 **Auth:** API Key (Bearer token) | **Billing:** token-based (per-token pricing)
 
-Access to FOTOhub's premium chat models — the Claude-class and Nova-class families — with precise token-based billing and per-token cost breakdowns. Both endpoints bill on real token counts; the difference is that this one prices natively in USD and returns a `cost_breakdown`, while the OpenAI-compatible endpoint prices in credits.
+Takes the same [chat models](#chat-models) with a simpler request body, and prices natively in USD with per-token cost breakdowns. `POST /v1/ai/chat/bedrock` is the same handler.
 
 ### Parameters
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `model` | string | No | `claude-sonnet-4.6` | Premium model ID. Must be one of the supported models listed in the pricing table below. Sending an unsupported ID returns `400 Unknown model`. |
-| `messages` | array | **Yes** | -- | Array of message objects with `role` (user or assistant) and `content` (string or array for vision). Note: the system prompt is passed via the separate `system` parameter, not as a message. |
-| `temperature` | number | No | `0.7` | Controls randomness. Range 0-1 for Claude models, 0-2 for Nova models. Lower = more deterministic. |
+| `model` | string | No | `gpt-5.6-terra` | One of the [chat models](#chat-models). Any other ID returns `400` with `model_not_available`. |
+| `messages` | array | **Yes** | -- | Array of message objects with `role` (user or assistant) and `content` (string or array for vision). The system prompt is passed via the separate `system` parameter, not as a message. |
 | `max_tokens` | integer | No | `4096` | Maximum tokens to generate. |
-| `system` | string | No | -- | System prompt that defines the assistant's behavior and persona. Passed separately from messages. Supports multi-paragraph instructions. |
+| `system` | string | No | -- | System prompt that defines the assistant's behavior and persona. Passed separately from messages. |
 
 ::: info Streaming
-The premium endpoint returns a single complete response (no SSE streaming). For
-token-by-token streaming use [`POST /v1/ai/agent/stream`](#post-v1-ai-agent-stream)
-— it serves the same premium models. The OpenAI-compatible endpoint does **not**
-stream either, regardless of `stream: true`.
+This endpoint returns a single complete response. For token-by-token streaming use
+`POST /v1/ai/chat/completions` with `stream: true`, or [`POST /v1/ai/agent/stream`](#post-v1-ai-agent-stream).
 :::
 
-### Premium Models (Token-Based Pricing)
-
-All models below are billed natively in USD, per token. The figures below are the base per-1M-token USD rates; the amount charged is computed from your actual input/output token counts plus the platform margin and returned as `cost_usd`. Because the calculation never leaves USD it does not move with the PLN exchange rate, and this endpoint's `billing` object carries no PLN field at all.
-
-#### Claude
-
-| Model | ID | Input ($/1M) | Output ($/1M) | Features |
-|-------|-----|-------------|--------------|----------|
-| Claude Sonnet 4.6 | `claude-sonnet-4.6` | $3.00 | $15.00 | Vision, 200K ctx, tool-use (default) |
-| Claude Sonnet 4.5 | `claude-sonnet-4.5` | $3.00 | $15.00 | Vision, 200K ctx |
-| Claude Sonnet 4 | `claude-sonnet-4` | $3.00 | $15.00 | Vision, 200K ctx |
-| Claude Haiku 4.5 | `claude-haiku-4.5` | $0.80 | $4.00 | Vision, 200K ctx, fastest |
-
-#### Nova
-
-| Model | ID | Input ($/1M) | Output ($/1M) | Features |
-|-------|-----|-------------|--------------|----------|
-| Nova Premier | `nova-premier` | $2.50 | $10.00 | Best Nova, complex tasks |
-| Nova Pro | `nova-pro` | $0.80 | $3.20 | Vision, reasoning, balanced |
-| Nova Lite | `nova-lite` | $0.06 | $0.24 | Vision, fast, budget |
-| Nova 2 Lite | `nova-2-lite` | $0.04 | $0.16 | Vision, new generation |
-| Nova Micro | `nova-micro` | $0.035 | $0.14 | Text-only, cheapest |
-
-::: tip Model IDs use dot notation
-Premium model IDs use dots (`claude-sonnet-4.6`), unlike the credit-based endpoint which uses dashes (`claude-sonnet-4-6`). Use the exact ID from the table above.
-:::
-
-::: warning Token-Based Billing
-Premium models use token-based billing, meaning costs are calculated per-token after generation completes. The `billing.cost_breakdown` field in the response provides exact input/output token counts and the resulting USD charge in `cost_usd`. A minimum of 1 credit-equivalent is deducted per request.
-
-`usd_charged` is what actually left your **wallet**: it is `0` while the request is covered by
-included credits (`method: "credits"`) and equals the operation price once credits run out
-(`method: "wallet"`). `cost_breakdown.cost_usd` is the token cost either way — read that one to
-attribute spend per request.
-:::
+Billing is the per-1M-token USD rate from the [chat models](#chat-models) table, applied to your actual input and
+output token counts. The amount charged is returned as `cost_usd`, and `billing.legs` shows the split.
 
 ### Response
 
 ```json
 {
-  "id": "chatcmpl-fh-xyz789",
+  "id": "chatcmpl-fh-gpt-5.6-terra",
   "object": "chat.completion",
-  "created": 1719849600,
-  "model": "claude-sonnet-4.6",
+  "model": "gpt-5.6-terra",
+  "cost_usd": 0.000134,
+  "currency": "USD",
   "billing": {
+    "cost_usd": 0.000134,
     "method": "wallet",
-    "usd_charged": 2,
-    "usd_charged": 0,
-    "cost_breakdown": {
-      "input_tokens": 150,
-      "output_tokens": 500,
-      "total_tokens": 650,
-      "cost_usd": 0.011925
-    }
+    "legs": [
+      { "leg": "tokens_in", "unit": "per_1m_tokens", "quantity": 7, "rate_usd": 2.0, "amount_usd": 0.000014 },
+      { "leg": "tokens_out", "unit": "per_1m_tokens", "quantity": 10, "rate_usd": 12.0, "amount_usd": 0.00012 }
+    ]
   },
   "choices": [
     {
       "index": 0,
-      "message": {
-        "role": "assistant",
-        "content": "Here is a detailed analysis of the architectural patterns used in your codebase..."
-      },
+      "message": { "role": "assistant", "content": "Hi! How can I help?" },
       "finish_reason": "stop"
     }
   ],
-  "usage": {
-    "input_tokens": 150,
-    "output_tokens": 500,
-    "total_tokens": 650
-  }
+  "usage": { "prompt_tokens": 7, "completion_tokens": 10, "total_tokens": 17 }
 }
 ```
 
@@ -214,31 +228,45 @@ attribute spend per request.
 
 ## Streaming
 
-::: danger The chat endpoints do not stream
-Neither `/v1/ai/chat/completions` nor `/v1/ai/chat/claude` streams. Both return
-one complete JSON body. `stream: true` on the OpenAI-compatible endpoint is
-accepted and then ignored — you will receive an ordinary `chat.completion`
-response, **not** an SSE stream, and there is no `chat.completion.chunk` object
-anywhere in this API.
+### Streaming chat completions
 
-The only streaming endpoint is **`POST /v1/ai/agent/stream`**, documented below.
-:::
+Set `stream: true` on `POST /v1/ai/chat/completions`. The response is a Server-Sent Events stream in the
+OpenAI `chat.completion.chunk` format. The last content chunk is followed by a usage chunk (empty `choices`,
+with `usage`, `billing` and `cost_usd`), then `data: [DONE]`.
+
+```bash
+curl -N -X POST "https://apis.fotohub.app/v1/ai/chat/completions" \
+  -H "Authorization: Bearer $FOTOHUB_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model": "gpt-5.6-luna", "stream": true, "messages": [{"role": "user", "content": "Hi"}]}'
+```
+
+```
+data: {"object":"chat.completion.chunk","model":"gpt-5.6-luna","choices":[{"index":0,"delta":{"content":"Hi"},"finish_reason":null}]}
+
+data: {"object":"chat.completion.chunk","model":"gpt-5.6-luna","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+
+data: {"object":"chat.completion.chunk","model":"gpt-5.6-luna","choices":[],"usage":{"prompt_tokens":7,"completion_tokens":12,"total_tokens":19},"cost_usd":0.000015,"currency":"USD"}
+
+data: [DONE]
+```
+
+The OpenAI SDKs consume this stream directly with `stream=True` / `stream: true`.
 
 ### POST /v1/ai/agent/stream
 
 The streaming twin of `POST /v1/ai/agent`. Same request contract, same billing,
-same single-turn semantics — the caller still drives each round of tool use. The
+same single-turn semantics, so the caller still drives each round of tool use. The
 difference is that the assistant turn arrives as SSE frames instead of one JSON
 body, so a CLI can render text as it is produced.
 
-**Models** (a subset of the premium catalog — only models supporting tool-use):
-`claude-sonnet-4.6` (default), `claude-sonnet-4.5`, `claude-sonnet-4`,
-`claude-haiku-4.5`. An unlisted ID returns `400`.
+**Models:** any of the [chat models](#chat-models). The default is `gpt-5.6-terra`. An unlisted ID returns `400`.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `messages` | array | **Yes** | Conversation so far. Empty or missing returns `400`. |
-| `model` | string | No | One of the four IDs above. Default `claude-sonnet-4.6`. |
+| `messages` | array | One of `messages` or `task` | Conversation so far. |
+| `task` | string | One of `messages` or `task` | A single prompt string, as a shortcut for one user message. |
+| `model` | string | No | One of the chat models. Default `gpt-5.6-terra`. |
 | `tools` | array | No | Tool definitions. Must be a list if present, else `400`. |
 
 Authentication is checked **before** the stream opens, so an invalid key is a
@@ -264,7 +292,7 @@ data: {"type":"text_delta","text":" the weather."}
 
 data: {"type":"tool_use","id":"toolu_01A","name":"get_weather","input":{"city":"Warsaw"}}
 
-data: {"type":"done","stop_reason":"tool_use","usage":{"input_tokens":150,"output_tokens":48,"total_tokens":198},"billing":{"method":"credits","usd_charged":2,"usd_charged":0}}
+data: {"type":"done","stop_reason":"tool_use","usage":{"input_tokens":150,"output_tokens":48,"total_tokens":198},"billing":{"cost_usd":0.000134,"currency":"USD","method":"wallet"},"cost_usd":0.000134}
 
 data: [DONE]
 ```
@@ -290,7 +318,7 @@ headers = {
     "Content-Type": "application/json"
 }
 payload = {
-    "model": "claude-sonnet-4.6",
+    "model": "gpt-5.6-terra",
     "messages": [{"role": "user", "content": "Explain quantum computing"}],
 }
 
@@ -315,8 +343,8 @@ for line in response.iter_lines():
         print(f"\n[tool] {frame['name']}({frame['input']})")
     elif frame["type"] == "done":
         print(f"\nstop_reason={frame['stop_reason']} "
-              f"credits={frame['billing']['usd_charged']} "
-              f"usd={frame['billing']['usd_charged']}")
+              f"cost=${frame['billing']['cost_usd']} "
+              f"usd={frame['billing']['cost_usd']}")
     elif frame["type"] == "error":
         raise RuntimeError(frame["message"])
 ```
@@ -329,7 +357,7 @@ const response = await fetch("https://apis.fotohub.app/v1/ai/agent/stream", {
     "Content-Type": "application/json",
   },
   body: JSON.stringify({
-    model: "claude-sonnet-4.6",
+    model: "gpt-5.6-terra",
     messages: [{ role: "user", content: "Explain quantum computing" }],
   }),
 });
@@ -383,7 +411,7 @@ import (
 
 func main() {
 	payload := map[string]interface{}{
-		"model":    "claude-sonnet-4.6",
+		"model":    "gpt-5.6-terra",
 		"messages": []map[string]string{{"role": "user", "content": "Explain quantum computing"}},
 	}
 	body, _ := json.Marshal(payload)
@@ -440,7 +468,7 @@ curl -X POST "https://apis.fotohub.app/v1/ai/agent/stream" \
   -H "Content-Type: application/json" \
   -N \
   -d '{
-    "model": "claude-sonnet-4.6",
+    "model": "gpt-5.6-terra",
     "messages": [
       {"role": "user", "content": "Explain quantum computing"}
     ]
@@ -465,7 +493,7 @@ Tokens are the fundamental unit of text processing for LLMs. A token is approxim
 - Exact cost and remaining balance are returned in the `billing` object
 
 ::: tip Estimating Costs
-A typical conversational exchange (100-word prompt, 200-word response) uses approximately 75 input tokens + 150 output tokens = 225 total tokens. On `gemini-flash` that costs ~$0.00003; on `claude-sonnet-4.6` it works out to roughly $0.0037.
+A typical conversational exchange (100-word prompt, 200-word response) uses approximately 75 input tokens + 150 output tokens = 225 total tokens. On `gpt-5.6-luna` that costs about $0.000195; on `gpt-5.6-terra` about $0.00195.
 :::
 
 ---
@@ -486,7 +514,7 @@ headers = {
 }
 
 response = requests.post(url, json={
-    "model": "gemini-flash",
+    "model": "gpt-5.6-luna",
     "messages": [
         {"role": "user", "content": "What is the capital of France?"}
     ],
@@ -497,7 +525,7 @@ response = requests.post(url, json={
 data = response.json()
 print(data["choices"][0]["message"]["content"])
 print(f"Tokens used: {data['usage']['total_tokens']}")
-print(f"Credits used: {data['usd_charged']}")
+print(f"Cost (USD): {data['cost_usd']}")
 ```
 
 ```typescript [TypeScript]
@@ -508,7 +536,7 @@ const response = await fetch("https://apis.fotohub.app/v1/ai/chat/completions", 
     "Content-Type": "application/json",
   },
   body: JSON.stringify({
-    model: "gemini-flash",
+    model: "gpt-5.6-luna",
     messages: [
       { role: "user", content: "What is the capital of France?" }
     ],
@@ -520,7 +548,7 @@ const response = await fetch("https://apis.fotohub.app/v1/ai/chat/completions", 
 const data = await response.json();
 console.log(data.choices[0].message.content);
 console.log(`Tokens used: ${data.usage.total_tokens}`);
-console.log(`Credits used: ${data.usd_charged}`);
+console.log(`Cost (USD): ${data.cost_usd}`);
 ```
 
 ```go [Go]
@@ -536,7 +564,7 @@ import (
 
 func main() {
 	payload := map[string]interface{}{
-		"model":       "gemini-flash",
+		"model":       "gpt-5.6-luna",
 		"messages":    []map[string]string{{"role": "user", "content": "What is the capital of France?"}},
 		"temperature": 0.3,
 		"max_tokens":  256,
@@ -574,7 +602,7 @@ curl -X POST "https://apis.fotohub.app/v1/ai/chat/completions" \
   -H "Authorization: Bearer fh_live_your_api_key" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "gemini-flash",
+    "model": "gpt-5.6-luna",
     "messages": [
       {"role": "user", "content": "What is the capital of France?"}
     ],
@@ -609,7 +637,7 @@ messages = [
 ]
 
 response = requests.post(url, json={
-    "model": "gemini-pro",
+    "model": "gpt-5.6-terra",
     "messages": messages,
     "temperature": 0.5,
     "max_tokens": 512
@@ -624,7 +652,7 @@ messages.append(data["choices"][0]["message"])
 # Continue the conversation
 messages.append({"role": "user", "content": "Now show me how to write to a file"})
 response = requests.post(url, json={
-    "model": "gemini-pro",
+    "model": "gpt-5.6-terra",
     "messages": messages,
     "temperature": 0.5,
     "max_tokens": 512
@@ -657,7 +685,7 @@ let response = await fetch(url, {
   method: "POST",
   headers,
   body: JSON.stringify({
-    model: "gemini-pro",
+    model: "gpt-5.6-terra",
     messages,
     temperature: 0.5,
     max_tokens: 512,
@@ -675,7 +703,7 @@ response = await fetch(url, {
   method: "POST",
   headers,
   body: JSON.stringify({
-    model: "gemini-pro",
+    model: "gpt-5.6-terra",
     messages,
     temperature: 0.5,
     max_tokens: 512,
@@ -711,7 +739,7 @@ type ChatRequest struct {
 
 func chat(messages []Message) (string, error) {
 	payload := ChatRequest{
-		Model:       "gemini-pro",
+		Model:       "gpt-5.6-terra",
 		Messages:    messages,
 		Temperature: 0.5,
 		MaxTokens:   512,
@@ -762,7 +790,7 @@ curl -X POST "https://apis.fotohub.app/v1/ai/chat/completions" \
   -H "Authorization: Bearer fh_live_your_api_key" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "gemini-pro",
+    "model": "gpt-5.6-terra",
     "messages": [
       {"role": "system", "content": "You are a helpful coding assistant."},
       {"role": "user", "content": "How do I read a file in Python?"},
@@ -776,7 +804,7 @@ curl -X POST "https://apis.fotohub.app/v1/ai/chat/completions" \
 
 :::
 
-### Premium Usage -- Claude with System Prompt
+### Token-based chat with a system prompt
 
 Use the premium endpoint for token-based billing with precise cost control. The `system` parameter is passed separately from messages.
 
@@ -792,7 +820,7 @@ headers = {
 }
 
 response = requests.post(url, json={
-    "model": "claude-sonnet-4.6",
+    "model": "gpt-5.6-terra",
     "system": """You are a senior software architect. Provide detailed,
 production-ready advice. Include code examples when relevant.
 Consider scalability, maintainability, and security in all recommendations.""",
@@ -813,7 +841,7 @@ print(f"Method: {billing['method']}")
 print(f"Input tokens: {billing['cost_breakdown']['input_tokens']}")
 print(f"Output tokens: {billing['cost_breakdown']['output_tokens']}")
 print(f"Token cost: {billing['cost_breakdown']['cost_usd']} USD")
-print(f"Wallet charge: {billing['usd_charged']} USD")  # 0 while covered by credits
+print(f"Wallet charge: {billing['cost_usd']} USD")
 ```
 
 ```typescript [TypeScript]
@@ -824,7 +852,7 @@ const response = await fetch("https://apis.fotohub.app/v1/ai/chat/claude", {
     "Content-Type": "application/json",
   },
   body: JSON.stringify({
-    model: "claude-sonnet-4.6",
+    model: "gpt-5.6-terra",
     system: `You are a senior software architect. Provide detailed,
 production-ready advice. Include code examples when relevant.
 Consider scalability, maintainability, and security.`,
@@ -846,7 +874,7 @@ console.log(`Method: ${billing.method}`);
 console.log(`Input tokens: ${billing.cost_breakdown.input_tokens}`);
 console.log(`Output tokens: ${billing.cost_breakdown.output_tokens}`);
 console.log(`Token cost: ${billing.cost_breakdown.cost_usd} USD`);
-console.log(`Wallet charge: ${billing.usd_charged} USD`); // 0 while covered by credits
+console.log(`Wallet charge: ${billing.cost_usd} USD`);
 ```
 
 ```go [Go]
@@ -862,7 +890,7 @@ import (
 
 func main() {
 	payload := map[string]interface{}{
-		"model":  "claude-sonnet-4.6",
+		"model":  "gpt-5.6-terra",
 		"system": "You are a senior software architect. Provide detailed, production-ready advice. Include code examples when relevant. Consider scalability, maintainability, and security.",
 		"messages": []map[string]string{
 			{"role": "user", "content": "Design a rate limiting system for a REST API that handles 10K req/s"},
@@ -898,7 +926,7 @@ func main() {
 	fmt.Printf("Input tokens: %.0f\n", breakdown["input_tokens"])
 	fmt.Printf("Output tokens: %.0f\n", breakdown["output_tokens"])
 	fmt.Printf("Token cost: %v USD\n", breakdown["cost_usd"])
-	fmt.Printf("Wallet charge: %v USD\n", billing["usd_charged"]) // 0 while covered by credits
+	fmt.Printf("Wallet charge: %v USD\n", billing["cost_usd"])
 }
 ```
 
@@ -907,7 +935,7 @@ curl -X POST "https://apis.fotohub.app/v1/ai/chat/claude" \
   -H "Authorization: Bearer fh_live_your_api_key" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "claude-sonnet-4.6",
+    "model": "gpt-5.6-terra",
     "system": "You are a senior software architect. Provide production-ready advice.",
     "messages": [
       {"role": "user", "content": "Design a rate limiting system for a REST API"}
@@ -921,7 +949,7 @@ curl -X POST "https://apis.fotohub.app/v1/ai/chat/claude" \
 
 ### Vision -- Analyzing Images
 
-Send images to vision-capable models by passing a content array with both text and image URL objects. Supported on Claude, GPT, Nova Lite/Pro, and Gemini models.
+Send images to vision-capable models by passing a content array with both text and image URL objects. Supported on the GPT-5.6 and GPT-5.4 chat models.
 
 ::: code-group
 
@@ -935,7 +963,7 @@ headers = {
 }
 
 response = requests.post(url, json={
-    "model": "gpt-4o",
+    "model": "gpt-5.4",
     "messages": [
         {
             "role": "user",
@@ -955,7 +983,7 @@ response = requests.post(url, json={
 
 data = response.json()
 print(data["choices"][0]["message"]["content"])
-print(f"Credits used: {data['usd_charged']}")
+print(f"Cost (USD): {data['cost_usd']}")
 ```
 
 ```typescript [TypeScript]
@@ -966,7 +994,7 @@ const response = await fetch("https://apis.fotohub.app/v1/ai/chat/completions", 
     "Content-Type": "application/json",
   },
   body: JSON.stringify({
-    model: "gpt-4o",
+    model: "gpt-5.4",
     messages: [
       {
         role: "user",
@@ -987,7 +1015,7 @@ const response = await fetch("https://apis.fotohub.app/v1/ai/chat/completions", 
 
 const data = await response.json();
 console.log(data.choices[0].message.content);
-console.log(`Credits used: ${data.usd_charged}`);
+console.log(`Cost (USD): ${data.cost_usd}`);
 ```
 
 ```go [Go]
@@ -1003,7 +1031,7 @@ import (
 
 func main() {
 	payload := map[string]interface{}{
-		"model": "gpt-4o",
+		"model": "gpt-5.4",
 		"messages": []map[string]interface{}{
 			{
 				"role": "user",
@@ -1039,7 +1067,7 @@ func main() {
 	choices := data["choices"].([]interface{})
 	message := choices[0].(map[string]interface{})["message"].(map[string]interface{})
 	fmt.Println(message["content"])
-	fmt.Printf("Credits used: %.0f\n", data["usd_charged"])
+	fmt.Printf("Cost (USD): %.6f\n", data["cost_usd"])
 }
 ```
 
@@ -1048,7 +1076,7 @@ curl -X POST "https://apis.fotohub.app/v1/ai/chat/completions" \
   -H "Authorization: Bearer fh_live_your_api_key" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "gpt-4o",
+    "model": "gpt-5.4",
     "messages": [
       {
         "role": "user",
@@ -1065,10 +1093,10 @@ curl -X POST "https://apis.fotohub.app/v1/ai/chat/completions" \
 :::
 
 ::: tip Vision-Capable Models
-The following models support image input. On `/v1/ai/chat/completions`: `gpt-4o`, `claude-sonnet`, `gemini-pro`, `gemini-flash`. On the token-billed `/v1/ai/chat/claude` endpoint: `claude-sonnet-4.6`, `claude-sonnet-4.5`, `claude-sonnet-4`, `claude-haiku-4.5`, `nova-pro`, `nova-lite`, `nova-2-lite`.
+Image input is accepted on the chat models. The examples above use `gpt-5.6-terra`.
 :::
 
-### Budget-Friendly with Nova
+### Budget-friendly with GPT-5.6 Luna
 
 ::: code-group
 
@@ -1081,10 +1109,10 @@ headers = {
     "Content-Type": "application/json"
 }
 
-# Nova Micro — ultra-budget option for simple tasks
+# GPT-5.6 Luna: cheapest option for simple tasks
 # With margin: $0.0525 per 1M input tokens, $0.21 per 1M output tokens
 response = requests.post(url, json={
-    "model": "nova-micro",
+    "model": "gpt-5.6-luna",
     "messages": [
         {"role": "user", "content": "Classify this review as positive/negative: 'Great product, fast shipping!'"}
     ],
@@ -1098,7 +1126,7 @@ print(f"Cost: {data['billing']['cost_breakdown']['cost_usd']} USD")  # ~$0.00000
 ```
 
 ```typescript [TypeScript]
-// Nova Micro — ultra-budget: $0.0525 per 1M input tokens, $0.21 per 1M output (incl. margin)
+// GPT-5.6 Luna: $0.20 per 1M input tokens, $1.20 per 1M output
 const response = await fetch("https://apis.fotohub.app/v1/ai/chat/claude", {
   method: "POST",
   headers: {
@@ -1106,7 +1134,7 @@ const response = await fetch("https://apis.fotohub.app/v1/ai/chat/claude", {
     "Content-Type": "application/json",
   },
   body: JSON.stringify({
-    model: "nova-micro",
+    model: "gpt-5.6-luna",
     messages: [
       { role: "user", content: "Classify this review as positive/negative: 'Great product, fast shipping!'" }
     ],
@@ -1132,9 +1160,9 @@ import (
 )
 
 func main() {
-	// Nova Micro — ultra-budget for classification, extraction, simple tasks
+	// GPT-5.6 Luna: for classification, extraction, simple tasks
 	payload := map[string]interface{}{
-		"model": "nova-micro",
+		"model": "gpt-5.6-luna",
 		"messages": []map[string]string{
 			{"role": "user", "content": "Classify this review as positive/negative: 'Great product, fast shipping!'"},
 		},
@@ -1172,7 +1200,7 @@ curl -X POST "https://apis.fotohub.app/v1/ai/chat/claude" \
   -H "Authorization: Bearer fh_live_your_api_key" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "nova-micro",
+    "model": "gpt-5.6-luna",
     "messages": [
       {"role": "user", "content": "Classify: positive or negative? Great product!"}
     ],
@@ -1202,7 +1230,7 @@ client = OpenAI(
 
 # Use exactly like the OpenAI API
 response = client.chat.completions.create(
-    model="gemini-flash",          # Any FOTOhub model ID
+    model="gpt-5.6-luna",          # Any FOTOhub model ID
     messages=[
         {"role": "system", "content": "You are a helpful assistant."},
         {"role": "user", "content": "Explain REST APIs in 3 sentences."}
@@ -1228,7 +1256,7 @@ const client = new OpenAI({
 
 // Use exactly like the OpenAI API
 const response = await client.chat.completions.create({
-  model: "gemini-flash",          // Any FOTOhub model ID
+  model: "gpt-5.6-luna",          // Any FOTOhub model ID
   messages: [
     { role: "system", content: "You are a helpful assistant." },
     { role: "user", content: "Explain REST APIs in 3 sentences." },
@@ -1258,7 +1286,7 @@ import (
 // For Go, use github.com/sashabaranov/go-openai or plain HTTP:
 func main() {
 	payload := map[string]interface{}{
-		"model": "gemini-flash",
+		"model": "gpt-5.6-luna",
 		"messages": []map[string]string{
 			{"role": "system", "content": "You are a helpful assistant."},
 			{"role": "user", "content": "Explain REST APIs in 3 sentences."},
@@ -1292,7 +1320,7 @@ curl -X POST "https://apis.fotohub.app/v1/ai/chat/completions" \
   -H "Authorization: Bearer fh_live_your_api_key" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "gemini-flash",
+    "model": "gpt-5.6-luna",
     "messages": [
       {"role": "system", "content": "You are a helpful assistant."},
       {"role": "user", "content": "Explain REST APIs in 3 sentences."}
@@ -1308,14 +1336,10 @@ curl -X POST "https://apis.fotohub.app/v1/ai/chat/completions" \
 To migrate existing OpenAI integrations to FOTOhub:
 1. Change `base_url` / `baseURL` to `https://apis.fotohub.app/v1/ai`
 2. Replace your OpenAI API key with your FOTOhub key (`fh_live_...`)
-3. Optionally change the `model` parameter to a FOTOhub model ID (or keep `gpt-4o` -- it works)
+3. Optionally change the `model` parameter to a FOTOhub model ID (`gpt-4o` still works: it is served and billed as `gpt-5.4`)
 
-All standard OpenAI parameters are **accepted** — your existing request bodies
-will not error. Only `model` and `messages` change the result, however:
-`temperature`, `max_tokens`, `stream`, `top_p`, `frequency_penalty` and
-`presence_penalty` are ignored. If your integration depends on sampling
-parameters or on streaming, migrate to `/v1/ai/chat/claude` or
-`/v1/ai/agent/stream` rather than the compatibility shim.
+Standard OpenAI request bodies work as they are, including `stream` and `tools`. Model IDs outside the
+[chat models](#chat-models) list return `400` with `model_not_available`, so replace any `claude-*`, `nova-*` or other provider IDs.
 :::
 
 ---

@@ -86,7 +86,7 @@ Returns a full analytics snapshot for the authenticated user covering the specif
   ],
   "top_models": [
     { "model_id": "seedream-5-0-260128", "count": 1800, "usd_charged": 10.80 },
-    { "model_id": "claude-sonnet-4-6", "count": 900, "usd_charged": 6.30 },
+    { "model_id": "gpt-5.6-terra", "count": 900, "usd_charged": 6.30 },
     { "model_id": "seedance-2-0-pro", "count": 380, "usd_charged": 9.12 },
     { "model_id": "flux-2-pro", "count": 220, "usd_charged": 6.60 },
     { "model_id": "music-minimax", "count": 150, "usd_charged": 2.25 }
@@ -288,7 +288,7 @@ Use the usage analytics to identify your highest-cost models. Typical unit costs
 | Image Generation | `gpt-image-1` | $0.040/image |
 | Video Generation | `seedance-2-0-pro` (5s) | $0.240/clip |
 | Video Generation | `kling-v2-1` (5s) | $0.130/clip |
-| Chat (Claude) | `claude-sonnet-4-6` | $0.003/1K tokens in |
+| Chat | `gpt-5.6-terra` | $0.002/1K tokens in |
 | Audio/Music | `music-minimax` (30s) | $0.015/generation |
 | 3D Generation | `fh-3d-pro` | $0.120/model |
 | Lip-Sync | `musetalk` (5s video) | $0.080/video |

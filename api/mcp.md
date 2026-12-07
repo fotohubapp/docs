@@ -230,7 +230,7 @@ Image/video post-processing — background follow-ups, restoration, and video fi
 
 | Tool Name | Description | Parameters |
 |-----------|-------------|------------|
-| `chat_completion` | LLM chat completion (Claude- and Nova-class models only) | `prompt`, `model`, `system_prompt`, `max_tokens`, `temperature` |
+| `chat_completion` | LLM chat completion (GPT-5.6 and GPT-5.4 chat models) | `prompt`, `model`, `system_prompt`, `max_tokens`, `temperature` |
 | `translate_text` | Translate text between languages | `text`, `target_language`, `source_language` |
 | `gabriel_route` | Smart intent classifier for prompt routing | `prompt` |
 
@@ -1199,12 +1199,12 @@ Check a UGC render's progress and what it has cost so far.
 
 #### `chat_completion`
 
-Get an AI chat completion from a Claude- or Nova-class model. GPT, Gemini, and DeepSeek model ids are **not** accepted on this route — passing one is rejected with 400.
+Get an AI chat completion from one of the FOTOhub chat models: `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-5.4`, `gpt-5.4-mini`. Claude and Nova ids are no longer available.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `prompt` | `string` | Yes | — | The user message |
-| `model` | `string` | No | `claude-haiku-4.5` | `claude-sonnet-4.6`, `claude-sonnet-4.5`, `claude-sonnet-4`, `claude-haiku-4.5`, `nova-pro`, `nova-lite`, `nova-micro`, `nova-premier`, `nova-2-lite` |
+| `model` | `string` | No | `gpt-5.6-luna` | One of the chat models above |
 | `system_prompt` | `string` | No | `""` | System prompt for context |
 | `max_tokens` | `integer` | No | `2048` | Maximum tokens to generate |
 | `temperature` | `float` | No | `0.7` | Sampling temperature: 0.0-2.0 |
@@ -1226,7 +1226,7 @@ resp = httpx.post(
             "name": "chat_completion",
             "arguments": {
                 "prompt": "Explain quantum computing in 3 sentences",
-                "model": "claude-haiku-4.5",
+                "model": "gpt-5.6-luna",
                 "temperature": 0.5
             }
         }
@@ -1249,7 +1249,7 @@ const resp = await fetch("https://apis.fotohub.app/mcp/", {
       name: "chat_completion",
       arguments: {
         prompt: "Explain quantum computing in 3 sentences",
-        model: "claude-haiku-4.5",
+        model: "gpt-5.6-luna",
         temperature: 0.5
       }
     }
@@ -1267,7 +1267,7 @@ body, _ := json.Marshal(map[string]any{
         "name": "chat_completion",
         "arguments": map[string]any{
             "prompt":      "Explain quantum computing in 3 sentences",
-            "model":       "claude-haiku-4.5",
+            "model":       "gpt-5.6-luna",
             "temperature": 0.5,
         },
     },
@@ -1294,7 +1294,7 @@ curl -X POST https://apis.fotohub.app/mcp/ \
       "name": "chat_completion",
       "arguments": {
         "prompt": "Explain quantum computing in 3 sentences",
-        "model": "claude-haiku-4.5",
+        "model": "gpt-5.6-luna",
         "temperature": 0.5
       }
     }
@@ -1847,12 +1847,12 @@ Both Cursor and Windsurf support MCP natively. After adding the server, FOTOhub 
 
 ## Chat-Live Client (External MCP Servers)
 
-FOTOhub Chat-Live allows users to connect their own external MCP servers, giving the AI assistant access to third-party tools alongside built-in FOTOhub capabilities. The system uses a Claude `tool_use` loop with a maximum of 5 rounds per message.
+FOTOhub Chat-Live allows users to connect their own external MCP servers, giving the AI assistant access to third-party tools alongside built-in FOTOhub capabilities. The system uses an LLM tool-use loop with a maximum of 5 rounds per message.
 
 ### Architecture
 
 ```
-User Message → Chat-Live → Claude (tool_use loop)
+User Message → Chat-Live → LLM (tool_use loop)
                               ↓ tool_use
                          MCP Manager → External Server
                               ↓ result
@@ -1965,7 +1965,7 @@ Removes the server and its stored credentials from Vault.
 When a user sends a chat message with `mcpEnabled: true`, Chat-Live:
 
 1. **Collects tools** — fetches all discovered tools from the user's registered external MCP servers
-2. **Formats for the model** — converts MCP tool schemas to Claude's `tool_use` format (Chat-Live's tool-calling loop runs on a Claude model regardless of which model answers elsewhere in the app)
+2. **Formats for the model** — converts MCP tool schemas to the model's `tool_use` format
 3. **Sends to LLM** — includes tools in the model request alongside the user message
 4. **Executes tool calls** — if the LLM responds with `tool_use`, Chat-Live connects to the appropriate external MCP server and calls the tool
 5. **Returns result** — feeds the tool result back to the LLM for the next round
@@ -1984,7 +1984,7 @@ data: {"type": "mcp_tool_result", "server": "my-tools", "tool": "search", "resul
 
 data: {"type": "delta", "content": "Based on the search results..."}
 
-data: {"type": "done", "credits_used": 0.000045, "input_tokens": 512, "output_tokens": 128, "model": "claude-haiku-4.5"}
+data: {"type": "done", "credits_used": 0.000045, "input_tokens": 512, "output_tokens": 128, "model": "gpt-5.6-luna"}
 
 data: [DONE]
 ```

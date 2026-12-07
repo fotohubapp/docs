@@ -207,16 +207,16 @@ curl -X POST https://apis.fotohub.app/v1/ai/generate/video \
 
 ## Chat Completion
 
-### Claude Sonnet 4 (Streaming)
+### GPT-5.6 Terra (streaming)
 
-Cost: **$0.003 / 1K input tokens**, **$0.015 / 1K output tokens**.
+Cost: **$0.002 / 1K input tokens**, **$0.012 / 1K output tokens**.
 
 ```bash
 curl -X POST https://apis.fotohub.app/v1/ai/chat/completions \
   -H "Authorization: Bearer fh_live_your_api_key" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "claude-sonnet-4-6",
+    "model": "gpt-5.6-terra",
     "messages": [
       {"role": "system", "content": "You are a senior Python engineer specializing in async code."},
       {"role": "user", "content": "Write a FastAPI endpoint that validates HMAC-SHA256 webhook signatures"}
@@ -226,16 +226,16 @@ curl -X POST https://apis.fotohub.app/v1/ai/chat/completions \
   }'
 ```
 
-### Gemini 2.0 Flash (Fast + Cheap)
+### GPT-5.6 Luna (fast and cheap)
 
-Cost: **$0.000075 / 1K input tokens**.
+Cost: **$0.0002 / 1K input tokens**, **$0.0012 / 1K output tokens**.
 
 ```bash
 curl -X POST https://apis.fotohub.app/v1/ai/chat/completions \
   -H "Authorization: Bearer fh_live_your_api_key" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "gemini-2-0-flash",
+    "model": "gpt-5.6-luna",
     "messages": [
       {"role": "user", "content": "Summarize the key benefits of a prepaid API billing model vs subscription credits"}
     ],

@@ -9,7 +9,7 @@ FOTOhub consolidates dozens of AI providers into a single REST API with unified 
 | **Video Generation** | Text-to-video, image-to-video, video extension | Veo 3, Sora 2, Kling, WAN, Seedance, Hailuo |
 | **Music & Audio** | Music generation, sound effects, audio-to-audio | IDA Music, MiniMax |
 | **3D Generation** | Image-to-3D, text-to-3D, GLB/OBJ/STL export | FH Lite 3D, FH Pro 3D |
-| **Chat & Text** | Completions, reasoning, summarization | Claude, GPT-4o, Gemini, DeepSeek |
+| **Chat & Text** | Completions, reasoning, summarization | GPT-5.6 Sol, Terra and Luna, GPT-5.4 |
 | **Analysis & Vision** | Image analysis, OCR, captioning | Multi-modal LLMs |
 | **Text-to-Speech** | Voice synthesis, voice cloning | IDA Voice |
 | **Speech-to-Text** | Transcription, translation | Whisper variants |
@@ -210,7 +210,7 @@ import requests
 res = requests.post(
     'https://apis.fotohub.app/v1/ai/chat/completions',
     headers={'Authorization': 'Bearer fh_live_your_api_key'},
-    json={"model": "gpt-4o", "messages": [{"role": "user", "content": "hello"}]}
+    json={"model": "gpt-5.4", "messages": [{"role": "user", "content": "hello"}]}
 )
 print(res.json())
 ```
@@ -219,14 +219,14 @@ print(res.json())
 const res = await fetch('https://apis.fotohub.app/v1/ai/chat/completions', {
   method: 'POST',
   headers: { 'Authorization': 'Bearer fh_live_your_api_key', 'Content-Type': 'application/json' },
-  body: JSON.stringify({"model": "gpt-4o", "messages": [{"role": "user", "content": "hello"}]})
+  body: JSON.stringify({"model": "gpt-5.4", "messages": [{"role": "user", "content": "hello"}]})
 });
 console.log(await res.json());
 ```
 
 ```go [Go]
 // Go implementation for 3. Chat Completion
-req, _ := http.NewRequest("POST", "https://apis.fotohub.app/v1/ai/chat/completions", bytes.NewBuffer([]byte(`{"model": "gpt-4o", "messages": [{"role": "user", "content": "hello"}]}`)));
+req, _ := http.NewRequest("POST", "https://apis.fotohub.app/v1/ai/chat/completions", bytes.NewBuffer([]byte(`{"model": "gpt-5.4", "messages": [{"role": "user", "content": "hello"}]}`)));
 req.Header.Set("Authorization", "Bearer fh_live_your_api_key");
 req.Header.Set("Content-Type", "application/json");
 client := &http.Client{}
@@ -237,7 +237,7 @@ resp, _ := client.Do(req)
 curl -X POST https://apis.fotohub.app/v1/ai/chat/completions \
   -H 'Authorization: Bearer fh_live_your_api_key' \
   -H 'Content-Type: application/json' \
-  -d '{"model": "gpt-4o", "messages": [{"role": "user", "content": "hello"}]}'
+  -d '{"model": "gpt-5.4", "messages": [{"role": "user", "content": "hello"}]}'
 ```
 
 :::
@@ -728,7 +728,7 @@ We recommend implementing an exponential backoff strategy for 429 and 503 errors
 6. **Dead-Letter Queue (DLQ)**: Buffer incoming webhook events to Redis/RabbitMQ/SQS and route failed events to a DLQ for diagnostics and replay.
 7. **Timeout Budgets**: Configure per-service timeout budgets (e.g., 30s for sync images, 300s for polling async video/3D tasks).
 8. **BYOB Destination Setup**: Configure S3/Cloudflare R2 external destinations via `/v1/destinations` to avoid secondary downloads and egress fees.
-9. **Graceful Degradation**: Fall back to secondary models (e.g., Seedream 5.0 to FLUX 2 or Gemini Flash) when primary endpoints experience localized queue spikes.
+9. **Graceful Degradation**: Fall back to secondary models (e.g., Seedream 5.0 to FLUX 2) when primary endpoints experience localized queue spikes.
 10. **Structured Logging & Telemetry**: Log `request_id`, `usd_charged`, and `latency_ms` without logging sensitive customer prompt data or PII.
 11. **Content Moderation Pre-Flight**: Run basic prompt compliance checks locally before dispatching to avoid avoidable 400 validation rejects.
 12. **Region & Network Latency**: Benchmark latency against `eu-central-1` (Frankfurt) and consider peering or co-locating compute workloads.
@@ -740,7 +740,7 @@ We recommend implementing an exponential backoff strategy for 429 and 503 errors
 
 - **[Image Generation](/api/image-generation)** — Generate photorealistic imagery with FLUX.1, Seedream 5.0, and Imagen 3.
 - **[Video Generation](/api/video-generation)** — Create cinematic clips using Seedance 2.0 Pro and Kling v2.1.
-- **[Chat & LLM](/api/chat-llm)** — Integrate Claude 3.5 Sonnet, DeepSeek V3, and Gemini 2.0 with tool calling.
+- **[Chat & LLM](/api/chat-llm)** — Integrate GPT-5.6 and GPT-5.4 chat models with streaming and tool calling.
 - **[Audio & Speech](/api/music-audio)** — Synthesize background scores, Foley sound effects, and multilingual TTS.
 - **[3D Generation](/api/3d-generation)** — Convert 2D photos into watertight textured GLB and Apple AR USDZ meshes.
 - **[Cloud Compute](/api/cloud-computing)** — Provision dedicated NVIDIA A10G/T4 GPU instances and Firecracker sandboxes.

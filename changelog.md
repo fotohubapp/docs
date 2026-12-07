@@ -4,6 +4,29 @@ Track new models, features, and improvements to the FOTOhub API.
 
 ---
 
+## December 2026
+
+### Chat models are now GPT-5.6 and GPT-5.4 <Badge type="warning" text="BREAKING" />
+
+The chat catalog is five models, billed per token:
+
+| Model | ID | Input / output $ per 1M tokens |
+|-------|-----|-------------------------------|
+| GPT-5.6 Sol (most capable) | `gpt-5.6-sol` | 5.00 / 30.00 |
+| GPT-5.6 Terra (balanced) | `gpt-5.6-terra` | 2.00 / 12.00 |
+| GPT-5.6 Luna (fast, cheapest) | `gpt-5.6-luna` | 0.20 / 1.20 |
+| GPT-5.4 | `gpt-5.4` | 2.50 / 15.00 |
+| GPT-5.4 mini | `gpt-5.4-mini` | 0.75 / 4.50 |
+
+- **Removed:** Claude, Nova and every other former chat model. A request with `claude-*` or `nova-*` returns `400` with code `model_not_available` and the list of available models.
+- **`gpt-4o` is redirected.** It is served and billed as `gpt-5.4`. The response `model` is `gpt-5.4`, with `requested_model: "gpt-4o"`. Responses can carry `served_model`, `requested_model` and `model_switch` when a redirect happened.
+- **Streaming and tools.** `POST /v1/ai/chat/completions` now supports `stream: true` (OpenAI `chat.completion.chunk` events, a final usage chunk, then `data: [DONE]`) and `tools` / `tool_choice` (`message.tool_calls`, `finish_reason: "tool_calls"`).
+- **Token-based chat.** `/v1/ai/chat/claude` and `/v1/ai/chat/bedrock` take the same IDs and default to `gpt-5.6-terra`.
+- **Agent.** `/v1/ai/agent` and `/v1/ai/agent/stream` accept either `messages` or a `task` string, and default to `gpt-5.6-terra`.
+- **Photo search.** The embedding endpoints under `/search` (embed, index, index-all, query) are temporarily unavailable and return `503` with `Retry-After`.
+
+---
+
 ## October 2026
 
 ### Confirmed prices, media URL checks, Kling V3 modes and IDA Q Image 2 <Badge type="warning" text="PRICE CHANGE" />

@@ -27,7 +27,7 @@ flowchart TD
     subgraph ANALYSIS ["Stage 3, 4 & 5: Structural & Virality Analysis"]
         E --> F["3. Structural Prosody Analysis<br/>(Acoustic Energy & Pitch Variance)"]
         F --> G["4. Narrative Clip Segmentation<br/>(15s–60s Cohesion Windows)"]
-        G --> H["5. Virality Scoring (B-Score Engine)<br/>(Claude 3.5 / DeepSeek: Hook, Value, Emotion)"]
+        G --> H["5. Virality Scoring (B-Score Engine)<br/>(FOTOhub AI: Hook, Value, Emotion)"]
     end
 
     subgraph CREATIVE_ASSEMBLY ["Stage 6, 7, 8 & 9: Visual & Caption Generation"]
@@ -75,7 +75,7 @@ Shorts cannot simply be random 30-second video slices; they must function as sel
 - **Window Candidate Generation**: Generates 15 to 40 candidate segments per hour of source footage for virality scoring.
 
 ### Step 5: Multi-Dimensional Virality Scoring (B-Score)
-Candidate clips are evaluated by a specialized multi-modal scoring model (combining Claude 3.5 / DeepSeek reasoning with acoustic metrics) against FOTOhub's proprietary **B-Score (Broadcast Virality Score)**:
+Candidate clips are evaluated by a specialized multi-modal scoring model (combining FOTOhub AI reasoning with acoustic metrics) against FOTOhub's proprietary **B-Score (Broadcast Virality Score)**:
 
 $$\text{B-Score} = 0.30 \cdot H + 0.25 \cdot C + 0.20 \cdot E + 0.15 \cdot P + 0.10 \cdot V$$
 
@@ -224,7 +224,7 @@ FOTOhub operates on a **pure USD wallet model** (`wallet.available_usd`). All jo
 | **Ingest Step (`shorts_ingest`)** | $0.05 / request | Container decode & audio extraction | Demuxing and 48kHz audio normalization |
 | **WhisperX Transcribe (`shorts_transcribe`)** | $0.05 / request | Up to 15 min audio | Word-level timestamps and diarization |
 | **Scene Detection (`shorts_detect_scenes`)** | $0.08 / request | Video shot boundary detection | Visual scene transition extraction |
-| **Clip Generation (`shorts_generate_clips`)**| $0.12 / request | AI narrative & virality scoring | Claude 3.5 / DeepSeek B-Score analysis |
+| **Clip Generation (`shorts_generate_clips`)**| $0.12 / request | AI narrative & virality scoring | FOTOhub AI B-Score analysis |
 | **Karaoke Captions (`shorts_captions`)** | $0.05 / request | ASS subtitle track compilation | Word bounce keyframe generation |
 | **Smart Reframe (`shorts_reframe`)** | $0.08 / request | Face tracking & 9:16 viewport crop | YOLOv8 + MediaPipe camera path |
 | **GPU Render (`shorts_render`)** | $0.12 / request | Hardware NVENC video composition | 1080x1920 MP4 export |

@@ -539,8 +539,8 @@ See the [Webhooks Guide](/guides/webhooks) for full integration details.
 Gabriel is free and returns a routing *decision*, not a generation — so the pattern
 is `POST /v1/ai/gabriel` to pick the model, `GET /v1/pricing?model=<id>` to price it,
 then call the generation endpoint yourself. That costs one free round trip and saves
-you from defaulting to `claude-sonnet` for a classification `gemini-flash` does for
-6x less. Skip it when you already know the model — it buys nothing then.
+you from defaulting to `gpt-5.6-terra` for a classification `gpt-5.6-luna` does for
+10x less. Skip it when you already know the model — it buys nothing then.
 
 ### 2. Reuse results instead of regenerating
 
@@ -584,7 +584,7 @@ charge, so fewer retries is less spend.
 
 Review your usage weekly and start with whatever you call most. Note that
 `GET /v1/usage` ranks `topModels` by **call count, not spend** — five `veo-3.1`
-renders outspend a thousand `gemini-flash` calls, so multiply each model's count by
+renders outspend a thousand `gpt-5.6-luna` calls, so multiply each model's count by
 its rate before deciding where to optimise. `latestEvents[].cost` carries the per-call
 amount, and the [console](https://fotohub.app/console/wallet) breaks spend down by
 model directly.
@@ -602,7 +602,7 @@ off `GET /v1/pricing`.
 | Product photo, good default | `seedream-5-0-260128` $0.0315 | `gemini-3-pro-image` $0.134 | 76% |
 | Social video, 5s | `wan2.2-t2v-plus` $0.10 | `veo-3.1-generate-001` $1.00 | 90% |
 | Seedance clip, 5s | `seedance-2-0-mini` $0.38115 (720p) | `seedance-2-5` $1.16523 (720p) | 67% |
-| Chat summary (75 in / 150 out) | `gemini-flash` $0.000398 | `claude-sonnet` $0.002475 | 84% |
+| Chat summary (75 in / 150 out) | `gpt-5.6-luna` $0.000195 | `gpt-5.6-terra` $0.00195 | 90% |
 | TTS, 1000 characters | `tts-google` / `tts-azure` $0.015 | `tts-elevenlabs` $0.03 | 50% |
 | Bulk 100 images | $1.50 on `flux-2-klein-4b` | $16.08 on `imagen-4-ultra` | 91% |
 

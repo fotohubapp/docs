@@ -50,7 +50,7 @@ flowchart TD
         direction TB
         A["Developer API / REST Endpoints"]
         B["Console UI (fotohub.app/console)"]
-        C["AI Agent System (Claude Opus / DeepSeek)"]
+        C["AI Agent System (GPT-5.6)"]
         CLI["FOTOhub CLI Tooling (Python, TS, Go)"]
         SDK["Official SDKs"]
     end

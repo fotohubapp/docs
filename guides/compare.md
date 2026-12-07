@@ -57,12 +57,11 @@ FOTOhub bills at 1:1 pass-through provider pricing with zero platform margin. Se
 Instead of maintaining 5 provider accounts with different SDKs, auth systems, and billing:
 
 ```python
-# Before: 5 SDKs, 5 API keys, 5 billing dashboards
+# Before: separate SDKs, API keys and billing dashboards
 from openai import OpenAI
 from stability_sdk import client as stability
 import replicate
 from elevenlabs import ElevenLabs
-from anthropic import Anthropic
 
 # After: 1 SDK, 1 API key, 1 dashboard
 from fotohub import FotoHub

@@ -82,7 +82,7 @@ Other models in the SeedDream family are flat-rated per delivered image across 1
 
 ### LLM Tokens (Chat Models)
 
-LLM completions bill input and output tokens separately at 1:1 provider rates (no multiplier):
+LLM completions bill input and output tokens separately at the per-1M-token rates below:
 
 ```
 cost_usd = (input_tokens / 1,000,000 × input_rate) + (output_tokens / 1,000,000 × output_rate)
@@ -90,13 +90,11 @@ cost_usd = (input_tokens / 1,000,000 × input_rate) + (output_tokens / 1,000,000
 
 | Model | Input $/1M | Output $/1M |
 |-------|-----------:|------------:|
-| Claude Sonnet 4.6 | $3.00 | $15.00 |
-| Claude Haiku 4.5 | $0.80 | $4.00 |
-| Nova Pro | $0.80 | $3.20 |
-| Nova 2 Lite | $0.04 | $0.16 |
-| Nova Micro | $0.035 | $0.14 |
-| Gemini 2.5 Flash | $0.30 | $2.50 |
-| Gemini 2.5 Pro | $1.25 | $10.00 |
+| GPT-5.6 Sol (`gpt-5.6-sol`) | $5.00 | $30.00 |
+| GPT-5.6 Terra (`gpt-5.6-terra`) | $2.00 | $12.00 |
+| GPT-5.6 Luna (`gpt-5.6-luna`) | $0.20 | $1.20 |
+| GPT-5.4 (`gpt-5.4`) | $2.50 | $15.00 |
+| GPT-5.4 mini (`gpt-5.4-mini`) | $0.75 | $4.50 |
 
 ## Billing Response
 

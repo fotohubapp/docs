@@ -1042,7 +1042,7 @@ print(f"Destination Verified & Connected: ID {destination['id']}")
 
 ## Chat Completions & OpenAI Drop-In (`client.chat`)
 
-Interact with frontier LLMs (Claude Sonnet 4.6, GPT-4o, Gemini 2.0 Flash, DeepSeek R1) using exact token-based billing or drop-in OpenAI SDK compatibility.
+Interact with the GPT-5.6 Sol, Terra and Luna and GPT-5.4 chat models using exact token-based billing or drop-in OpenAI SDK compatibility. Claude, Nova and other former chat models are removed and return `400` with `model_not_available`.
 
 ### Native Chat Method
 
@@ -1052,7 +1052,7 @@ response = client.chat(
         {"role": "system", "content": "You are a senior systems architect specializing in distributed GPU clusters."},
         {"role": "user", "content": "Explain NVLink vs PCIe 5.0 interconnect bandwidth bottlenecks in multi-GPU DDP."}
     ],
-    model="claude-sonnet-4.6",
+    model="gpt-5.6-terra",
     temperature=0.3,
     max_tokens=2048
 )
@@ -1062,14 +1062,14 @@ print(f"Tokens: {response['usage']['prompt_tokens']} in / {response['usage']['co
 print(f"Cost: ${response['cost_usd']:.6f} USD")
 ```
 
-### Premium Claude Chat (`chat_claude`)
+### Token-based chat (`chat_claude`)
 
 ```python
 response = client.chat_claude(
     messages=[
         {"role": "user", "content": "Write a high-performance Python script to benchmark disk IOPS."}
     ],
-    model="claude-sonnet-4.6",
+    model="gpt-5.6-terra",
     system="You are a senior Linux kernel engineer.",
     max_tokens=4096,
     temperature=0.7
@@ -1093,7 +1093,7 @@ client = OpenAI(
 )
 
 stream = client.chat.completions.create(
-    model="gemini-flash",
+    model="gpt-5.6-luna",
     messages=[{"role": "user", "content": "Write a Python script to benchmark disk IOPS."}],
     stream=True
 )
@@ -1656,7 +1656,7 @@ namespaces. Rows marked "raw HTTP only" have no SDK wrapper at all; call the end
 | **Document** | — (raw HTTP only) | `POST /v1/ai/document/analyze-expense` | Invoice/expense parsing |
 | **Storage** | — (raw HTTP only) | `POST /v1/storage/s3/buckets/{bucket_id}/multipart/create` (+ presign-part/complete) | Upload an object to a managed FOTOhub S3 bucket. `/v1/storage/s3/upload` does not exist — uploads are multipart |
 | **Chat** | `chat()` | `POST /v1/ai/chat/completions` | OpenAI-compatible token-metered chat completions |
-| **Chat** | `chat_claude()` | `POST /v1/ai/chat/claude` | Direct Claude routing |
+| **Chat** | `chat_claude()` | `POST /v1/ai/chat/claude` | Token-based chat |
 | **Wallet** | `get_balance()` | `GET /v1/billing/balance` | Inspect prepaid USD wallet balance and monthly spend |
 | **Wallet** | `estimate_cost()` | `POST /v1/billing/estimate` | Estimate operation basket costs |
 | **Wallet** | `create_topup()` | `POST /v1/billing/topup` | Purchase balance with volume bonus ladder |
@@ -1699,16 +1699,13 @@ namespaces. Rows marked "raw HTTP only" have no SDK wrapper at all; call the end
 
 Billed strictly on input and output token consumption from prepaid USD wallet:
 
-| Model ID | $/1M Input Tokens | $/1M Output Tokens | Context Window | Best Use Case |
-|:---|---:|---:|:---|:---|
-| `nova-micro` | $0.035 | $0.140 | 128K | High-volume classification & routing |
-| `nova-2-lite` | $0.040 | $0.160 | 300K | High-speed structured extraction |
-| `gemini-flash` | $0.300 | $2.500 | 1M | Multimodal vision & document analysis |
-| `claude-haiku-4.5` | $0.800 | $4.000 | 200K | Sub-second agent tool calling |
-| `deepseek-r1` | $0.550 | $2.190 | 64K | Deep mathematical & code reasoning |
-| `gpt-4o` | $3.000 | $15.000 | 128K | General enterprise orchestration |
-| `claude-sonnet-4.6` | $3.000 | $15.000 | 200K | Complex coding & technical documentation |
-| `claude-opus-4.6` | $15.000 | $75.000 | 200K | Frontier autonomous multi-turn agents |
+| Model ID | $/1M Input Tokens | $/1M Output Tokens | Best Use Case |
+|:---|---:|---:|:---|
+| `gpt-5.6-sol` | $5.000 | $30.000 | Most capable: complex reasoning and code |
+| `gpt-5.6-terra` | $2.000 | $12.000 | Balanced quality and cost |
+| `gpt-5.6-luna` | $0.200 | $1.200 | Fast and cheapest: classification, routing |
+| `gpt-5.4` | $2.500 | $15.000 | General use |
+| `gpt-5.4-mini` | $0.750 | $4.500 | Light general use |
 
 ---
 
@@ -2143,10 +2140,10 @@ def dub_video_to_spanish(source_video_url: str):
     )
     print(f"  Transcribed {len(transcript.text)} characters.")
     
-    # 2. Translate to Spanish with Claude Sonnet 4.6
+    # 2. Translate to Spanish with GPT-5.6 Terra
     print("[2/4] Translating script to conversational Spanish...")
     translation = client.chat(
-        model="claude-sonnet-4.6",
+        model="gpt-5.6-terra",
         messages=[
             {"role": "system", "content": "You are a professional audiovisual dubbing translator. Translate the text into natural European Spanish matching the cadence and length of the original speech."},
             {"role": "user", "content": transcript.text}
@@ -2962,7 +2959,7 @@ print(f"Largest prime: {primes[-1]}")
 
 ## Autonomous Agents & MCP Tool Protocol (`client.agents` & `client.mcp`)
 
-Integrate frontier autonomous reasoning models (Claude Opus 4.6, DeepSeek R1, GPT-4o) with FOTOhub tools, Firecracker microVM execution, and standard Model Context Protocol (MCP) servers.
+Integrate frontier autonomous reasoning models (GPT-5.6 Sol, GPT-5.6 Terra) with FOTOhub tools, Firecracker microVM execution, and standard Model Context Protocol (MCP) servers.
 
 ### 1. FastMCP Server Implementation for Claude Desktop & Cursor
 
@@ -3027,7 +3024,7 @@ if __name__ == "__main__":
 
 ### 2. Multi-Turn Autonomous Tool-Calling Agent Loop
 
-Build a fully autonomous coding and research agent using Claude Sonnet 4.6 and the Firecracker microVM execution sandbox:
+Build a fully autonomous coding and research agent using GPT-5.6 Terra and the Firecracker microVM execution sandbox:
 
 ```python
 import json
@@ -3070,7 +3067,7 @@ def run_autonomous_agent(user_query: str):
     for step in range(5):
         print(f"--- Step {step + 1} ---")
         response = client.chat_claude(
-            model="claude-sonnet-4.6",
+            model="gpt-5.6-terra",
             system=system_prompt,
             messages=messages,
             max_tokens=4096
@@ -4212,7 +4209,7 @@ def make_mock_image_response(cost_usd=0.040):
 
 ## AI Agent Orchestration with FOTOhub Tools
 
-FOTOhub functions can be natively registered as "tools" for LLMs like Claude or OpenAI, allowing autonomous agents to research, generate, and compare assets.
+FOTOhub functions can be natively registered as "tools" for LLMs through OpenAI-style function calling, allowing autonomous agents to research, generate, and compare assets.
 
 ### OpenAI Function Calling Wrapper
 
@@ -4230,21 +4227,6 @@ fotohub_image_tool = {
             },
             "required": ["prompt"]
         }
-    }
-}
-```
-
-### Claude Anthropic via `tool_use`
-```python
-anthropic_tool = {
-    "name": "fotohub_generate",
-    "description": "Generate an image via FOTOhub API. Cost: $0.040 USD.",
-    "input_schema": {
-        "type": "object",
-        "properties": {
-            "prompt": {"type": "string"}
-        },
-        "required": ["prompt"]
     }
 }
 ```

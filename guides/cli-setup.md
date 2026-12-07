@@ -538,27 +538,28 @@ Docs: [/api/shorts-clips](/api/shorts-clips), [/api/story-studio](/api/story-stu
 
 ```bash
 fotohub chat send "Explain REST APIs in 3 sentences"
-fotohub chat send "Review this code for security issues" -m claude-sonnet -s "You are a senior security engineer" -t 0.3
+fotohub chat send "Review this code for security issues" -m gpt-5.6-terra -s "You are a senior security engineer" -t 0.3
 fotohub chat send "Generate 5 product names for a coffee brand" --no-stream
 ```
 
 | Flag | Description | Default |
 |------|-------------|---------|
-| `-m, --model <id>` | Model id — see the table below | `claude-sonnet` |
+| `-m, --model <id>` | Model id — see the table below | `gpt-5.6-terra` |
 | `-s, --system <prompt>` | System prompt | -- |
 | `-t, --temperature <temp>` | 0–2 | 1 |
 | `--no-stream` | Get the full response at once instead of streaming | -- |
 
-The public chat API accepts exactly these four model ids (each aliases to the underlying model shown):
+The chat API accepts these model ids:
 
-| id | Aliases to | Provider |
-|----|------------|----------|
-| `claude-sonnet` | `claude-sonnet-4-6` | Anthropic |
-| `gpt-4o` | `gpt-5.1` | OpenAI |
-| `gemini-pro` | `gemini-2.5-pro` | Google |
-| `gemini-flash` | `gemini-2.5-flash` | Google |
+| id | Best for | Input / output $ per 1M tokens |
+|----|----------|-------------------------------|
+| `gpt-5.6-sol` | Most capable | 5.00 / 30.00 |
+| `gpt-5.6-terra` | Balanced (default) | 2.00 / 12.00 |
+| `gpt-5.6-luna` | Fast and cheapest | 0.20 / 1.20 |
+| `gpt-5.4` | General use | 2.50 / 15.00 |
+| `gpt-5.4-mini` | Light general use | 0.75 / 4.50 |
 
-Any other id is rejected locally before a request is sent. (A broader catalogue is prepared server-side but not yet live — only the four ids above currently work.)
+The CLI checks `-m` against the model list built into its release, so update to the latest CLI if a model above is rejected locally.
 
 ### Interactive Chat Mode
 

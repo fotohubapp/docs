@@ -37,8 +37,7 @@ url = result["images"][0]
 
 ### Chat Completions
 
-FOTOhub is **OpenAI-compatible in message format**, but not in streaming — see
-the warning below.
+FOTOhub is **OpenAI-compatible** in message format, streaming and tool calling.
 
 ::: code-group
 
@@ -47,7 +46,7 @@ from openai import OpenAI
 client = OpenAI(api_key="sk-...")
 
 response = client.chat.completions.create(
-    model="gpt-4o",
+    model="gpt-5.6-luna",
     messages=[{"role": "user", "content": "Hello!"}],
 )
 print(response.choices[0].message.content)
@@ -60,7 +59,7 @@ client = FotoHub(api_key="fh_live_...")
 # Same message format. chat() returns a plain dict -- index it.
 response = client.chat(
     messages=[{"role": "user", "content": "Hello!"}],
-    model="gemini-flash",  # or "gemini-pro", "gpt-4o", "claude-sonnet"
+    model="gpt-5.6-luna",  # or "gpt-5.6-terra", "gpt-5.6-sol", "gpt-5.4", "gpt-5.4-mini"
 )
 print(response["choices"][0]["message"]["content"])
 print(response["credits_used"])
@@ -68,19 +67,10 @@ print(response["credits_used"])
 
 :::
 
-::: warning Streaming does not carry over
-`/v1/ai/chat/completions` accepts `stream=True` for drop-in compatibility and
-then **ignores it** — you always get one complete JSON body, never
-`chat.completion.chunk` frames. An OpenAI-style `for chunk in stream:` loop over
-it yields nothing.
+::: tip Streaming and tools carry over
+`/v1/ai/chat/completions` supports `stream=True` (OpenAI `chat.completion.chunk` events, a final usage chunk, then `[DONE]`) and `tools` / `tool_choice`, so an OpenAI-style `for chunk in stream:` loop works unchanged.
 
-The model list is also narrower than the catalogue: exactly `gemini-flash`,
-`gemini-pro`, `gpt-4o` and `claude-sonnet`. Anything else (including
-`claude-sonnet-4.6`) returns `400`.
-
-To actually stream, switch to `POST /v1/ai/agent/stream`, which uses its own
-`type`-keyed frames and its own model IDs. See the
-[Streaming Guide](/guides/streaming).
+The model list is narrower than the OpenAI catalogue: `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-5.4` and `gpt-5.4-mini`. An ID outside that list returns `400` with `model_not_available`, except `gpt-4o`, which is redirected: it is served and billed as `gpt-5.4`. See the [Streaming Guide](/guides/streaming).
 :::
 
 ## From Stability AI

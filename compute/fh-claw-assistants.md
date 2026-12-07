@@ -94,8 +94,8 @@ FH Claw billing is derived directly from your **USD Wallet**. We charge a hybrid
 | Model Mode | Input Pricing | Output Pricing | Core Model Family | Suggested Use Cases |
 |:---|:---|:---|:---|:---|
 | `standard` | $0.0015 | $0.0020 | Llama 3 8B / Flash | Fast, cheap, great for simple extraction and basic chat. |
-| `deep` | $0.0030 | $0.0150 | Claude 3.5 Sonnet | Complex reasoning, coding, professional writing, RAG. |
-| `reasoning`| $0.0050 | $0.0200 | DeepSeek R1 / Opus | Multi-step agentic planning, mathematical proofs. |
+| `deep` | $0.0030 | $0.0150 | GPT-5.6 Terra | Complex reasoning, coding, professional writing, RAG. |
+| `reasoning`| $0.0050 | $0.0200 | GPT-5.6 Sol | Multi-step agentic planning, mathematical proofs. |
 
 *Note: All billing is automatically deducted from your FotoHub USD wallet balance. If your balance hits $0.00, your Claws will be paused.*
 

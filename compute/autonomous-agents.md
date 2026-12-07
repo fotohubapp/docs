@@ -1,6 +1,6 @@
 # Autonomous Agent Compute & Execution
 
-Deploy multi-turn reasoning loops, autonomous coding workflows, web intelligence agents, and tool-augmented workflows powered by Claude Opus 4.6, DeepSeek v3.2, and Gemini.
+Deploy multi-turn reasoning loops, autonomous coding workflows, web intelligence agents, and tool-augmented workflows powered by the GPT-5.6 and GPT-5.4 chat models.
 
 The **Agent Compute Engine** orchestrates dynamic tool calling, skill execution, persistent workspace file storage, real-time Server-Sent Events (SSE) streaming, and Human-in-the-Loop controls.
 
@@ -77,22 +77,17 @@ credits.
 
 ### Language Models
 
-Pricing below matches the live per-model rate table used by the Agent Compute service.
+Agent tasks use the same chat models and per-token prices as the rest of the API. `GET /v1/models` (category `chat`) is the source of truth.
 
-| Model | Provider | Best For | Price (Input / 1M) | Price (Output / 1M) |
-|---|---|---|---|---|
-| **Claude Opus 4.6** | Anthropic | Complex reasoning, large refactors, autonomous software engineering | $15.00 | $75.00 |
-| **Claude Sonnet 4.6** | Anthropic | Fast coding, tool use, web automation (fallback model) | $3.00 | $15.00 |
-| **Claude Haiku 4.5** | Anthropic | Low-latency, high-volume tool steps | $1.00 | $5.00 |
-| **Gemini 3.1 Pro (preview)** | Google | Multimodal reasoning, long-context document analysis | $2.00 | $12.00 |
-| **Gemini 2.5 Flash** | Google | High-volume, latency-sensitive tasks | $0.30 | $2.50 |
-| **Grok 4.20** | xAI | Reasoning and non-reasoning agentic steps | $2.00 | $6.00 |
-| **DeepSeek v3.2** | DeepSeek | Mathematical reasoning, optimization | $0.50 | $2.00 |
-| **Kimi K2** | Moonshot AI | Long-horizon planning, thinking mode | $0.60 | $2.40 |
-| **Qwen3 Max** | Alibaba | General purpose reasoning | $1.00 | $4.00 |
-| **GPT-5.1** | Azure OpenAI | General purpose, reliable tool calling | $3.00 | $15.00 |
+| Model | Best for | Price (Input / 1M) | Price (Output / 1M) |
+|---|---|---|---|
+| **GPT-5.6 Sol** (`gpt-5.6-sol`) | Complex reasoning, large refactors, autonomous software engineering | $5.00 | $30.00 |
+| **GPT-5.6 Terra** (`gpt-5.6-terra`) | Balanced quality and cost, tool use, web automation | $2.00 | $12.00 |
+| **GPT-5.6 Luna** (`gpt-5.6-luna`) | Low-latency, high-volume tool steps | $0.20 | $1.20 |
+| **GPT-5.4** (`gpt-5.4`) | General purpose, reliable tool calling | $2.50 | $15.00 |
+| **GPT-5.4 mini** (`gpt-5.4-mini`) | Light general-purpose steps | $0.75 | $4.50 |
 
-The default model is **Claude Opus 4.6**, with **Claude Sonnet 4.6** as the automatic fallback.
+The default model is **GPT-5.6 Terra**. Claude and other former models are no longer available; an unsupported model ID returns `400`.
 
 ### Dedicated Compute Instances
 
@@ -176,7 +171,7 @@ task = requests.post(f"{BASE}/tasks/create", headers=HEADERS, timeout=60, json={
     3. Generate a comparative Markdown report with an executive taxonomy.
     4. Save the file to /workspace/reports/ai_trends_weekly.md.
     """,
-    "model": "claude-opus-4.6",
+    "model": "gpt-5.6-sol",
     "skills": ["web_research", "document_generation", "code_interpreter"],
     "max_steps": 25,
     "budget_limit_usd": 2.50
@@ -228,7 +223,7 @@ func main() {
 
 	payload := map[string]interface{}{
 		"prompt":           "Write a concurrent web scraper in Go and save it to /workspace/scraper.go",
-		"model":            "claude-opus-4.6",
+		"model":            "gpt-5.6-sol",
 		"max_steps":        15,
 		"budget_limit_usd": 1.00,
 	}
@@ -252,7 +247,7 @@ func main() {
 ```bash [cURL]
 curl -X POST https://comp1.fotohub.app/v1/tasks/create   -H "Authorization: Bearer $FOTOHUB_API_KEY"   -H "Content-Type: application/json"   -d '{
     "prompt": "Build a responsive React landing page for a coffee brand and save to /workspace/coffee-landing",
-    "model": "claude-opus-4.6",
+    "model": "gpt-5.6-sol",
     "max_steps": 20,
     "budget_limit_usd": 2.00
   }'
@@ -377,7 +372,7 @@ Provide the `webhook_url` in the task creation payload:
 ```json
 {
   "prompt": "Analyze log files...",
-  "model": "gpt-4o",
+  "model": "gpt-5.4",
   "webhook_url": "https://api.yourcompany.com/webhooks/fotohub-agent"
 }
 ```
@@ -404,7 +399,7 @@ The payload sent to your server will look like this:
 
 ### Example 1: Web Intelligence Pipeline
 An agent is instructed to research competitors, compile pricing data, and generate a competitive analysis matrix.
-- **Model**: `gemini-2.0-flash`
+- **Model**: `gpt-5.6-luna`
 - **Tools Used**: `search_web`, `read_url`, `write_to_file`
 - **Result**: Generates a 3,000-word markdown report autonomously in ~60 seconds for under $0.20.
 

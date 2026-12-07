@@ -183,7 +183,7 @@ In Windsurf, open **Settings → Windsurf Settings → Cascade → MCP Servers**
 `create_ugc_project` · `list_ugc_projects` · `estimate_ugc_cost` · `set_ugc_blueprint` · `render_ugc_video` · `get_ugc_job`
 
 ### Chat Tools (3)
-`chat_completion` (Claude- and Nova-class models only) · `translate_text` · `gabriel_route`
+`chat_completion` (GPT-5.6 and GPT-5.4 chat models) · `translate_text` · `gabriel_route`
 
 ### Pricing Tools (3)
 `get_price` · `estimate_cost` · `compare_prices`

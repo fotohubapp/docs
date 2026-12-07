@@ -189,7 +189,7 @@ interface GenerateVideoOptions {
 interface ChatOptions {
   /** Array of message objects */
   messages: ChatMessage[];
-  /** Model ID (e.g., 'gemini-flash', 'gemini-pro', 'gpt-4o') */
+  /** Model ID (e.g., 'gpt-5.6-luna', 'gpt-5.6-terra', 'gpt-5.4') */
   model?: string;
   /** System prompt (convenience, prepended to messages) */
   system?: string;
@@ -212,7 +212,7 @@ interface ChatOptions {
 // Premium token-based chat (dot-notation model IDs)
 interface ChatClaudeOptions {
   messages: ChatMessage[];
-  /** e.g. 'claude-sonnet-4.6', 'claude-haiku-4.5', 'nova-pro' */
+  /** e.g. 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.4-mini' */
   model?: string;
   temperature?: number;
   max_tokens?: number;
@@ -553,13 +553,13 @@ Only two providers are accepted: `minimax` ($0.025/min) and `elevenlabs`
 
 ### Standard Chat (OpenAI-compatible)
 
-Billed from the real token counts of the completion. Four ids are accepted:
-`gemini-flash`, `gemini-pro`, `gpt-4o`, `claude-sonnet`.
+Billed from the real token counts of the completion. Five ids are accepted:
+`gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-5.4`, `gpt-5.4-mini`.
 
 ```typescript
 const chat = await client.chat({
   messages: [{ role: 'user', content: 'Explain quantum computing' }],
-  model: 'gemini-flash',
+  model: 'gpt-5.6-luna',
   temperature: 0.7,
   max_tokens: 1024,
 });
@@ -569,12 +569,12 @@ console.log(`Cost: $${chat.cost_usd}`);
 console.log(`Tokens: ${chat.usage.prompt_tokens} in / ${chat.usage.completion_tokens} out`);
 ```
 
-### Premium Chat (Token-Based Billing)
+### Token-based chat
 
 ```typescript
 const chat = await client.chatClaude({
   messages: [{ role: 'user', content: 'Hello' }],
-  model: 'claude-sonnet-4.6',
+  model: 'gpt-5.6-terra',
   system: 'You are a helpful assistant. Be concise.',
 });
 
@@ -590,7 +590,7 @@ const chat = await client.chat({
     { role: 'system', content: 'You are a creative writing assistant.' },
     { role: 'user', content: 'Write a short story about a robot' },
   ],
-  model: 'gemini-flash',
+  model: 'gpt-5.6-luna',
   temperature: 1.2,
   max_tokens: 2048,
   top_p: 0.9,
@@ -637,15 +637,10 @@ interface ChatResult {
 
 ## Streaming
 
-::: danger `client.chatStream()` yields nothing
-`chatStream()` posts to `/v1/ai/chat/completions`, which **does not stream** — it
-accepts `stream: true` for OpenAI compatibility and returns one complete JSON
-body. The SDK's SSE parser finds no `data:` frames in that body, so the iterator
-completes after **zero chunks and throws no error**, while the request is still
-billed. Do not use it until it is repointed.
+::: info Two ways to stream
+`POST /v1/ai/chat/completions` with `stream: true` returns OpenAI `chat.completion.chunk` events (then a usage chunk and `data: [DONE]`), so the official `openai` package can stream from FOTOhub with `baseURL: 'https://apis.fotohub.app/v1/ai'`.
 
-The one streaming endpoint is `POST /v1/ai/agent/stream`, which has no SDK
-wrapper yet. Call it with `fetch`, as below. Full reference: the
+`POST /v1/ai/agent/stream` returns `type`-keyed frames and has no SDK wrapper yet. Call it with `fetch`, as below. Full reference: the
 [Streaming Guide](/guides/streaming).
 :::
 
@@ -663,7 +658,7 @@ const response = await fetch('https://apis.fotohub.app/v1/ai/agent/stream', {
     'Content-Type': 'application/json',
   },
   body: JSON.stringify({
-    model: 'claude-sonnet-4.6',
+    model: 'gpt-5.6-terra',
     messages: [{ role: 'user', content: 'Write a story about space exploration' }],
   }),
 });
@@ -712,7 +707,7 @@ interface AgentFrame {
   billing?: { cost_usd: number };
 }
 
-async function* agentFrames(messages: unknown[], model = 'claude-sonnet-4.6') {
+async function* agentFrames(messages: unknown[], model = 'gpt-5.6-terra') {
   const response = await fetch('https://apis.fotohub.app/v1/ai/agent/stream', {
     method: 'POST',
     headers: {
@@ -864,7 +859,7 @@ export async function POST(request: Request) {
       Authorization: `Bearer ${process.env.FOTOHUB_API_KEY}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ model: 'claude-sonnet-4.6', messages }),
+    body: JSON.stringify({ model: 'gpt-5.6-terra', messages }),
   });
 
   // Pre-stream failures (401, 400, 429) are real statuses — pass them through
@@ -961,7 +956,7 @@ export async function POST(request: Request) {
 
   const chat = await client.chat({
     messages,
-    model: 'gemini-flash',
+    model: 'gpt-5.6-luna',
   });
 
   return Response.json(chat);
@@ -3480,25 +3475,16 @@ const client = new OpenAI({
 
 // All OpenAI SDK features work
 const response = await client.chat.completions.create({
-  model: 'gemini-flash',
+  model: 'gpt-5.6-luna',
   messages: [{ role: 'user', content: 'Hello' }],
 });
 console.log(response.choices[0].message.content);
 
-// Streaming is NOT supported here. `stream: true` is accepted and ignored, and
-// the OpenAI SDK will hang or error waiting for chunks that never arrive.
-// Use /v1/ai/agent/stream with fetch() instead — see the Streaming section above.
+// Streaming works too: pass stream: true and iterate the returned chunks.
 ```
 
-::: warning Four model IDs, and no streaming
-The OpenAI-compatible endpoint accepts exactly `gemini-flash`, `gemini-pro`,
-`gpt-4o` and `claude-sonnet`. Anything else returns `400` with the supported
-list — it is not silently downgraded to a default. `gpt-4o` and `claude-sonnet`
-are stable aliases that route to newer models internally.
-
-`stream: true` is accepted for drop-in compatibility and then ignored; the
-response is always one complete JSON body. Image and video generation use
-FOTOhub-specific endpoints, not this one.
+::: warning Model IDs
+The endpoint accepts `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-5.4` and `gpt-5.4-mini`. Anything else, including `claude-*` and `nova-*`, returns `400` with `model_not_available` and the list of available models. `gpt-4o` is redirected: it is served and billed as `gpt-5.4`. Image and video generation use FOTOhub-specific endpoints, not this one.
 :::
 
 ## API Reference
@@ -3514,8 +3500,8 @@ FOTOhub-specific endpoints, not this one.
 | `generateSpeech(options)` | Text-to-speech synthesis | `Promise<SpeechResult>` |
 | `transcribe(options)` | Transcribe audio to text | `Promise<TranscriptionResult>` |
 | `chat(options)` | Standard chat completion (token-billed) | `Promise<ChatResult>` |
-| `chatClaude(options)` | Premium chat completion (token-based) | `Promise<ChatResult>` |
-| `chatStream(options)` | ⚠️ Broken — targets the non-streaming endpoint and yields zero chunks while still billing. Use `fetch` on `/v1/ai/agent/stream`. | `Promise<ChatStream>` |
+| `chatClaude(options)` | Token-based chat completion | `Promise<ChatResult>` |
+| `chatStream(options)` | Streaming chat. For `type`-keyed frames use `fetch` on `/v1/ai/agent/stream`. | `Promise<ChatStream>` |
 | `analyzeImage(options)` | Analyze an image with vision models | `Promise<AnalysisResult>` |
 | `enhancePrompt(prompt, style?)` | Improve a prompt with AI | `Promise<string>` |
 | `editImage(options)` | Edit an image | `Promise<EditResult>` |

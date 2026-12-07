@@ -12,8 +12,8 @@ FotoHub executes workflow nodes across 5 specialized execution runtimes:
 - **Built-in Logic Engine** (`builtin`): Ultra-fast in-memory Python operations (conditions, JMESPath filters, aggregations).
 - **Edge Workers** (`edge_fn`): Low-latency edge workers handling OAuth, third-party APIs, and lightweight logic.
 - **Dedicated GPU Microservices** (`http`): High-throughput compute clusters powering `image-engine`, `video-engine`, and `music-server`.
-- **Autonomous LLM Agents** (`llm_agent`): Multi-turn reasoning loops with native tool calling across Claude, GPT-4o and other hosted models.
-- **Model Context Protocol** (`mcp`): Standard Anthropic MCP client connecting external tool and resource servers directly into workflow graphs.
+- **Autonomous LLM Agents** (`llm_agent`): Multi-turn reasoning loops with native tool calling across the GPT-5.6 and GPT-5.4 chat models.
+- **Model Context Protocol** (`mcp`): Standard MCP client connecting external tool and resource servers directly into workflow graphs.
 :::
 
 ## Category Overview (23 Categories)
@@ -32,7 +32,7 @@ FotoHub executes workflow nodes across 5 specialized execution runtimes:
 | [FotoHub Audio, Voice & Music](#fotohub-audio) | 🎵 | **14** | Expressive text-to-speech in 100+ languages, generative music composition (Suno, Udio), ci... |
 | [Real-Time Voice & Streaming Audio](#voice) | 🎙️ | **3** | Full-duplex conversational voice with sub-300ms latency, automatic voice activity detectio... |
 | [FotoHub Brand Governance](#fotohub-brand) | 🏷️ | **6** | Automated brand compliance: PDF brand guideline extraction, color palette generation, inte... |
-| [AI Models, LLMs & Vision](#ai) | 🧠 | **6** | Direct integration with top-tier foundation models (Claude 3.5 Sonnet, GPT-4o, Gemini 1.5 ... |
+| [AI Models, LLMs & Vision](#ai) | 🧠 | **6** | Direct integration with top-tier foundation models (GPT-5.6 Sol, Terra and Luna, Gemini ... |
 | [Knowledge Base & Vector Memory](#knowledge) | 📚 | **3** | Semantic document search (Retrieval-Augmented Generation), persistent agent vector memory,... |
 | [Social Media Publishing & Scheduling](#social) | 📱 | **14** | Direct API publishing and intelligent scheduling across Instagram (Posts, Reels, Stories),... |
 | [External Integrations & E-Commerce](#integration) | 🔌 | **61** | 61 production connectors for e-commerce platforms (Allegro, Shopify, WooCommerce, eBay, Et... |
@@ -361,7 +361,7 @@ Evaluate output quality against criteria and retry until passing.
 | `evaluation_rubric` | `string` | No | `Zgodność z promptem, estetyka, styl, poprawność logiczna` |  |
 | `target_score` | `number` | No | `8` |  |
 | `max_refinement_steps` | `number` | No | `3` |  |
-| `evaluator_model` | `options` | No | `claude-3-7-sonnet` | <br>_Options:_ `claude-3-7-sonnet`, `gpt-5-turbo`, `gemini-2.5-pro`, `fast-evaluator` |
+| `evaluator_model` | `options` | No | `gpt-5.6-terra` | <br>_Options:_ `gpt-5.6-terra`, `gpt-5.6-sol`, `gpt-5.6-luna` |
 
 ```json
 {
@@ -801,7 +801,7 @@ Semantic intent routing to direct data to specialized handlers.
 | Parameter | Type | Required | Default | Description / Allowed Values |
 |---|:---:|:---:|:---:|---|
 | `user_input_path` | `string` | No | `prompt` |  |
-| `router_model` | `options` | No | `gemini-2.0-flash` | <br>_Options:_ `gpt-4o-mini`, `claude-3-5-haiku`, `gemini-2.0-flash` |
+| `router_model` | `options` | No | `gpt-5.6-luna` | <br>_Options:_ `gpt-5.4-mini`, `gpt-5.6-luna` |
 | `custom_context` | `string` | No | _none_ |  |
 
 ```json
@@ -814,7 +814,7 @@ Semantic intent routing to direct data to specialized handlers.
   ],
   "params": {
     "user_input_path": "prompt",
-    "router_model": "gemini-2.0-flash"
+    "router_model": "gpt-5.6-luna"
   }
 }
 ```
@@ -3336,7 +3336,7 @@ Composite logo/watermark/colors onto an image.
 
 > **Total Nodes:** 6 | **Category Identifier:** `ai`
 
-Direct integration with top-tier foundation models (Claude 3.5 Sonnet, GPT-4o, Gemini 1.5 Pro) for multimodal vision analysis, OCR inspection, text generation, sentiment classification, and embeddings.
+Direct integration with top-tier foundation models (GPT-5.6 Sol, Terra and Luna, Gemini) for multimodal vision analysis, OCR inspection, text generation, sentiment classification, and embeddings.
 
 **Enterprise Use Case:** Multimodal QA inspection checking generated imagery for distorted hands, unintended text artifacts, or anatomical defects prior to publishing.
 
@@ -3368,7 +3368,7 @@ Single LLM call with a prompt. Great for text generation, classification, rewrit
 
 | Parameter | Type | Required | Default | Description / Allowed Values |
 |---|:---:|:---:|:---:|---|
-| `model` | `options` | Yes | `claude-sonnet-4-6` | <br>_Options:_ `claude-opus-4-7`, `claude-sonnet-4-6`, `claude-haiku-4-5`, `gpt-5.1`, `gpt-5-mini` (+2 more) |
+| `model` | `options` | Yes | `gpt-5.6-terra` | <br>_Options:_ `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-5.1`, `gpt-5-mini` (+2 more) |
 | `system_prompt` | `string` | No | _none_ | Sets the model's role. |
 | `user_prompt` | `string` | Yes | _none_ |  |
 | `` | `collapsible` | No | _none_ | Advanced |
@@ -3382,7 +3382,7 @@ Single LLM call with a prompt. Great for text generation, classification, rewrit
     150
   ],
   "params": {
-    "model": "claude-sonnet-4-6",
+    "model": "gpt-5.6-terra",
     "user_prompt": "<value>"
   }
 }
@@ -3405,7 +3405,7 @@ An LLM agent that can call tools (child nodes) to accomplish a goal. Wire any FO
 
 | Parameter | Type | Required | Default | Description / Allowed Values |
 |---|:---:|:---:|:---:|---|
-| `model` | `options` | Yes | `claude-sonnet-4-6` | <br>_Options:_ `claude-opus-4-7`, `claude-sonnet-4-6`, `claude-haiku-4-5`, `gpt-5.1`, `gpt-5-mini` (+2 more) |
+| `model` | `options` | Yes | `gpt-5.6-terra` | <br>_Options:_ `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-5.1`, `gpt-5-mini` (+2 more) |
 | `instructions` | `string` | Yes | _none_ | Appended to the system prompt. |
 | `user_goal` | `string` | Yes | _none_ |  |
 | `` | `collapsible` | No | _none_ | Advanced |
@@ -3419,7 +3419,7 @@ An LLM agent that can call tools (child nodes) to accomplish a goal. Wire any FO
     150
   ],
   "params": {
-    "model": "claude-sonnet-4-6",
+    "model": "gpt-5.6-terra",
     "instructions": "<value>",
     "user_goal": "<value>"
   }
@@ -3443,7 +3443,7 @@ Use an LLM to extract structured JSON matching a schema from free text.
 
 | Parameter | Type | Required | Default | Description / Allowed Values |
 |---|:---:|:---:|:---:|---|
-| `model` | `options` | No | `claude-haiku-4-5` | <br>_Options:_ `claude-opus-4-7`, `claude-sonnet-4-6`, `claude-haiku-4-5`, `gpt-5.1`, `gpt-5-mini` (+2 more) |
+| `model` | `options` | No | `gpt-5.6-luna` | <br>_Options:_ `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-5.1`, `gpt-5-mini` (+2 more) |
 | `text` | `string` | Yes | _none_ |  |
 | `schema` | `json` | Yes | `{'type': 'object', 'properties': {'name': {'type': 'string'}}, 'required': ['name']}` |  |
 
@@ -3456,7 +3456,7 @@ Use an LLM to extract structured JSON matching a schema from free text.
     150
   ],
   "params": {
-    "model": "claude-haiku-4-5",
+    "model": "gpt-5.6-luna",
     "text": "<value>",
     "schema": {
       "type": "object",
@@ -3490,7 +3490,7 @@ Classify input into one of N labels.
 
 | Parameter | Type | Required | Default | Description / Allowed Values |
 |---|:---:|:---:|:---:|---|
-| `model` | `options` | No | `claude-haiku-4-5` | <br>_Options:_ `claude-opus-4-7`, `claude-sonnet-4-6`, `claude-haiku-4-5`, `gpt-5.1`, `gpt-5-mini` (+2 more) |
+| `model` | `options` | No | `gpt-5.6-luna` | <br>_Options:_ `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-5.1`, `gpt-5-mini` (+2 more) |
 | `input` | `string` | Yes | _none_ |  |
 | `labels` | `json` | No | `['positive', 'neutral', 'negative']` | Array of string labels. |
 
@@ -3503,7 +3503,7 @@ Classify input into one of N labels.
     150
   ],
   "params": {
-    "model": "claude-haiku-4-5",
+    "model": "gpt-5.6-luna",
     "input": "<value>",
     "labels": [
       "positive",
@@ -3531,7 +3531,7 @@ LLM evaluates workflow run quality against defined grading criteria.
 
 | Parameter | Type | Required | Default | Description / Allowed Values |
 |---|:---:|:---:|:---:|---|
-| `model` | `options` | No | `gemini-2.5-flash` | <br>_Options:_ `gemini-2.5-flash`, `claude-haiku-4-5`, `gpt-5-mini` |
+| `model` | `options` | No | `gemini-2.5-flash` | <br>_Options:_ `gemini-2.5-flash`, `gpt-5.6-luna`, `gpt-5-mini` |
 | `transcript_path` | `string` | No | `$.output` |  |
 
 ```json
@@ -3566,7 +3566,7 @@ Extract structured entities and fields from unstructured text.
 
 | Parameter | Type | Required | Default | Description / Allowed Values |
 |---|:---:|:---:|:---:|---|
-| `model` | `options` | No | `claude-haiku-4-5` | <br>_Options:_ `gemini-2.5-flash`, `claude-haiku-4-5` |
+| `model` | `options` | No | `gpt-5.6-luna` | <br>_Options:_ `gemini-2.5-flash`, `gpt-5.6-luna` |
 | `text` | `string` | Yes | _none_ |  |
 
 ```json
@@ -3578,7 +3578,7 @@ Extract structured entities and fields from unstructured text.
     150
   ],
   "params": {
-    "model": "claude-haiku-4-5",
+    "model": "gpt-5.6-luna",
     "text": "<value>"
   }
 }

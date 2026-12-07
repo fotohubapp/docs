@@ -167,17 +167,15 @@ $0.0107, so that same 30-second 720p clip is $4.15 as an edit.
 
 | Model | $/1M in | $/1M out |
 |-------|--------:|---------:|
-| `gemini-flash` | $0.30 | $2.50 |
-| `claude-haiku-4.5` | $0.80 | $4.00 |
-| `gemini-pro` | $1.25 | $10.00 |
-| `gpt-4o` | $3.00 | $15.00 |
-| `claude-sonnet` | $3.00 | $15.00 |
+| `gpt-5.6-sol` | $5.00 | $30.00 |
+| `gpt-5.6-terra` | $2.00 | $12.00 |
+| `gpt-5.6-luna` | $0.20 | $1.20 |
+| `gpt-5.4` | $2.50 | $15.00 |
+| `gpt-5.4-mini` | $0.75 | $4.50 |
 
-A 75-token prompt with a 150-token answer is **$0.000398** on `gemini-flash`.
+A 75-token prompt with a 150-token answer is **$0.000195** on `gpt-5.6-luna`.
 
-Pass the alias (`gemini-flash`, not `gemini-2.5-flash`) — the aliases are what the
-rate table is keyed on. For a per-request `cost_breakdown`, use the premium
-endpoint (`/v1/ai/chat/claude`). See the [Chat/LLM reference](/api/chat-llm).
+Pass the model ID exactly as listed. `gpt-4o` is redirected to `gpt-5.4` and billed at its rate. For a per-request breakdown, read `billing.legs` in the response. See the [Chat/LLM reference](/api/chat-llm).
 
 ## Storage Costs
 
@@ -256,7 +254,7 @@ quote builders that bill it, so the estimate cannot disagree with the charge:
 estimate = client.estimate_cost([
     {"type": "generate_image", "model": "seedream-5-0-260128", "count": 100},
     {"type": "generate_video", "model": "veo-3.1-generate-001", "duration": 8, "count": 20},
-    {"type": "chat", "model": "gemini-flash",
+    {"type": "chat", "model": "gpt-5.6-luna",
      "input_tokens": 400_000, "output_tokens": 100_000},
 ])
 print(f"${estimate['total_usd']} — affordable: {estimate['sufficient']}")

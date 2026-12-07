@@ -21,7 +21,7 @@ flowchart TD
         E --> F1["Multi-Angle Staging (Front, 45°, Top-down, Back, Macro, Lifestyle)"]
         E --> F2["Edge-Clean Alpha Cutout (BiRefNet Pro Background Removal)"]
         E --> F3["Physical Shadow & Lighting Synthesis (Contact + Ambient Occlusion)"]
-        E --> F4["Multilingual Copywriting Engine (Claude 3.5 Haiku: Title, Bullets, HTML Specs)"]
+        E --> F4["Multilingual Copywriting Engine (FOTOhub AI: Title, Bullets, HTML Specs)"]
         E --> F5["Multimodal Vision Analyzer (WCAG 2.2 Level AA SEO Alt-Text)"]
     end
 
@@ -71,8 +71,8 @@ All Commerce Bridge operations are billed strictly against the merchant's prepai
 | **Fast Detail Upscale** | `stability_fast-upscale` | **$0.053591** | ~1.5s / img | 2x / 4x super-resolution sharpening for zoom view |
 | **Product Recolor / Variant** | `stability_search-recolor`| **$0.080000** | ~2.8s / img | Photorealistic color variant generation from hex codes |
 | **Visual Scene Analysis** | `photo-analysis` | **$0.012000** | ~600ms / img | Structural geometry, primary color, and framing analysis |
-| **Multilingual Description** | `claude-haiku-4.5` | **~$0.002000** | ~800ms / SKU | Structured HTML/Markdown bullet points in EN, DE, FR, ES, PL |
-| **WCAG 2.2 / SEO Alt-Text** | `claude-haiku-4.5` | **~$0.000800** | ~400ms / img | Accessibility alt-text and keyword-optimized image metadata |
+| **Multilingual Description** | `gpt-5.6-luna` | **~$0.002000** | ~800ms / SKU | Structured HTML/Markdown bullet points in EN, DE, FR, ES, PL |
+| **WCAG 2.2 / SEO Alt-Text** | `gpt-5.6-luna` | **~$0.000800** | ~400ms / img | Accessibility alt-text and keyword-optimized image metadata |
 | **BYOB Direct S3/R2 Delivery** | `/v1/destinations` | **$0.000000** | Real-time | Zero egress fees when delivering directly to merchant buckets |
 
 ### Dynamic Preflight Cost Estimation (`/v1/commerce/estimate`)
@@ -156,9 +156,9 @@ Photorealistic product integration requires accurate physical lighting simulatio
 
 ## Multilingual SEO Copywriting & WCAG 2.2 Alt-Text Engineering
 
-### 1. Structured Copywriting Engine (Claude 3.5 Haiku)
+### 1. Structured Copywriting Engine (FOTOhub AI)
 
-For each SKU, the bridge orchestrates structured prompts through Claude 3.5 Haiku, extracting technical attributes and producing search-optimized copy:
+For each SKU, the bridge orchestrates structured prompts through FOTOhub AI, extracting technical attributes and producing search-optimized copy:
 
 - **E-Commerce Title**: Keyword-rich, brand-consistent title under 70 characters.
 - **Short Summary**: Engaging 2-sentence hook highlighting primary customer benefits.

@@ -2156,7 +2156,7 @@ curl -X POST https://apis.fotohub.app/v1/ai/document/analyze-expense \
 
 ## 17. Contract Risk Analysis
 
-Extract clauses → Claude analysis → risk score.
+Extract clauses → FOTOhub AI analysis → risk score.
 
 ::: warning ERROR HANDLING
 Always catch standard exceptions and check for `RateLimitError` or `InsufficientFundsError`. See API documentation for specifics.

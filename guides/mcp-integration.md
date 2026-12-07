@@ -122,7 +122,7 @@ This is a small sample — FOTOhub's MCP server exposes 57 active tools across i
 | `generate_video` | Generate videos (async) | "Create a 5s video of a sunset" |
 | `edit_image` | Edit existing images | "Remove the background from this image" |
 | `upscale_image` | Upscale image resolution | "Upscale this image to 4K" |
-| `chat_completion` | AI text generation (Claude/Nova-class models) | "Summarize this document" |
+| `chat_completion` | AI text generation (GPT-5.6 and GPT-5.4 chat models) | "Summarize this document" |
 | `text_to_speech` | Convert text to speech | "Read this paragraph aloud" |
 | `generate_music` | Generate music/audio | "Create a calm lo-fi beat" |
 | `list_models` | List available models | "What image models are available?" |

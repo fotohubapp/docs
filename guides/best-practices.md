@@ -70,5 +70,5 @@ def generate_safe(client, prompt, max_retries=3):
 | Photo editing | `imagen-4-standard` | Best editing |
 | Budget video | `hailuo-o2` | 8 credits/5s |
 | Quality video | `veo-3.1-generate-001` | Best motion quality, native audio |
-| Fast chat | `gemini-flash` | 1 credit, instant |
-| Complex reasoning | `claude-sonnet-4.6` | Top accuracy |
+| Fast chat | `gpt-5.6-luna` | Fastest and cheapest |
+| Complex reasoning | `gpt-5.6-sol` | Most capable |

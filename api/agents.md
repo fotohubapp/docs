@@ -160,7 +160,7 @@ The `ai_agent` node runs a multi-turn tool-using loop powered by FOTOhub AI (pro
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `model` | string | required | Model identifier (e.g., `"claude-sonnet-4-6"`) |
+| `model` | string | required | Model identifier (e.g., `"gpt-5.6-terra"`) |
 | `system` | string | `""` | System prompt |
 | `prompt` | string | required | User prompt (supports template expressions) |
 | `tools` | string[] | `[]` | Tool IDs available to the agent |
@@ -597,7 +597,7 @@ POST /engine/v1/connections
   "provider": "openai",
   "name": "Production OpenAI",
   "secret": "sk-...",
-  "metadata": { "model_access": ["gpt-4o"] }
+  "metadata": { "model_access": ["gpt-5.6-terra"] }
 }
 ```
 
@@ -1403,7 +1403,7 @@ workflow = httpx.post(f"{BASE}/workflows", headers=HEADERS, json={
             {
                 "id": "enhance_prompt", "type": "ai_agent", "position": [300, 100],
                 "params": {
-                    "model": "claude-sonnet-4-6",
+                    "model": "gpt-5.6-terra",
                     "system": "You are a product photography director.",
                     "prompt": "Create a detailed prompt for: &#123;&#123;input.output.main.product}}",
                     "max_steps": 5
@@ -1594,7 +1594,7 @@ HEADERS = {"Authorization": "Bearer YOUR_API_KEY"}
 # Aggregate consensus across 3 diverse model opinions
 consensus_res = httpx.post(f"{BASE}/swarm/consensus", headers=HEADERS, json={
     "votes": [
-        {"worker": "claude_sonnet", "decision": "APPROVE_TRANSACTION", "confidence": 0.95},
+        {"worker": "gpt-5.6-terra", "decision": "APPROVE_TRANSACTION", "confidence": 0.95},
         {"worker": "gpt_4o", "decision": "APPROVE_TRANSACTION", "confidence": 0.90},
         {"worker": "gemini_pro", "decision": "FLAG_MANUAL_REVIEW", "confidence": 0.55},
     ],

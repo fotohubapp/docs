@@ -548,7 +548,7 @@ Its rate is $0.30/s at 720p, $0.50/s at 1024p and $0.70/s at 1080p — and 1080p
 ::: info Internal Story Studio Models
 The HappyHorse family (`happyhorse-1.0-t2v`, `happyhorse-1.0-i2v`, `happyhorse-1.1-t2v`, `happyhorse-1.1-i2v`) is internal to FOTOhub Story Studio pipelines only and is not exposed as a public `/v1/ai/generate/video` endpoint.
 
-*Note:* Deprecated third-party models `luma-ray-v2`, `nova-reel`, and `flash-avatar-generate` have been retired and are not available on the public API.
+*Note:* Deprecated third-party models `luma-ray-v2` and `flash-avatar-generate` have been retired and are not available on the public API.
 :::
 
 **Recommended:** `veo-3.1-generate-001` — Highest quality, cinematic output with native audio.
@@ -563,53 +563,40 @@ The HappyHorse family (`happyhorse-1.0-t2v`, `happyhorse-1.0-i2v`, `happyhorse-1
 
 ## Chat and LLM Models
 
-**Every chat endpoint bills from real token counts.** There is no flat per-request chat price and no credit-based chat tier — earlier revisions of this page described one, and it does not exist. What all three endpoints do is check your wallet holds enough for a plausible worst case *before* calling the provider, then charge the exact input/output token cost *after* the response comes back. If the wallet is empty you get a `402` and no provider call is made.
+**Every chat endpoint bills from real token counts.** There is no flat per-request chat price. The wallet is checked for a plausible worst case *before* the model runs, then the exact input/output token cost is charged *after* the response comes back. If the wallet is empty you get a `402` and nothing runs.
 
-::: warning The chat endpoints accept a short, fixed list of ids
-`GET /v1/models?category=text` is a display catalog and lists more names than the chat endpoints will route. The three tables below are the complete set of accepted ids. Anything else returns `400`.
+Five chat models are available. `GET /v1/models` (category `chat`) lists the same five with their prices.
+
+| Model | ID | Input $/1M | Output $/1M | Best for |
+|-------|-----|-----------:|------------:|----------|
+| GPT-5.6 Sol | `gpt-5.6-sol` | 5.00 | 30.00 | Most capable |
+| GPT-5.6 Terra | `gpt-5.6-terra` | 2.00 | 12.00 | Balanced |
+| GPT-5.6 Luna | `gpt-5.6-luna` | 0.20 | 1.20 | Fast, cheapest |
+| GPT-5.4 | `gpt-5.4` | 2.50 | 15.00 | General use |
+| GPT-5.4 mini | `gpt-5.4-mini` | 0.75 | 4.50 | Light general use |
+
+::: warning Removed and redirected IDs
+Claude and Nova models, and every other former chat model, are removed. Requests with `claude-*` or `nova-*` return `400` with code `model_not_available` and the list of available models. `gpt-4o` is redirected: it is served and billed as `gpt-5.4`, and the response reports `model: "gpt-5.4"` with `requested_model: "gpt-4o"`.
 :::
 
-### `POST /v1/ai/chat/completions` — OpenAI-compatible, streaming
+### `POST /v1/ai/chat/completions` (OpenAI-compatible)
 
-Four ids, aliased onto current models so your integration doesn't break when we upgrade the backing version:
+Takes any of the five IDs. Supports `stream: true` (OpenAI `chat.completion.chunk` events) and `tools` / `tool_choice`. See [Chat / LLM](/api/chat-llm).
 
-| Model ID | Routes to | Input $/1M | Output $/1M |
-|----------|-----------|-----------:|------------:|
-| `gemini-flash` | Gemini 2.5 Flash | 0.30 | 2.50 |
-| `gemini-pro` | Gemini 2.5 Pro | 1.25 | 10.00 |
-| `gpt-4o` | GPT-5.1 | 3.00 | 15.00 |
-| `claude-sonnet` | Claude Sonnet 4.6 | 3.00 | 15.00 |
+### `POST /v1/ai/chat/claude` (token-based chat)
 
-**Budget pick:** `gemini-flash` — 10x cheaper on input than anything else on the endpoint.
+Same five IDs, default `gpt-5.6-terra`, single complete response with a per-token cost breakdown. `POST /v1/ai/chat/bedrock` is the same handler.
 
-### `POST /v1/ai/chat/claude` — premium chat (no streaming)
+### `POST /v1/ai/agent` and `/v1/ai/agent/stream` (tool-using agent)
 
-Nine ids across Anthropic and Amazon:
-
-| Model ID | Input $/1M | Output $/1M |
-|----------|-----------:|------------:|
-| `nova-micro` | 0.035 | 0.14 |
-| `nova-2-lite` | 0.04 | 0.16 |
-| `nova-lite` | 0.06 | 0.24 |
-| `claude-haiku-4.5` | 0.80 | 4.00 |
-| `nova-pro` | 0.80 | 3.20 |
-| `nova-premier` | 2.50 | 10.00 |
-| `claude-sonnet-4` | 3.00 | 15.00 |
-| `claude-sonnet-4.5` | 3.00 | 15.00 |
-| `claude-sonnet-4.6` | 3.00 | 15.00 |
-
-**Budget pick:** `nova-micro` at $0.035/$0.14 is the cheapest LLM on the platform — roughly 1/85th the input cost of a Sonnet call.
-
-### `POST /v1/ai/agent` and `/v1/ai/agent/stream` — tool-using agent
-
-Only the four Claude ids are accepted here: `claude-sonnet-4.6`, `claude-sonnet-4.5`, `claude-sonnet-4`, `claude-haiku-4.5`. The Nova models are not available on the agent endpoints because they do not support the tool-use protocol the agent loop needs. Token rates are the same as the table above.
+Same five IDs, default `gpt-5.6-terra`. Send either `messages` or a `task` string.
 
 ::: tip How a chat charge lands in your wallet
-1. The request arrives and the wallet is checked against an upper-bound estimate. Not enough balance → `402 insufficient_funds`, nothing is called, nothing is charged.
-2. The provider runs.
-3. The real `input_tokens` / `output_tokens` are multiplied by the rates above and that exact amount is debited.
+1. The request arrives and the wallet is checked against an upper-bound estimate. Not enough balance returns `402 insufficient_funds`, nothing runs, nothing is charged.
+2. The model runs.
+3. The real input and output token counts are multiplied by the rates above and that exact amount is debited.
 
-So the amount on your `/v1/billing/usage` row is the true cost of the completion, not a rounded package price. Output tokens dominate — on Sonnet they cost 5x input.
+So the amount on your `/v1/billing/usage` row is the true cost of the completion. Output tokens dominate: on `gpt-5.6-terra` they cost 6x input.
 :::
 
 ---
@@ -826,8 +813,7 @@ Choosing the right model depends on your priorities: quality, speed, cost, or re
 
 ### Chat — best value
 
-- `nova-micro` — $0.035 in / $0.14 out per 1M tokens
-- `gemini-flash` — $0.30 / $2.50, the cheapest option on the OpenAI-compatible endpoint
+- `gpt-5.6-luna` — $0.20 in / $1.20 out per 1M tokens, the cheapest chat model
 
 ---
 

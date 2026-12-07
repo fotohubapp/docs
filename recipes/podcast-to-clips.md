@@ -2,7 +2,7 @@
 
 Transform 60-minute podcast episodes, interview streams, and YouTube webinars into ready-to-publish vertical viral shorts (TikTok, Instagram Reels, YouTube Shorts) with automated multi-speaker tracking, virality scoring, animated karaoke captions, and broadcast-grade audio mastering.
 
-This recipe leverages FotoHUB's **Shorts Engine**, coordinating Whisper Large-v3 timestamped transcription, Claude 3.5 / DeepSeek virality scoring, computer-vision face tracking with multi-speaker split layouts, semantic B-roll cutaway insertion, and 2-pass EBU R128 loudness normalization (-14 LUFS).
+This recipe leverages FotoHUB's **Shorts Engine** (`server/shorts-engine/`), coordinating Whisper Large-v3 timestamped transcription, FOTOhub AI virality scoring, computer-vision face tracking with multi-speaker split layouts, semantic B-roll cutaway insertion, and 2-pass EBU R128 loudness normalization (-14 LUFS).
 
 ::: tip
 All API usage in this guide is billed purely in **USD**. There are no synthetic credits or tokens to manage. You are charged directly against your `wallet.available_usd` balance.
@@ -29,7 +29,7 @@ flowchart TD
     subgraph "2. AI Analysis & Segmentation Phase"
         B["2. Whisper Large-v3<br/>(Word-level timestamps & Diarization)"]:::ai
         C["3. Acoustic Prosody & Topic Analysis<br/>(Arousal spikes, speaker turn-taking)"]:::ai
-        D["4. Virality Scoring (B-Score)<br/>(Claude 3.5 / DeepSeek)"]:::ai
+        D["4. Virality Scoring (B-Score)<br/>(FOTOhub AI)"]:::ai
         E["5. Top Clip Extraction<br/>(15s–60s narrative units)"]:::ai
         
         B --> C
@@ -103,7 +103,7 @@ Submits a 60-minute video for complete end-to-end processing. Because this proce
 | `broll` | boolean | No | `true` | Semantically inject B-roll cutaways during long monologue segments. |
 | `enhance_audio` | boolean | No | `true` | Run 8-stage DSP chain (denoise, EQ, limit). |
 | `remove_filler` | boolean | No | `true` | Automatically cut "ums", "ahs", and dead air > 1.2s. |
-| `retention_model` | boolean | No | `true` | Use Claude 3.5 to evaluate pacing specifically for TikTok retention curves. |
+| `retention_model` | boolean | No | `true` | Use FOTOhub AI to evaluate pacing specifically for TikTok retention curves. |
 | `webhook_url` | string | No | — | HTTPS endpoint receiving event notifications on completion. |
 | `webhook_secret` | string | No | — | Secret string used to sign HMAC-SHA256 headers. |
 | `reference` | string | No | — | Your internal reference ID (e.g., `user_123_proj_456`). |
@@ -542,14 +542,14 @@ curl -X POST https://apis.fotohub.app/v1/ai/transcribe \
 
 ## 8. The Virality Scoring (B-Score) Formula
 
-Rather than guessing solely from text, FotoHUB combines acoustic prosody measurements with Claude 3.5 / DeepSeek narrative evaluations across 5 weighted dimensions:
+Rather than guessing solely from text, FotoHUB combines acoustic prosody measurements with FOTOhub AI narrative evaluations across 5 weighted dimensions:
 
 $$\text{B-Score} = 0.30 \cdot H + 0.25 \cdot V + 0.20 \cdot E + 0.15 \cdot P + 0.10 \cdot A$$
 
 | Dimension | Weight | Detection Method | Description |
 |:---|:---:|:---|:---|
 | **Hook Power ($H$)** | 30% | First 3s NLP + Acoustic Pitch | Provocative opening query, controversy, hook words (`secret`, `mistake`, `truth`). |
-| **Content Value ($V$)** | 25% | Claude 3.5 Semantic Analysis | Standalone insight or takeaway that delivers a clear payoff. |
+| **Content Value ($V$)** | 25% | FOTOhub AI semantic analysis | Standalone insight or takeaway that delivers a clear payoff. |
 | **Emotional Impact ($E$)** | 20% | Prosody Energy & Arousal | Voice dynamic range, laughing, vocal conviction, and intensity peaks. |
 | **Pacing & Energy ($P$)** | 15% | Words-per-minute & Pause Ratios | Eliminates dead air and drags, targeting optimal 140–180 WPM tempo. |
 | **Visual Appeal ($A$)** | 10% | Landmark Expression Score | Engaged facial expressions and body language cues. |
@@ -609,7 +609,7 @@ When the `broll: true` flag is enabled, the pipeline identifies long contiguous 
 
 ## 14. Hook Generation
 
-A 3-second opening hook text overlay is generated using Claude 3.5 to summarize the core controversy or question in the clip, overlaying high-impact yellow/white text in the top 1/3 of the frame to stop the scroll.
+A 3-second opening hook text overlay is generated using FOTOhub AI to summarize the core controversy or question in the clip, overlaying high-impact yellow/white text in the top 1/3 of the frame to stop the scroll.
 
 ---
 

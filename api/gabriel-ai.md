@@ -526,7 +526,7 @@ Most models bill per second (see the [full catalog](/api/models#video-generation
 | `gemini-flash` | 1.0 |
 | `gemini-pro` | 2.0 |
 | `gpt-4o` | 2.0 |
-| `claude-sonnet` | 2.0 |
+| `gpt-5.6-terra` | 2.0 |
 
 ::: tip Best Value
 `seedream-5-0-260128` offers the best quality-to-credit ratio for image generation, and `wan2.2-t2v-plus` / `hailuo-o2` are the most cost-effective for video. For chat, `gemini-flash` (1 cr) is the cheapest option.

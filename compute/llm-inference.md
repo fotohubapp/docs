@@ -21,13 +21,13 @@ Comprehensive guide to deploying, optimizing, and productionizing private Large 
 
 ## Why Self-Host LLMs on FOTOhub?
 
-When building production AI applications, developers face a critical choice: rely on commercial APIs (like OpenAI or Anthropic) or self-host open-weight models on dedicated GPU hardware. 
+When building production AI applications, developers face a critical choice: rely on commercial APIs (like OpenAI) or self-host open-weight models on dedicated GPU hardware. 
 
 Self-hosting on FOTOhub provides unique advantages for high-volume, privacy-sensitive workloads. 
 
 ### Comparison Matrix
 
-| Evaluation Dimension | Commercial APIs (OpenAI / Anthropic) | Self-Hosted on FOTOhub |
+| Evaluation Dimension | Commercial APIs (OpenAI) | Self-Hosted on FOTOhub |
 |:---|:---|:---|
 | **Data Privacy & GDPR** | Transmitted outside EU; potential logging | **100% Frankfurt (`eu-central-1`); zero egress** |
 | **Cost at Scale** | Scales linearly ($2.50 to $15.00 per 1M tokens) | **Flat $0.38 / hr Spot; unlimited token generation** |
@@ -35,14 +35,13 @@ Self-hosting on FOTOhub provides unique advantages for high-volume, privacy-sens
 | **Model Freedom** | Restricted to vendor weights and system prompts | **Load any open checkpoint from Hugging Face** |
 | **Structured Output** | JSON modes frequently increase latency | **Native guided decoding via Outlines / SGLang** |
 
-### Cost Comparison: FOTOhub vs OpenAI vs Anthropic
+### Cost Comparison: FOTOhub vs OpenAI
 
 Let's assume a sustained workload of **100 requests per minute**, with each request containing **2,000 input tokens** and generating **500 output tokens**. Over a 730-hour month, this totals **876M input tokens** and **219M output tokens**.
 
 | Provider / Setup | Monthly Compute/API Cost (USD) | Predictability |
 |:---|:---|:---|
 | **GPT-4o** ($5/1M in, $15/1M out) | $4,380 + $3,285 = **$7,665 / mo** | Pay-per-token |
-| **Claude 3.5 Sonnet** ($3/1M in, $15/1M out) | $2,628 + $3,285 = **$5,913 / mo** | Pay-per-token |
 | **GPT-4o-mini** ($0.15/1M in, $0.60/1M out) | $131.40 + $131.40 = **$262.80 / mo** | Pay-per-token |
 | **FOTOhub G4dn.xlarge (Spot)** | $0.20/hr * 730 = **$146.00 / mo** | **Fixed Flat Rate** |
 | **FOTOhub G4dn.xlarge (On-Demand)**| $0.53/hr * 730 = **$386.90 / mo** | **Fixed Flat Rate** |
