@@ -16,6 +16,10 @@ The `/v1/ai/chat/completions` endpoint is fully compatible with the OpenAI Pytho
 
 | Model | ID | Input ($/1M tokens) | Output ($/1M tokens) | Best for |
 |-------|-----|:-------------------:|:--------------------:|----------|
+| GPT-6.2 Sol | `gpt-6.2-sol` | $2.00 | $10.00 | Best quality: writing, reasoning, analysis, tool use |
+| GPT-6.1 Terra | `gpt-6.1-terra` | $1.00 | $5.00 | Strong quality at a low price |
+| GPT-6 Luna | `gpt-6-luna` | $0.10 | $0.50 | Fastest and cheapest: bulk tasks, classification, translation |
+| GPT-6.2 Astra | `gpt-6.2-astra` | $8.00 | $40.00 | Maximum capability for the hardest tasks |
 | GPT-5.6 Sol | `gpt-5.6-sol` | $5.00 | $30.00 | Most capable: hard reasoning, code, analysis |
 | GPT-5.6 Terra | `gpt-5.6-terra` | $2.00 | $12.00 | Balanced quality and cost (default on the token-based endpoint) |
 | GPT-5.6 Luna | `gpt-5.6-luna` | $0.20 | $1.20 | Fast and cheapest: bulk tasks, classification |

@@ -6,6 +6,21 @@ Track new models, features, and improvements to the FOTOhub API.
 
 ## December 2026
 
+### GPT-6 chat models <Badge type="tip" text="NEW" />
+
+Four GPT-6 models join the chat catalog. They are better than GPT-5.6 in our tests and cost less per token:
+
+| Model | ID | Input / output $ per 1M tokens |
+|-------|-----|-------------------------------|
+| GPT-6.2 Sol (best quality) | `gpt-6.2-sol` | 2.00 / 10.00 |
+| GPT-6.1 Terra (strong, low price) | `gpt-6.1-terra` | 1.00 / 5.00 |
+| GPT-6 Luna (fastest, cheapest) | `gpt-6-luna` | 0.10 / 0.50 |
+| GPT-6.2 Astra (maximum capability) | `gpt-6.2-astra` | 8.00 / 40.00 |
+
+- They work on every chat endpoint (`/v1/ai/chat/completions` with streaming and tools, `/v1/ai/chat/claude`, `/v1/ai/agent`) and are listed by `GET /v1/models`.
+- The GPT-5.6 and GPT-5.4 IDs keep working, and the default model is unchanged (`gpt-5.6-terra`).
+- **Photo search is back.** The embedding endpoints under `/search` (embed, index, index-all, query) answer again.
+
 ### Chat models are now GPT-5.6 and GPT-5.4 <Badge type="warning" text="BREAKING" />
 
 The chat catalog is five models, billed per token:
@@ -23,7 +38,7 @@ The chat catalog is five models, billed per token:
 - **Streaming and tools.** `POST /v1/ai/chat/completions` now supports `stream: true` (OpenAI `chat.completion.chunk` events, a final usage chunk, then `data: [DONE]`) and `tools` / `tool_choice` (`message.tool_calls`, `finish_reason: "tool_calls"`).
 - **Token-based chat.** `/v1/ai/chat/claude` takes the same IDs and default to `gpt-5.6-terra`.
 - **Agent.** `/v1/ai/agent` and `/v1/ai/agent/stream` accept either `messages` or a `task` string, and default to `gpt-5.6-terra`.
-- **Photo search.** The embedding endpoints under `/search` (embed, index, index-all, query) are temporarily unavailable and return `503` with `Retry-After`.
+- **Photo search.** The embedding endpoints under `/search` (embed, index, index-all, query) were briefly unavailable and returned `503` with `Retry-After`. They work again (see above).
 
 ---
 
