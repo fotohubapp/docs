@@ -21,7 +21,7 @@ The chat catalog is five models, billed per token:
 - **Removed:** Claude, Nova and every other former chat model. A request with `claude-*` or `nova-*` returns `400` with code `model_not_available` and the list of available models.
 - **`gpt-4o` is redirected.** It is served and billed as `gpt-5.4`. The response `model` is `gpt-5.4`, with `requested_model: "gpt-4o"`. Responses can carry `served_model`, `requested_model` and `model_switch` when a redirect happened.
 - **Streaming and tools.** `POST /v1/ai/chat/completions` now supports `stream: true` (OpenAI `chat.completion.chunk` events, a final usage chunk, then `data: [DONE]`) and `tools` / `tool_choice` (`message.tool_calls`, `finish_reason: "tool_calls"`).
-- **Token-based chat.** `/v1/ai/chat/claude` and `/v1/ai/chat/bedrock` take the same IDs and default to `gpt-5.6-terra`.
+- **Token-based chat.** `/v1/ai/chat/claude` takes the same IDs and default to `gpt-5.6-terra`.
 - **Agent.** `/v1/ai/agent` and `/v1/ai/agent/stream` accept either `messages` or a `task` string, and default to `gpt-5.6-terra`.
 - **Photo search.** The embedding endpoints under `/search` (embed, index, index-all, query) are temporarily unavailable and return `503` with `Retry-After`.
 

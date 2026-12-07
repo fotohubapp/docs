@@ -177,7 +177,7 @@ POST /v1/ai/chat/claude
 
 **Auth:** API Key (Bearer token) | **Billing:** token-based (per-token pricing)
 
-Takes the same [chat models](#chat-models) with a simpler request body, and prices natively in USD with per-token cost breakdowns. `POST /v1/ai/chat/bedrock` is the same handler.
+Takes the same [chat models](#chat-models) with a simpler request body, and prices natively in USD with per-token cost breakdowns.
 
 ### Parameters
 

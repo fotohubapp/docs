@@ -585,7 +585,7 @@ Takes any of the five IDs. Supports `stream: true` (OpenAI `chat.completion.chun
 
 ### `POST /v1/ai/chat/claude` (token-based chat)
 
-Same five IDs, default `gpt-5.6-terra`, single complete response with a per-token cost breakdown. `POST /v1/ai/chat/bedrock` is the same handler.
+Same five IDs, default `gpt-5.6-terra`, single complete response with a per-token cost breakdown.
 
 ### `POST /v1/ai/agent` and `/v1/ai/agent/stream` (tool-using agent)
 
