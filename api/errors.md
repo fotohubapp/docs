@@ -96,6 +96,41 @@ behind it. See [402 Payment Required](#_402-payment-required).
 | `account_suspended` | 403 | The account is suspended. | Contact support. |
 | `account_too_new` | 403 | Wallet top-ups require the account to be at least an hour old. | Wait, then retry. |
 | `entitlement_check_unavailable` | 503 | We could not verify entitlement — our side, not yours. | Retry with backoff. |
+| `insufficient_scope` | 403 | The API key lacks the scope for this resource (`required_scope`, `granted_scopes` included). | Add the scope to the key. See [Authentication](/api/authentication#_403-forbidden). |
+| `read_only_key` | 403 | A `read-only` key (or a key of unknown type) attempted anything other than `GET`/`HEAD`/`OPTIONS`. Refused before any charge. | Use a `write` key. |
+| `credential_not_allowed` | 403 | A storage bucket key (`fhub_bkt_live_*`) called something other than its own bucket's photos. | Use an account API key. |
+| `origin_not_allowed` | 403 | The key has `allowedReferrers` and the browser `Origin`/`Referer` is not on the list. | Call from an allowed site or update the key. |
+| `rotation_failed` | 502 | Key rotation failed and was undone; `old_key_active: true`. | Retry the rotation. |
+| `rotation_outcome_unknown` | 503 | Key rotation result could not be confirmed; `old_key_active: true`. | Retry the rotation. |
+
+The 403 codes above are objects inside `detail` (`error`, `message`, `docs`). Details and the credential matrix are on [Authentication](/api/authentication#what-each-credential-may-call).
+
+### Service availability and charged results
+
+| Error Code | HTTP Status | Description | Recovery Action |
+|------------|-------------|-------------|-----------------|
+| `dependency_unavailable` | 503 | We could not read your data. Returned by the Console overview, logs, jobs, billing report and billing transactions endpoints and by `/v1/usage` instead of an empty list or a zero total. **This is not an empty account.** Body: `{"detail": {"code": "dependency_unavailable", "message": "…", "request_id": "…", "retryable": true}}`, with `Retry-After: 5` and `X-Request-Id` headers. | Retry after `Retry-After` seconds. |
+| `charged_result_unavailable` | 500 | The operation **was paid for**, but its result could not be returned. Body: `{"error": {"code": "charged_result_unavailable", "message": "…", "request_id": "…", "charged": true}}` (the same text is also in `detail`). | Retry with the **same** `X-Idempotency-Key`: the same answer is replayed and you are not charged again. Never retry with a new key. Contact support with the `request_id`. |
+
+When a charge succeeded but the balance read afterwards failed, charge responses carry `"balance_usd": null` and `"balance_known": false`. The balance is unknown, never zero; read it again from `/v1/billing` or the console.
+
+### Storage
+
+| Error Code | HTTP Status | Description |
+|------------|-------------|-------------|
+| `STORAGE_CREDENTIALS_INVALID`, `STORAGE_BUCKET_MISSING`, `STORAGE_BACKEND_MISCONFIGURED`, `STORAGE_PROVIDER_CONFIG_ERROR` | 424 | The bucket's storage backend cannot serve the request. Not retryable; contact support. |
+| `STORAGE_OPERATION_UNSUPPORTED` | 409 | The operation is not available for this bucket. |
+| `BUCKET_READ_ONLY` | 403 | The bucket is decommissioning or suspended: reads and exports work, writes are refused. |
+| `STORAGE_METADATA_KEY_UNSUPPORTED` | 400 | A custom metadata key is not supported by the bucket's storage backend. |
+
+See [Storage backend errors](/api/storage#storage-backend-errors) for what to do for each.
+
+### Pagination (Console lists)
+
+| Error Code | HTTP Status | Description | Recovery Action |
+|------------|-------------|-------------|-----------------|
+| `invalid_cursor` | 400 | The `cursor` was not issued by this API, belongs to a different `project_id` filter, or was sent together with `offset`. | Start again without the cursor. |
+| `offset_too_large` | 400 | `offset` exceeds the maximum (2000 on Console jobs). | Page with `next_cursor` instead. |
 
 ### Billing, Plans and Tiers
 
@@ -1369,6 +1404,7 @@ arguments: asking twice means you want two generations.
 | Repeat, first one still running | `409` + `Retry-After` | Your original call is in flight. Retry shortly to collect its result; the operation is charged once. |
 | Same key, different body | `422` | Use a new key for a new request. |
 | First attempt failed (4xx/5xx) | the error | Nothing is cached, so the same key can be retried freely. |
+| First attempt charged, then failed | `500` `charged_result_unavailable` | The operation was paid for. The same key replays this answer without a second charge; a new key would be charged again. See [Service availability and charged results](#service-availability-and-charged-results). |
 
 The `Idempotent-Replay: true` response header is how you tell a replay from a
 fresh, separately charged execution without comparing bodies.

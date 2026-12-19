@@ -102,9 +102,22 @@ Keys are created with a `keyType` (request field name; the stored column is `key
 
 | Type | Permissions | Use Case |
 |------|-------------|----------|
-| `read-only` | Blocked from mutating account-scoped endpoints (billing changes, webhooks, some voice-agent routes). | Dashboards, monitoring, read-only integrations |
+| `read-only` | Safe methods only (`GET`, `HEAD`, `OPTIONS`). Every other request is refused with 403 `read_only_key` before anything is charged or reserved. | Dashboards, monitoring, read-only integrations |
 | `write` | Can generate content, upload files, create resources. | Application backends, automation workflows |
 | `admin` | Same permissions as `write` today -- it carries no extra capability over `write`. | Reserved for a future tier of access |
+
+A key whose type is missing or unrecognised is treated as `read-only`.
+
+### What each credential may call
+
+| Credential | Safe reads (`GET`, `HEAD`, `OPTIONS`) | Writes and paid calls (anything else) |
+|------------|--------------------------------------|----------------------------------------|
+| Browser session | Each route's own checks | Each route's own checks |
+| `write` / `admin` API key | Allowed by the key's scopes | Allowed by the key's scopes |
+| `read-only` API key | Allowed by the key's scopes | Refused: 403 `read_only_key` |
+| Storage bucket key (`fhub_bkt_live_*`) | Only `/v1/photos`, `/v1/photos/{id}` of its own bucket, and `GET /v1/buckets/{own bucket}` | Only photo upload, `PATCH` and `DELETE` inside its own bucket |
+
+Anything else a bucket key calls -- generation, billing, the console, the key list, other buckets -- is refused with 403 `credential_not_allowed`. These checks run before any usage is counted, credits are reserved, or a provider is called, so a refused call costs nothing.
 
 ::: warning Key management is never delegated to an API key
 No key type -- not even `admin` -- lets an API key create, update, rotate or revoke keys. That is always a browser-session action; see [Via API](#via-api-programmatic) above.
@@ -124,6 +137,18 @@ Scopes restrict a key to specific API resource groups. Multiple scopes can be co
 | `compute` | Agent workflows, Gabriel |
 | `billing` | Accepted as a value, but not currently enforced -- `/v1/billing`, `/v1/usage`, `/v1/plans`, `/v1/models`, `/v1/console` and `/v1/auth/keys` are deliberately left ungated so a key can always read its own balance and configuration, regardless of scopes. |
 | `keys` | Same as `billing`: accepted, but `/v1/auth/keys` is never scope-gated, and key management is JWT-only regardless (see above). |
+
+#### Read scopes and `catalog:read`
+
+A `<family>:read` scope (for example `video:read`, `images:read`) opens only the safe methods of that family. It no longer implies the write or generate operations: `video:read` lets a key `GET` video resources but not call `video:generate`.
+
+`catalog:read` is a narrow scope for read-only model and voice catalogs. It opens only `GET` on these exact paths:
+
+- `/v1/ai/tts/gemini/models`
+- `/v1/ai/tts/gemini/voices`
+- `/v1/voice/voices`
+- `/v1/video/lip-sync/models`
+- on the workflow API: `/v1/nodes` and `/v1/templates`
 
 ::: tip
 `scopes: ["all"]`, `["*"]`, `["full"]` and `["admin"]` are all synonyms for unrestricted access.
@@ -194,7 +219,11 @@ You can restrict an API key to specific IP addresses via `allowedIps`. When the 
 The allowlist check is exact-string membership against the request's IP, not subnet containment. An entry like `203.0.113.0/24` is accepted at key-creation time but will **never match** any individual request IP, because no client ever connects *as* `203.0.113.0/24` -- only as a single address. Until this is implemented server-side, list every individual IP you want to allow; do not rely on CIDR notation to cover a range. There is also no enforced cap on the number of entries.
 :::
 
-`allowedReferrers` is stored on the key but is **not currently checked** against the incoming request's `Referer` header by anything -- setting it has no effect on access today.
+`allowedReferrers` is enforced for **browser requests**. When the list is non-empty and a request carries an `Origin` header (or, without one, a `Referer` header), its host must match an entry -- an exact host (`app.example.com`), a wildcard (`*.example.com`, which also matches `example.com`), optionally with a port. Otherwise the request gets a 403 `origin_not_allowed`. Requests that carry neither header (server-to-server calls, cURL, SDKs) are not refused.
+
+::: warning This does not protect a leaked key
+`Origin` and `Referer` are set by browsers and can be forged by any other client. `allowedReferrers` limits which *websites* may use the key from a browser; it does not stop someone who has copied the secret from calling the API from a server or script. Use IP allowlisting, least-privilege scopes and rotation to contain a leak.
+:::
 
 ::: code-group
 
@@ -393,6 +422,25 @@ A scope denial is a structured object, because it carries enough to fix the key 
 }
 ```
 
+Credential and origin denials use the same structured body, with a different `error` code:
+
+```json
+{
+  "detail": {
+    "error": "read_only_key",
+    "message": "This API key is read-only. Use a key created with write access, or the dashboard, to perform this action.",
+    "docs": "https://docs.fotohub.app/api/authentication"
+  }
+}
+```
+
+| `error` | Meaning | What to do |
+|---------|---------|------------|
+| `insufficient_scope` | The key lacks the scope for this resource (`required_scope`, `granted_scopes` are included). | Add the scope to the key or use another key. |
+| `read_only_key` | A `read-only` key attempted a non-safe method. | Use a `write` key. Not retryable with the same key. |
+| `credential_not_allowed` | A storage bucket key called something other than its own bucket's photos (`credential: "bucket_key"` is included). | Use an account API key. |
+| `origin_not_allowed` | The key has `allowedReferrers` and the browser `Origin`/`Referer` is not on the list. | Call from an allowed site, or update the key's list. |
+
 ### 429 Too Many Requests
 
 Two independent limiters can produce a 429, with different bodies. The per-key limiter (`rate_limit_per_minute` on the key, checked during authentication) returns a structured object and the full `X-RateLimit-*` header set plus `Retry-After`:
@@ -439,7 +487,7 @@ Field names below are the camelCase aliases the API accepts; the snake_case form
 | `expiresInDays` | integer | No | -- | Days from now until the key expires. Omitted means the key never expires. |
 | `rateLimitPerMinute` | integer | No | `60` | Per-key rate limit. 1 to 600 -- values above 600 are silently clamped down to 600. |
 | `metadata` | object | No | `{}` | Arbitrary key-value pairs for your own tracking. |
-| `scopes`/`projectId` | string | No | -- | Tag the key to a project id (your own grouping, filterable via `GET /v1/auth/keys?project_id=...`). |
+| `scopes`/`projectId` | string | No | -- | Tag the key to a project id (filterable via `GET /v1/auth/keys?project_id=...`). Must be a project you own; an unknown or foreign project returns 404 `Project not found`. |
 | `retentionHours` | integer | No | -- (keep until deleted) | How long generated files stay in our storage. 1 to 8760. Console presets: 2 / 12 / 24 / 168. |
 | `destinationId` | string (UUID) | No | -- | Default [output destination](#per-model-output-routing-rules) to mirror this key's generations into. Must be a destination you own. |
 | `keepLocalCopy` | boolean | No | `true` | With `destinationId` set, also keep our own copy for the retention period. |
@@ -699,6 +747,13 @@ POST /v1/auth/keys/{key_id}/rotate
 
 **Authentication:** JWT Bearer token required (`Authorization: Bearer <session_jwt>`).
 
+Rotation is atomic: a `200` means the new key is complete (including its routing rules) **and** the old key is revoked. If anything fails, nothing changes and the old key keeps working:
+
+| Status | `detail.error` | Meaning |
+|--------|----------------|---------|
+| 502 | `rotation_failed` | Rotation failed and was undone. `old_key_active: true`. Safe to retry. |
+| 503 | `rotation_outcome_unknown` | The result could not be confirmed. `old_key_active: true`. Retry; check the key list for a new key if the retry reports a conflict. |
+
 #### Response Example
 
 ```json
@@ -708,6 +763,7 @@ POST /v1/auth/keys/{key_id}/rotate
     "id": "key_01928399",
     "rotated_from": "key_01928374",
     "old_key_revoked": true,
+    "atomic": true,
     "name": "Production Worker Key",
     "expires_at": null,
     "rate_limit_per_minute": 120,

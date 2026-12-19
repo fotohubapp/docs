@@ -1990,6 +1990,37 @@ All endpoints return standard HTTP status codes with JSON error bodies:
 | 429 | Rate limited |
 | 500 | Internal server error |
 
+### Storage backend errors
+
+These codes appear in the `error` field (same JSON shape as above). They tell you that the request was valid but the bucket cannot serve it, so changing the request rarely helps.
+
+| Status | `error` | Meaning | What to do |
+|--------|---------|---------|------------|
+| 424 | `STORAGE_CREDENTIALS_INVALID` | The stored credential for this bucket is no longer accepted by the storage backend. | Not retryable. Contact support with the bucket ID. |
+| 424 | `STORAGE_BUCKET_MISSING` | The storage backend reports that the bucket behind this ID does not exist. | Not retryable. Contact support. |
+| 424 | `STORAGE_BACKEND_MISCONFIGURED` | The bucket's storage backend is not configured correctly. | Not retryable. Contact support. |
+| 424 | `STORAGE_PROVIDER_CONFIG_ERROR` | Other storage backend configuration problem for this bucket. | Not retryable. Contact support. |
+| 409 | `STORAGE_OPERATION_UNSUPPORTED` | The operation is not available for this bucket's storage backend, for example bucket-management features (lifecycle, bucket policy, replication, CDN, metrics and similar) or a copy between different backends. | Not retryable. Use the object operations (list, get, put, delete, copy within the bucket, multipart, presigned URLs), or a bucket that supports the feature. |
+| 403 | `BUCKET_READ_ONLY` | The bucket is being decommissioned or is suspended. You can still read, list and download as the owner to export your data; writes are refused and public read is switched off. | Export your data; resolve the account or billing status to restore writes. |
+| 400 | `STORAGE_METADATA_KEY_UNSUPPORTED` | A custom metadata key is not supported by this bucket's storage backend. | Use metadata names made of letters, digits and underscores, starting with a letter or underscore. |
+
+A `424` means a request that was well formed failed because of a problem on the bucket itself, not on your side; it is not a transient outage, so do not retry in a loop.
+
+The S3 gateway (`s3point.fotohub.app`) reports the same cases in the standard S3 XML error format:
+
+| Gateway error code | Equivalent |
+|--------------------|-----------|
+| `StorageCredentialsInvalid` | `STORAGE_CREDENTIALS_INVALID` |
+| `StorageBucketMissing` | `STORAGE_BUCKET_MISSING` |
+| `StorageBackendMisconfigured` | `STORAGE_BACKEND_MISCONFIGURED` |
+| `NotImplemented` | `STORAGE_OPERATION_UNSUPPORTED` |
+| `AccessDenied` | `BUCKET_READ_ONLY` (while the bucket is read-only) |
+| `InvalidArgument` | `STORAGE_METADATA_KEY_UNSUPPORTED` |
+
+### Presigned URL hosts and lifetime
+
+Depending on the bucket, a presigned URL may point at an `amazonaws.com` host or at `s3point.fotohub.app`. Use the URL exactly as returned and do not assume a host. URLs that point at `s3point.fotohub.app` are valid for a single object and for at most 3600 seconds, even if you request a longer `expires_in`.
+
 ---
 
 ## Rate Limits
