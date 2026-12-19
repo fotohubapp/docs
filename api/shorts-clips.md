@@ -2661,7 +2661,7 @@ Get connected social media accounts.
 
 ```
 POST https://s1.fotohub.app/functions/v1/shorts-process
-{ "action": "v2_list_social_accounts" }
+{ "action": "v2_social_accounts" }
 ```
 
 **Response:**
@@ -2695,7 +2695,7 @@ accounts.forEach(a => console.log(`${a.platform}: ${a.accountName}`));
 
 ```go [Go]
 payload := map[string]interface{}{
-    "action": "v2_list_social_accounts",
+    "action": "v2_social_accounts",
 }
 body, _ := json.Marshal(payload)
 
@@ -2713,7 +2713,7 @@ fmt.Println(string(respBody))
 curl -X POST https://s1.fotohub.app/functions/v1/shorts-process \
   -H "Authorization: Bearer YOUR_SESSION_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"action": "v2_list_social_accounts"}'
+  -d '{"action": "v2_social_accounts"}'
 ```
 :::
 
@@ -2814,7 +2814,7 @@ Publish multiple clips to multiple platforms at once.
 
 ```
 POST https://s1.fotohub.app/functions/v1/shorts-process
-{ "action": "v2_batch_publish", ... }
+{ "action": "v2_publish_batch", ... }
 ```
 
 | Parameter | Type | Required | Description |
@@ -2859,7 +2859,7 @@ const result = await client.shorts.batchPublish({
 
 ```go [Go]
 payload := map[string]interface{}{
-    "action":       "v2_batch_publish",
+    "action":       "v2_publish_batch",
     "clip_ids":     []string{"clip-1", "clip-2", "clip-3"},
     "platforms":    []string{"tiktok", "youtube"},
     "scheduled_at": "2026-07-23T09:00:00Z",
@@ -2881,7 +2881,7 @@ curl -X POST https://s1.fotohub.app/functions/v1/shorts-process \
   -H "Authorization: Bearer YOUR_SESSION_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
-    "action": "v2_batch_publish",
+    "action": "v2_publish_batch",
     "clip_ids": ["clip-1", "clip-2", "clip-3"],
     "platforms": ["tiktok", "youtube"],
     "scheduled_at": "2026-07-23T09:00:00Z"
@@ -2897,7 +2897,7 @@ View scheduled and completed publish jobs.
 
 ```
 POST https://s1.fotohub.app/functions/v1/shorts-process
-{ "action": "v2_get_publish_queue", ... }
+{ "action": "v2_publish_queue", ... }
 ```
 
 | Parameter | Type | Required | Default | Description |
@@ -2919,7 +2919,7 @@ queue.forEach(q => console.log(`${q.clipId} → ${q.platform}`));
 
 ```go [Go]
 payload := map[string]interface{}{
-    "action": "v2_get_publish_queue",
+    "action": "v2_publish_queue",
     "status": "scheduled",
 }
 body, _ := json.Marshal(payload)
@@ -2938,7 +2938,7 @@ fmt.Println(string(respBody))
 curl -X POST https://s1.fotohub.app/functions/v1/shorts-process \
   -H "Authorization: Bearer YOUR_SESSION_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"action": "v2_get_publish_queue", "status": "scheduled"}'
+  -d '{"action": "v2_publish_queue", "status": "scheduled"}'
 ```
 :::
 

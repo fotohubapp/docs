@@ -565,7 +565,7 @@ curl -X POST https://s1.fotohub.app/functions/v1/shorts-process \
   -H "Authorization: Bearer YOUR_SESSION_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
-    "action": "v2_batch_publish",
+    "action": "v2_publish_batch",
     "clip_ids": ["clip-1", "clip-2", "clip-3"],
     "platforms": ["tiktok", "youtube", "instagram"]
   }'
@@ -594,7 +594,7 @@ curl -X POST https://s1.fotohub.app/functions/v1/shorts-process \
 curl -X POST https://s1.fotohub.app/functions/v1/shorts-process \
   -H "Authorization: Bearer YOUR_SESSION_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"action": "v2_get_publish_queue", "status": "scheduled"}'
+  -d '{"action": "v2_publish_queue", "status": "scheduled"}'
 ```
 
 ---
