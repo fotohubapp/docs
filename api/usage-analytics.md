@@ -2,104 +2,56 @@
 
 Get comprehensive usage analytics for your account — request volumes, USD spend, model consumption, and cost breakdowns by endpoint, model, and time period.
 
-FOTOhub operates on a **prepaid USD wallet model**. All usage is billed directly in USD against your `wallet.available_usd` balance at transparent 1:1 pass-through rates — no synthetic credit conversion, no currency exchange fees, no subscription token quotas.
+FOTOhub operates on a **prepaid USD wallet model**. All usage is billed directly in USD against your prepaid wallet (`wallet.balance_usd` in `GET /v1/billing/balance`) at transparent 1:1 pass-through rates — no synthetic credit conversion, no currency exchange fees, no subscription token quotas.
 
 ---
 
 ## GET /v1/usage
 
-Returns a full analytics snapshot for the authenticated user covering the specified period (default: last 30 days).
+Returns an analytics snapshot for the authenticated account: the **last 30 days**,
+aggregated over the whole window.
 
-**Authentication:** `Authorization: Bearer <api_key>`
+**Authentication:** `Authorization: Bearer <api_key>` (or a session token).
 
-### Query Parameters
-
-| Parameter | Type | Default | Description |
-|:---|:---|:---|:---|
-| `period` | string | `30d` | Reporting window: `7d`, `30d`, `90d`, `1y`, or `custom` |
-| `from` | ISO 8601 | — | Start date when `period=custom` (e.g. `2026-06-01T00:00:00Z`) |
-| `to` | ISO 8601 | — | End date when `period=custom` |
-| `group_by` | string | `day` | Aggregation granularity: `hour`, `day`, `week`, `month` |
-| `model` | string | — | Filter by specific model ID (e.g. `seedream-5-0-260128`) |
-| `endpoint` | string | — | Filter by specific API path (e.g. `/v1/ai/generate/video`) |
+The endpoint takes **no query parameters**. The window is fixed; for other
+windows, filters or per-request rows use
+[`GET /v1/console/logs`](/api/console-api#request-logs) and
+[`GET /v1/console/overview`](/api/console-api#get-account-overview).
 
 ### Response Structure
 
 ```json
 {
-  "wallet": {
-    "available_usd": 47.83,
-    "total_deposited_usd": 200.00,
-    "total_spent_usd": 152.17,
-    "pending_usd": 0.00,
-    "currency": "USD"
-  },
+  "subscription": null,
   "keys": [
-    {
-      "id": "key_xyz",
-      "name": "Production API Key",
-      "key_prefix": "fh_live_abc",
-      "created_at": "2026-06-01T10:00:00Z",
-      "last_used_at": "2026-07-18T11:30:00Z",
-      "expires_at": null,
-      "status": "active",
-      "rate_limit_per_minute": 60,
-      "requests_total": 4521,
-      "usd_spent": 38.20,
-      "auto_rotate_interval_days": 90,
-      "allowed_ips": ["203.0.113.0/24"],
-      "allowed_referrers": ["https://myapp.com/*"],
-      "metadata": {}
-    }
+    { "id": "6f0c...", "name": "Production", "key_prefix": "fh_live_ab12", "status": "active",
+      "requests_total": 1820, "last_used_at": "2026-12-18T21:04:11Z" }
   ],
+  "period": { "from": "2026-11-19T09:00:00Z", "to": "2026-12-19T09:00:00Z", "complete": true },
   "totals": {
-    "total_requests": 4521,
-    "successful_requests": 4498,
-    "failed_requests": 23,
-    "total_usd_charged": 38.20,
-    "avg_cost_per_request_usd": 0.00846,
-    "period_start": "2026-07-01T00:00:00Z",
-    "period_end": "2026-07-31T23:59:59Z"
+    "totalRequests": 1820,
+    "totalTokens": 412000,
+    "requestTokens": 160000,
+    "responseTokens": 252000,
+    "unmeasuredTokenEvents": 1210,
+    "currency": [{ "currency": "USD", "amount": 84.210311 }],
+    "costUsd": 84.210311,
+    "costUsdEvents": 1795,
+    "credits": 0.0,
+    "creditEvents": 0,
+    "unknownCostEvents": 25
   },
   "daily": [
-    {
-      "date": "2026-07-17",
-      "requests": 156,
-      "usd_charged": 1.27,
-      "successful": 155,
-      "failed": 1
-    },
-    {
-      "date": "2026-07-18",
-      "requests": 89,
-      "usd_charged": 0.75,
-      "successful": 89,
-      "failed": 0
-    }
+    { "date": "2026-12-18", "requests": 64, "totalTokens": 9000,
+      "costByCurrency": { "USD": 2.91 }, "costUsd": 2.91, "credits": 0.0, "unknownCostEvents": 1 }
   ],
-  "top_endpoints": [
-    { "endpoint": "/v1/ai/generate/image", "count": 2100, "usd_charged": 15.23 },
-    { "endpoint": "/v1/ai/chat/completions", "count": 1200, "usd_charged": 8.40 },
-    { "endpoint": "/v1/ai/generate/video", "count": 450, "usd_charged": 9.85 },
-    { "endpoint": "/v1/ai/generate/music", "count": 320, "usd_charged": 3.20 },
-    { "endpoint": "/v1/ai/translate", "count": 251, "usd_charged": 1.52 }
-  ],
-  "top_models": [
-    { "model_id": "seedream-5-0-260128", "count": 1800, "usd_charged": 10.80 },
-    { "model_id": "gpt-5.6-terra", "count": 900, "usd_charged": 6.30 },
-    { "model_id": "seedance-2-0-pro", "count": 380, "usd_charged": 9.12 },
-    { "model_id": "flux-2-pro", "count": 220, "usd_charged": 6.60 },
-    { "model_id": "music-minimax", "count": 150, "usd_charged": 2.25 }
-  ],
-  "latest_events": [
-    {
-      "created_at": "2026-07-18T11:30:42Z",
-      "endpoint": "/v1/ai/generate/image",
-      "model_id": "seedream-5-0-260128",
-      "usd_charged": 0.045,
-      "latency_ms": 2340,
-      "status": "success"
-    }
+  "topEndpoints": [{ "endpoint": "/v1/ai/generate/image", "count": 1400 }],
+  "topModels": [{ "modelId": "seedream-5-0-260128", "count": 1100 }],
+  "latestEvents": [
+    { "created_at": "2026-12-18T21:04:11Z", "endpoint": "/v1/ai/generate/image",
+      "model_id": "seedream-5-0-260128", "request_tokens": null, "response_tokens": null,
+      "cost": 0.0396, "currency": "USD", "cost_usd": 0.0396, "credits_charged": null,
+      "status": "success" }
   ]
 }
 ```
@@ -108,171 +60,112 @@ Returns a full analytics snapshot for the authenticated user covering the specif
 
 | Field | Description |
 |:---|:---|
-| `wallet` | Real-time prepaid USD wallet balance (available, deposited, spent) |
-| `keys` | All API keys with per-key USD spend and request counts |
-| `totals` | Period aggregate: requests, successful, failed, total USD charged, avg cost |
-| `daily` | Day-by-day breakdown with USD charged per day (suitable for time-series charts) |
-| `top_endpoints` | Top 5 most-used API paths ranked by request count, with USD spend |
-| `top_models` | Top 5 most-used AI models ranked by request count, with USD spend |
-| `latest_events` | Last 20 API calls with full cost and latency detail |
+| `subscription` | Legacy subscription row, or `null` (the API is prepaid; most accounts have none) |
+| `keys` | Your API keys with their lifetime counters (`requests_total`, `tokens_total`) |
+| `period` | `from` / `to` of the window. `complete: false` means the window had more events than the analytics scan reads, so the totals are a **lower bound** |
+| `totals.totalRequests` | Requests in the window |
+| `totals.totalTokens`, `requestTokens`, `responseTokens` | Tokens, only for calls that measure them |
+| `totals.unmeasuredTokenEvents` | Calls with no token count (image, video, audio…). Their `0` tokens mean "not measured", not "free" |
+| `totals.costUsd` | USD charged in the window. **`null` = unknown** (no event carried a USD amount) — never read it as `$0` |
+| `totals.costUsdEvents` | How many events the USD total is built from |
+| `totals.currency` | `[{"currency": "USD", "amount"}]`, or `[]` when `costUsd` is `null`. USD is the only currency |
+| `totals.credits`, `creditEvents` | Legacy credit amounts, reported **separately** from money, and how many events carry them |
+| `totals.unknownCostEvents` | Events with neither a USD amount nor credits. Not zero-cost — their cost is unknown |
+| `daily[]` | Per day: `requests`, `totalTokens`, `costUsd` (`null` = unknown), `costByCurrency` (`{"USD": …}` or `{}`), `credits`, `unknownCostEvents` |
+| `topEndpoints[]` / `topModels[]` | Top 5 by request count (`count`) |
+| `latestEvents[]` | The 20 newest calls. `cost_usd` and `credits_charged` are separate; `cost` / `currency` repeat `cost_usd` / `"USD"` for older clients and are `null` when unknown |
 
-::: info Pure USD Billing
-All `usd_charged` fields reflect direct USD wallet debits. There are no token-to-USD conversions or synthetic credit systems — every value you see is an exact dollar amount charged from your prepaid balance.
+::: warning Unknown is not zero
+Before the December 2026 API update, `totals.currency` could list credit
+amounts under a currency label and missing costs were summed as `0`. Now money
+is USD only, credits are separate, and anything unknown is `null` with a count
+(`unknownCostEvents`). Show "unknown" in your UI, not `$0.00`.
 :::
+
+If the usage data cannot be read the endpoint answers **503**
+`dependency_unavailable` with `Retry-After: 5` — see
+[Errors](/api/errors). A `200` always reflects real data.
 
 ---
 
 ## Code Examples
 
-::: code-group
+### Python
 
-```python [Python]
+```python
 import httpx
 
-response = httpx.get(
+data = httpx.get(
     "https://apis.fotohub.app/v1/usage",
     headers={"Authorization": "Bearer fh_live_your_api_key"},
-    params={"period": "30d", "group_by": "day"}
-)
+    timeout=30,
+).json()
 
-data = response.json()
+totals = data["totals"]
+spent = totals["costUsd"]
+print("Spent (30 days):", f"${spent:.2f}" if spent is not None else "unknown")
+if totals["unknownCostEvents"]:
+    print(f"  + {totals['unknownCostEvents']} calls with unknown cost")
+if not data["period"]["complete"]:
+    print("  (partial window - totals are a lower bound)")
 
-# Wallet balance
-wallet = data["wallet"]
-print(f"Available balance: ${wallet['available_usd']:.2f} USD")
-print(f"Total spent this period: ${data['totals']['total_usd_charged']:.2f} USD")
-
-# Most expensive model
-top_model = data["top_models"][0]
-print(f"Top model: {top_model['model_id']} → ${top_model['usd_charged']:.2f} spent on {top_model['count']} calls")
-
-# Daily trend (last 7 days)
 for day in data["daily"][-7:]:
-    print(f"  {day['date']}: {day['requests']} requests → ${day['usd_charged']:.4f}")
+    cost = day["costUsd"]
+    print(f"  {day['date']}: {day['requests']} requests -> "
+          + (f"${cost:.4f}" if cost is not None else "unknown"))
 ```
 
-```typescript [TypeScript]
-const response = await fetch('https://apis.fotohub.app/v1/usage?period=30d&group_by=day', {
-  headers: { Authorization: `Bearer fh_live_your_api_key` }
+### TypeScript
+
+```typescript
+const res = await fetch('https://apis.fotohub.app/v1/usage', {
+  headers: { Authorization: 'Bearer fh_live_your_api_key' },
 });
+if (res.status === 503) {
+  // dependency_unavailable: not an empty account - retry after Retry-After seconds
+  throw new Error(`usage unavailable, retry in ${res.headers.get('Retry-After')} s`);
+}
+const data = await res.json();
 
-const data = await response.json();
+const spent: number | null = data.totals.costUsd;
+console.log(`Spent (30 days): ${spent === null ? 'unknown' : '$' + spent.toFixed(2)}`);
 
-// Wallet health check
-console.log(`Available: $${data.wallet.available_usd.toFixed(2)} USD`);
-console.log(`Spent (period): $${data.totals.total_usd_charged.toFixed(2)} USD`);
-
-// Build chart data for a dashboard
-const chartData = data.daily.map((d: { date: string; requests: number; usd_charged: number }) => ({
+const chartData = data.daily.map((d: { date: string; requests: number; costUsd: number | null }) => ({
   date: d.date,
   requests: d.requests,
-  cost: d.usd_charged
+  cost: d.costUsd, // keep null as a gap in the chart, not 0
 }));
-
-// Low balance alert
-if (data.wallet.available_usd < 10.00) {
-  console.warn(`⚠️  Low balance: $${data.wallet.available_usd.toFixed(2)} remaining. Top up at https://fotohub.app/console/billing`);
-}
 ```
 
-```go [Go]
-package main
+### cURL
 
-import (
-    "encoding/json"
-    "fmt"
-    "io"
-    "net/http"
-    "os"
-)
-
-type UsageResponse struct {
-    Wallet struct {
-        AvailableUSD float64 `json:"available_usd"`
-        TotalSpentUSD float64 `json:"total_spent_usd"`
-    } `json:"wallet"`
-    Totals struct {
-        TotalRequests   int     `json:"total_requests"`
-        TotalUSDCharged float64 `json:"total_usd_charged"`
-        AvgCostPerReq   float64 `json:"avg_cost_per_request_usd"`
-    } `json:"totals"`
-    TopModels []struct {
-        ModelID    string  `json:"model_id"`
-        Count      int     `json:"count"`
-        USDCharged float64 `json:"usd_charged"`
-    } `json:"top_models"`
-    Daily []struct {
-        Date       string  `json:"date"`
-        Requests   int     `json:"requests"`
-        USDCharged float64 `json:"usd_charged"`
-    } `json:"daily"`
-}
-
-func main() {
-    req, _ := http.NewRequest("GET", "https://apis.fotohub.app/v1/usage?period=30d", nil)
-    req.Header.Set("Authorization", "Bearer "+os.Getenv("FOTOHUB_API_KEY"))
-
-    resp, err := http.DefaultClient.Do(req)
-    if err != nil {
-        panic(err)
-    }
-    defer resp.Body.Close()
-
-    body, _ := io.ReadAll(resp.Body)
-    var usage UsageResponse
-    json.Unmarshal(body, &usage)
-
-    fmt.Printf("Available balance: $%.2f USD\n", usage.Wallet.AvailableUSD)
-    fmt.Printf("Period spend: $%.2f USD across %d requests\n",
-        usage.Totals.TotalUSDCharged, usage.Totals.TotalRequests)
-    fmt.Printf("Avg cost per call: $%.5f USD\n", usage.Totals.AvgCostPerReq)
-
-    fmt.Println("\nTop Models by Cost:")
-    for _, m := range usage.TopModels {
-        fmt.Printf("  %-35s %5d calls  $%.4f USD\n", m.ModelID, m.Count, m.USDCharged)
-    }
-}
-```
-
-```bash [cURL]
-# Basic usage (last 30 days)
+```bash
 curl -s "https://apis.fotohub.app/v1/usage" \
-  -H "Authorization: Bearer fh_live_your_api_key" | jq '{
-    available_usd: .wallet.available_usd,
-    period_spend: .totals.total_usd_charged,
-    requests: .totals.total_requests
-  }'
-
-# Filter to video generation only (last 7 days)
-curl -s "https://apis.fotohub.app/v1/usage?period=7d&endpoint=/v1/ai/generate/video" \
-  -H "Authorization: Bearer fh_live_your_api_key" | jq '.totals'
-
-# Custom date range
-curl -s "https://apis.fotohub.app/v1/usage?period=custom&from=2026-07-01T00:00:00Z&to=2026-07-15T23:59:59Z" \
-  -H "Authorization: Bearer fh_live_your_api_key" | jq '.daily[]'
+  -H "Authorization: Bearer fh_live_your_api_key" \
+  | jq '{spent_usd: .totals.costUsd, unknown: .totals.unknownCostEvents,
+         requests: .totals.totalRequests, complete: .period.complete}'
 ```
-
-:::
 
 ---
 
 ## Usage Events Schema
 
-Each API call generates a usage event with:
+Each entry in `latestEvents[]` is one API call:
 
 | Field | Type | Description |
 |:---|:---|:---|
 | `created_at` | timestamp | When the call was made (ISO 8601 UTC) |
 | `endpoint` | string | API path called (e.g. `/v1/ai/generate/image`) |
 | `model_id` | string | AI model used (e.g. `seedream-5-0-260128`) |
-| `usd_charged` | float | Exact USD amount debited from wallet for this call |
-| `latency_ms` | integer | Total end-to-end response time in milliseconds |
-| `status` | string | `success` \| `error` \| `timeout` \| `quota_exceeded` |
-| `request_id` | string | Unique request identifier for support/debugging |
-| `region` | string | AWS region where inference was served (e.g. `eu-central-1`) |
+| `request_tokens` / `response_tokens` | integer \| null | Tokens, `null` when the call does not measure them |
+| `cost_usd` | number \| null | USD charged for this call; `null` = unknown |
+| `credits_charged` | number \| null | Legacy credits, separate from money |
+| `cost` / `currency` | number \| null / `"USD"` \| null | Same as `cost_usd`, kept for older clients |
+| `status` | string | Outcome recorded for the call |
 
-::: info Need generation vs. transfer latency split?
-`latency_ms` here is the total round-trip. To see how much was model inference versus file upload/storage, read [`GET /v1/console/logs`](/api/console-api#request-logs), which reports `generation_ms` and `transfer_ms` per request.
+::: info Need latency or a request id?
+`/v1/usage` events carry no latency. [`GET /v1/console/logs`](/api/console-api#request-logs)
+reports `latency_ms`, `generation_ms`, `transfer_ms` and `request_id` per request.
 :::
 
 ---
@@ -294,7 +187,7 @@ Use the usage analytics to identify your highest-cost models. Typical unit costs
 | Lip-Sync | `musetalk` (5s video) | $0.080/video |
 
 ::: tip Cost Optimization
-Sort your `top_models` response by `usd_charged` to identify where most of your budget goes. Video generation typically dominates due to per-clip pricing. Use shorter clips or reduce `num_images` in batch jobs to reduce spend.
+`topModels` ranks by request count; for spend per model use `by_model` in [`GET /v1/console/overview`](/api/console-api#get-account-overview). Video generation typically dominates due to per-clip pricing. Use shorter clips or reduce `num_images` in batch jobs to reduce spend.
 :::
 
 ---
@@ -326,7 +219,7 @@ httpx.post(
 The webhook secret used to verify deliveries (`X-FotoHub-Signature`) is returned
 **once**, in the response body of this `POST` call — store it immediately. `billing.insufficient_funds`
 fires when a request is rejected because the wallet cannot cover it (a `402`); for
-an early warning before you hit $0, poll `GET /v1/usage` on a schedule instead
+an early warning before you hit $0, poll `GET /v1/billing/balance` on a schedule instead
 (see Programmatic Balance Guard below).
 
 ### Programmatic Balance Guard
@@ -341,8 +234,8 @@ HEADERS = {"Authorization": f"Bearer {API_KEY}"}
 
 def check_balance_before_job(estimated_cost_usd: float) -> bool:
     """Return True if wallet has enough funds for the operation."""
-    usage = httpx.get(f"{BASE}/v1/usage", headers=HEADERS).json()
-    available = usage["wallet"]["available_usd"]
+    balance = httpx.get(f"{BASE}/v1/billing/balance", headers=HEADERS).json()
+    available = balance["wallet"]["balance_usd"]
 
     if available < estimated_cost_usd:
         raise InsufficientFundsError(
@@ -362,44 +255,42 @@ check_balance_before_job(0.75)  # Shorts job costs ~$0.75
 
 ## Dashboard Integration
 
-The response structure is designed for direct rendering in dashboards. Here's a reference mapping:
-
 | Response Field | Recommended Visualization |
 |:---|:---|
-| `daily[]` | Time-series line chart (requests + USD per day) |
-| `top_endpoints[]` | Horizontal bar chart sorted by `usd_charged` |
-| `top_models[]` | Leaderboard table with model names and costs |
-| `latest_events[]` | Real-time activity log with status indicators |
-| `wallet.available_usd` | Gauge or progress bar vs. last deposit amount |
+| `daily[]` | Time-series chart of `requests` and `costUsd` (draw `null` as a gap, not 0) |
+| `topEndpoints[]` | Horizontal bar chart by `count` |
+| `topModels[]` | Leaderboard by `count` |
+| `latestEvents[]` | Activity log with status indicators |
+| `totals.unknownCostEvents` | A visible "N calls with unknown cost" note next to the spend figure |
 
-### Example: Grafana / Metabase Query Pattern
+For the wallet gauge use `GET /v1/billing/balance`.
+
+### Example: BI dashboard feed
 
 ```python
+import os
 import httpx
 
-def fetch_analytics_for_dashboard(period: str = "30d") -> dict:
-    """Fetch and normalize usage data for a BI dashboard."""
+def fetch_analytics_for_dashboard() -> dict:
+    """Fetch and normalize the 30-day usage snapshot for a BI dashboard."""
     data = httpx.get(
         "https://apis.fotohub.app/v1/usage",
         headers={"Authorization": f"Bearer {os.environ['FOTOHUB_API_KEY']}"},
-        params={"period": period, "group_by": "day"}
+        timeout=30,
     ).json()
-
+    t = data["totals"]
     return {
-        "wallet_balance": data["wallet"]["available_usd"],
-        "period_spend": data["totals"]["total_usd_charged"],
-        "total_requests": data["totals"]["total_requests"],
-        "success_rate": round(
-            data["totals"]["successful_requests"] / max(data["totals"]["total_requests"], 1) * 100, 1
-        ),
+        "period": data["period"],                      # includes `complete`
+        "spend_usd": t["costUsd"],                      # None = unknown
+        "unknown_cost_calls": t["unknownCostEvents"],
+        "total_requests": t["totalRequests"],
         "daily_series": [
-            {"date": d["date"], "requests": d["requests"], "cost": d["usd_charged"]}
+            {"date": d["date"], "requests": d["requests"], "cost": d["costUsd"]}
             for d in data["daily"]
         ],
         "model_breakdown": [
-            {"model": m["model_id"], "calls": m["count"], "cost": m["usd_charged"]}
-            for m in data["top_models"]
-        ]
+            {"model": m["modelId"], "calls": m["count"]} for m in data["topModels"]
+        ],
     }
 ```
 
@@ -407,15 +298,9 @@ def fetch_analytics_for_dashboard(period: str = "30d") -> dict:
 
 ## Rate Limits on the Analytics Endpoint
 
-`GET /v1/usage` is a read-only analytics endpoint and has a separate rate limit:
-
-| Plan | Requests / Minute |
-|:---|:---|
-| Pay-as-you-go | 30 |
-| Growth | 60 |
-| Enterprise | 300 |
-
-Analytics responses are cached for **60 seconds** — identical requests within the cache window return a cached response with a `X-Cache: HIT` response header.
+`GET /v1/usage` counts against your key's normal per-minute rate limit; there
+is no separate analytics quota and no response cache — every call scans the
+window again, so poll it at most every few minutes.
 
 ::: tip Console Alternative
 For a real-time dashboard without API integration, visit [fotohub.app/console/analytics](https://fotohub.app/console/analytics) — it includes live request graphs, model cost breakdowns, and wallet balance history.

@@ -72,6 +72,12 @@ other way to pay. `billing.balance_usd` is the wallet balance **after** this
 charge, so you can watch it to decide when to top up before the next request
 is refused.
 
+If the charge succeeded but the balance could not be read afterwards, the
+response carries `"balance_usd": null` with `"balance_known": false` — the
+balance is **unknown**, not zero, and the operation was still paid. Read it
+again from `GET /v1/billing/balance`. The same applies to
+`POST /v1/billing/estimate`, where `sufficient` is then `null`.
+
 On token-billed endpoints (chat), `billing` additionally carries a `legs`
 array breaking the charge into input/output token lines — see
 [Chat & LLM Models](/api/models#chat-and-llm-models).
@@ -730,12 +736,10 @@ own reconciliation problem, surfaced rather than hidden.
 A failed generation's charge was reversed. Carries `cost_usd` and `job_id`,
 so it reconciles against the `billing.charged` that preceded it.
 
-::: warning `credits.low` and `credits.depleted` are web-app-only
-Both event names are still accepted by the webhook subscription list because
-the same `integration_webhooks` table serves fotohub.app's own credit-based
-subscriptions. They fire from the web app's paths, never from this API — an
-API-only integration should subscribe to the `billing.*` events above
-instead.
+::: warning `credits.low` and `credits.depleted` are not subscribable
+Web-app credit events are not delivered to account webhooks, so creating a
+webhook with either name returns `400`. Subscribe to the `billing.*` events
+above instead; `GET /v1/console/webhooks/events` lists every accepted name.
 :::
 
 ::: tip Webhook Configuration
