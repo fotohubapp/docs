@@ -308,18 +308,16 @@ If `systemctl status docker` shows failed:
 
 ### 11. Debugging Firecracker Sandbox Timeouts
 
-When `POST /sandbox/exec-python` returns `"error": "Execution timed out"`:
+::: warning No public code-execution endpoint
+`POST /sandbox/exec-python` is **not** a public endpoint — it is an internal route
+of the Agent Compute service, reachable only by the `code.python` node inside an
+Agent Engine workflow ([Agent sandboxes](/compute/agent-sandboxes)). There is no
+API-key call that runs your code. For arbitrary workloads rent a machine under
+`/compute/v1/*`. The console's `POST /v1/console/sandbox/execute` is something
+else: a request **simulator** that never calls a real provider.
+:::
 
-1. **Verify Vectorization**: Ensure Python code is not executing slow nested loops over large datasets. Use `numpy` or `pandas` vectorized primitives.
-2. **Chunk Large Datasets**: Process data in smaller batches to avoid hitting the wall-clock limit.
-3. **Increase `timeout_s`**: The default timeout is 30 seconds. Increase up to 120 seconds:
-    ```json
-    {
-      "code": "...",
-      "timeout_s": 90
-    }
-    ```
-4. **Inspect Sandbox Memory Limits**: If memory exceeds `memory_mb`, the process will be terminated by Linux cgroups. Increase `memory_mb` up to `2048`.
+A `code.python` node that times out inside a workflow reports the timeout in the workflow run; shorten the work per node or move it to a rented machine.
 
 ### 12. Insufficient Wallet Balance & Auto-Stop
 

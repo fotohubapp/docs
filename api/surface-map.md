@@ -191,7 +191,10 @@ any of these until they appear in this reference.
 
 ## There is no sandbox
 
-There is no `fh_test_*` key type and no mock-response mode. Every key is
-`fh_live_*` and every successful call spends real money from the prepaid wallet.
+There is no `fh_test_*` key type and no free test mode for real generations. Every
+key is `fh_live_*` (a key labelled `test` in the console is a normal key) and every
+successful call to a real endpoint spends real money from the prepaid wallet. The
+only mock is the console request simulator, `POST /v1/console/sandbox/execute`: it
+never calls a provider and generates nothing.
 Develop against the cheapest model in the category you need — `GET /v1/pricing`
 will tell you which that is.

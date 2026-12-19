@@ -59,45 +59,30 @@ pip install "fotohub[all]"
 
 ## Quick Start
 
-Initialize the client and run generative, compute, and sandbox workflows in seconds:
+Every method returns the API's JSON as a plain `dict` — index it, don't use
+attribute access.
 
 ```python
-import os
 from fotohub import FotoHub
 
-# 1. Initialize client (reads FOTOHUB_API_KEY from environment)
+# 1. Initialize the client (reads FOTOHUB_API_KEY from the environment)
 client = FotoHub()
 
-# 2. Generate a photorealistic image
-result = client.images.generate(
-    prompt="Cinematic shot of an astronaut walking through a neon rainforest, 8k resolution, photorealistic",
+# 2. Generate an image
+result = client.generate_image(
+    prompt="Cinematic shot of an astronaut walking through a neon rainforest",
     model="seedream-5-0-260128",
     aspect_ratio="16:9",
-    guidance_scale=7.5
 )
+print(result["images"][0])
 
-print(f"Generated Image: {result.images[0].url}")
-print(f"Wallet Deducted: ${result.cost_usd:.6f} USD")
-print(f"Remaining Balance: ${result.billing.balance_usd:.2f} USD")
-
-# 3. Check GPU compute catalog (NVIDIA A10G & T4 instances in Frankfurt)
-catalog = client.compute.catalog.list()
-for machine in catalog.machines[:3]:
-    print(f"GPU: {machine.instance_type} - Spot: ${machine.spot_price_usd:.4f}/hr | On-Demand: ${machine.hourly_rate_usd:.4f}/hr")
-
-# 4. Execute a Firecracker MicroVM Python sandbox task (<200ms cold start)
-sandbox_run = client.sandbox.execute(
-    code="""
-import numpy as np
-data = np.random.normal(loc=50, scale=10, size=1000)
-result = {"mean": float(np.mean(data)), "p95": float(np.percentile(data, 95))}
-print(f"Calculated: {result}")
-"""
-)
-
-print(f"Sandbox Output: {sandbox_run.output.strip()}")
-print(f"Sandbox Latency: {sandbox_run.execution_ms}ms")
+# 3. Check the prepaid wallet
+print(client.get_balance())
 ```
+
+GPU rental (`/compute/v1/*`) and the console sandbox are **not** wrapped by the
+SDK — call them over HTTP. See [Cloud Compute](#cloud-compute-on-demand-gpus-client-compute)
+and [Sandbox](#firecracker-microvm-sandboxes-client-sandbox) below.
 
 ---
 
@@ -596,201 +581,78 @@ text_3d = client.models_3d.create_job(
 
 ## Cloud Compute & On-Demand GPUs (`client.compute`)
 
-Provision, manage, and scale real AWS EC2 instances (NVIDIA A10G and T4) in **Frankfurt (`eu-central-1`)** directly from Python.
+::: warning There is no `client.compute` in the Python SDK
+The SDK (1.14.0) has no compute namespace and no `fotohub[compute]` extra.
+Dedicated GPU rental is a plain REST API under `/compute/v1/*`; call it with any
+HTTP client. Full reference: [Cloud Computing API](/api/cloud-computing) and
+[Compute overview](/compute/overview).
+:::
 
-### Querying the Live Hardware Catalog
+### Listing the machine catalog
 
-```python
-from fotohub import FotoHub
-
-client = FotoHub()
-
-catalog = client.compute.catalog.list()
-
-print(f"Available Instance Types: {len(catalog.machines)}")
-for m in catalog.machines:
-    if m.gpu_count > 0:
-        print(f"[{m.instance_type}] {m.name}")
-        print(f"  GPU: {m.gpu_count}x {m.gpu} ({m.vram}) | vCPU: {m.vcpu} | RAM: {m.ram_gb}GB")
-        print(f"  Spot: ${m.spot_price_usd:.4f}/hr | On-Demand: ${m.hourly_rate_usd:.4f}/hr ({m.currency})")
-```
-
-### Preflight Cost Estimation & Eligibility
+`GET /compute/v1/catalog` returns the active machine types under **`machines`**.
+The same list is also returned under `catalog` — that is a deprecated alias kept
+for older integrations; read `machines`.
 
 ```python
-# 1. Check wallet eligibility (must have >= $0.50 USD)
-eligibility = client.compute.instances.check_eligibility()
-if not eligibility.allowed:
-    print(f"Cannot provision: {eligibility.reason} (Balance: ${eligibility.wallet_balance:.2f} USD)")
-    exit(1)
+import os
+import httpx
 
-# 2. Preflight cost estimation
-quote = client.compute.instances.estimate_cost(
-    catalog_id="g5.xlarge",
-    root_volume_type="gp3",
-    root_volume_size_gb=100,
-    additional_volume_size_gb=200,
-    spot_instance=True,
-    max_runtime_hours=12
+resp = httpx.get(
+    "https://apis.fotohub.app/compute/v1/catalog",
+    headers={"Authorization": f"Bearer {os.environ['FOTOHUB_API_KEY']}"},
+    timeout=30,
 )
-
-print(f"Machine Rate: ${quote.estimate.machine_per_hour:.4f}/hr")
-print(f"Storage Rate: ${quote.estimate.ebs_per_hour:.4f}/hr")
-print(f"Total Hourly: ${quote.estimate.hourly_rate_usd:.4f}/hr")
-print(f"Estimated 12h Run: ${quote.estimate.total_estimated_cost_usd:.2f} USD")
+resp.raise_for_status()
+for machine in resp.json()["machines"]:
+    print(machine["instance_type"], machine["hourly_rate_usd"], "USD/h")
 ```
 
-### Provisioning an On-Demand or Spot GPU Instance
-
-```python
-instance = client.compute.instances.provision(
-    catalog_id="g5.xlarge",                  # NVIDIA A10G 24GB
-    name="pytorch-training-node-01",
-    region="eu-central-1",
-    availability_zone="eu-central-1a",
-    spot_instance=True,                      # 62% Spot market discount
-    max_runtime_hours=8,                     # Safety ceiling: auto-stop after 8h
-    root_volume_type="gp3",
-    root_volume_size_gb=150,
-    os_image="ubuntu-2204-lts",
-    install_presets=["docker", "python-ml", "monitoring"],
-    startup_script="""#!/bin/bash
-pip install vllm transformers accelerate
-echo "Ready for inference" > /tmp/status.txt
-""",
-    security_group_rules=[
-        {"protocol": "tcp", "port": 22, "cidr": "0.0.0.0/0", "description": "SSH"},
-        {"protocol": "tcp", "port": 8000, "cidr": "0.0.0.0/0", "description": "vLLM API"}
-    ],
-    labels={"env": "production", "team": "nlp"}
-)
-
-print(f"Instance ID: {instance.id} (Status: {instance.status})")
-
-# Wait for instance to transition to 'running'
-running_instance = client.compute.instances.wait_until_running(instance.id, timeout=300)
-print(f"Public IP: {running_instance.public_ip}")
-
-# Download SSH Key
-ssh_key = client.compute.instances.get_ssh_key(instance.id)
-with open("instance_key.pem", "w") as f:
-    f.write(ssh_key.private_key)
-os.chmod("instance_key.pem", 0o600)
-
-print(f"Connect with: ssh -i instance_key.pem ubuntu@{running_instance.public_ip}")
-```
-
-### Lifecycle Control, EBS Volumes & Metrics
-
-```python
-# Stop (preserves disk state, only EBS storage billed)
-client.compute.instances.stop(instance.id)
-
-# Start again
-client.compute.instances.start(instance.id)
-
-# Online Hot Resize (Stop -> Resize -> Start)
-client.compute.instances.resize(instance.id, instance_type="g5.2xlarge")
-
-# Attach an extra EBS volume (io2 Block Express for high IOPS)
-volume = client.compute.volumes.attach(
-    instance_id=instance.id,
-    size_gb=500,
-    type="io2",
-    device="/dev/xvdf",
-    iops=25000
-)
-print(f"Attached Volume ID: {volume.volume_id}")
-
-# Fetch Real-Time CloudWatch Telemetry
-metrics = client.compute.instances.get_metrics(instance.id)
-print(f"CPU Utilization: {metrics.cpu_utilization:.1f}%")
-print(f"GPU Utilization: {metrics.gpu_utilization:.1f}%")
-print(f"VRAM Used: {metrics.gpu_memory_used_gb:.1f} GB")
-
-# Irreversible Termination
-client.compute.instances.terminate(instance.id)
-```
+Provisioning, start/stop, SSH keys and termination are documented endpoint by
+endpoint in the [Cloud Computing API](/api/cloud-computing#api-endpoints-reference).
 
 ---
 
 ## Firecracker microVM Sandboxes (`client.sandbox`)
 
-Execute arbitrary, untrusted Python code in hardware-isolated Linux microVMs booted in under **200 milliseconds**.
+::: warning There is no public code sandbox and no `client.sandbox`
+FOTOhub runs Firecracker microVMs internally, but there is **no public endpoint
+that executes your code** — `/sandbox/exec-python` does not exist, and the SDK
+has no `client.sandbox`. Code runs only inside an Agent Engine workflow through
+the `code.python` node ([Agent sandboxes](/compute/agent-sandboxes)), or on a
+machine you rent under `/compute/v1/*`.
+:::
 
-### Architecture & Security Guarantees
-- **Isolation**: Hardware-level Linux KVM virtualization via AWS Firecracker.
-- **Limits**: Hard 10-second execution timeout, 512MB RAM ceiling, non-root user.
-- **Zero Ingress/Egress**: No external network access inside sandbox; completely air-gapped.
-- **Cost**: Flat $0.00008 USD per execution deducted directly from prepaid wallet.
+### The console sandbox is a simulator
 
-### Basic & Statistical Code Execution
+`POST /v1/console/sandbox/execute` is a request tester for FOTOhub's own
+endpoints. It **never calls the real AI provider**, in any `billing_mode`:
 
-```python
-from fotohub import FotoHub
+| `billing_mode` | Provider called? | What it does |
+|---|---|---|
+| `dry_run` (default) | No | Returns a realistic **simulated** response (`response.data.sandbox: true`, `response.headers["X-Sandbox"]: "true"`). Free |
+| `wallet` / `credits` | No | Same simulated response, after a balance check. The estimated cost is recorded in your usage log; nothing is generated |
 
-client = FotoHub()
-
-run = client.sandbox.execute(
-    code="""
-import pandas as pd
-import numpy as np
-
-df = pd.DataFrame({
-    "sku": ["SKU-A", "SKU-B", "SKU-C"],
-    "revenue": [12500, 48200, 31900],
-    "units": [125, 480, 290]
-})
-
-df["aov"] = df["revenue"] / df["units"]
-print(df.to_string())
-""",
-    timeout=5
-)
-
-if run.ok:
-    print("Stdout Output:")
-    print(run.output)
-    print(f"Execution Duration: {run.execution_ms}ms")
-    print(f"Peak Memory: {run.memory_mb}MB")
-else:
-    print(f"Execution Failed: {run.error}")
-```
-
-### Passing Inputs & Structured Result Extraction
-
-Use the `inputs` dictionary and the `__FOTOHUB_RESULT__` sentinel for clean, type-safe data roundtripping:
+Use it to test request shapes, assertions and your error handling
+(`simulate_status`: 401, 402, 403, 422, 429, 500). To test a real generation,
+call the real endpoint with a small, cheap request.
 
 ```python
-payload = {
-    "transactions": [12.50, 45.00, 99.95, 120.00, 15.20],
-    "tax_rate": 0.23
-}
+import os
+import httpx
 
-run = client.sandbox.execute(
-    code="""
-# 'inputs' dictionary is automatically injected into global scope
-txns = inputs.get("transactions", [])
-tax = inputs.get("tax_rate", 0.0)
-
-subtotal = sum(txns)
-total_tax = subtotal * tax
-grand_total = subtotal + total_tax
-
-import json
-# The sentinel variable returns structured JSON directly to SDK
-__FOTOHUB_RESULT__ = {
-    "subtotal": round(subtotal, 2),
-    "tax": round(total_tax, 2),
-    "grand_total": round(grand_total, 2)
-}
-""",
-    inputs=payload,
-    timeout=5
+resp = httpx.post(
+    "https://apis.fotohub.app/v1/console/sandbox/execute",
+    headers={"Authorization": f"Bearer {os.environ['FOTOHUB_API_KEY']}"},
+    json={
+        "endpoint": "/v1/ai/generate/image",
+        "body": {"prompt": "test", "model": "seedream-5-0-260128"},
+        "billing_mode": "dry_run",
+        "assertions": [{"type": "status_code", "expected": 200}],
+    },
+    timeout=30,
 )
-
-print("Parsed Result:", run.result)
-# Output: {'subtotal': 292.65, 'tax': 67.31, 'grand_total': 359.96}
+print(resp.json()["assertions_passed"], resp.json()["response"]["data"]["sandbox"])
 ```
 
 ---
@@ -3259,169 +3121,13 @@ class FotoHubWebhookView(APIView):
 
 ## 10 Specialized MicroVM Sandbox Recipes
 
-The Firecracker microVM execution environment (`client.sandbox.execute`) is loaded with standard statistical, scientific, and data analysis packages (NumPy, SciPy, Pandas, PIL, Scikit-learn, SymPy, Cryptography).
-
-Here are 10 production-tested recipes for common background compute tasks:
-
-### Recipe 1: Outlier Detection using IQR Method
-```python
-code = """
-import numpy as np
-data = inputs.get("data", [])
-q25, q75 = np.percentile(data, [25, 75])
-iqr = q75 - q25
-lower_bound = q25 - 1.5 * iqr
-upper_bound = q75 + 1.5 * iqr
-outliers = [x for x in data if x < lower_bound or x > upper_bound]
-__FOTOHUB_RESULT__ = {"outliers": outliers, "clean_count": len(data) - len(outliers)}
-"""
-res = client.sandbox.execute(code=code, inputs={"data": [10, 12, 12, 13, 12, 11, 14, 105, 12, 11, 99]})
-print(res.result)
-```
-
-### Recipe 2: Polynomial Curve Fitting & Trend Extrapolation
-```python
-code = """
-import numpy as np
-x = np.array(inputs.get("x", []))
-y = np.array(inputs.get("y", []))
-poly = np.polyfit(x, y, deg=2)
-next_x = [len(x) + 1, len(x) + 2]
-preds = np.polyval(poly, next_x).tolist()
-__FOTOHUB_RESULT__ = {"coefficients": poly.tolist(), "predictions": preds}
-"""
-res = client.sandbox.execute(code=code, inputs={"x": [1, 2, 3, 4, 5], "y": [2.1, 3.9, 8.2, 16.5, 24.8]})
-print(res.result)
-```
-
-### Recipe 3: High-Speed Markdown to Sanitized HTML
-```python
-code = """
-import html
-text = inputs.get("markdown", "")
-# Simple bold and italic conversion
-html_text = text.replace("**", "<b>").replace("*", "<i>")
-__FOTOHUB_RESULT__ = {"html": html_text}
-"""
-res = client.sandbox.execute(code=code, inputs={"markdown": "**Hello** *World*"})
-print(res.result)
-```
-
-### Recipe 4: Cryptographic HMAC-SHA512 Key Derivation
-```python
-code = """
-import hmac
-import hashlib
-key = inputs.get("key", "").encode()
-msg = inputs.get("msg", "").encode()
-digest = hmac.new(key, msg, hashlib.sha512).hexdigest()
-__FOTOHUB_RESULT__ = {"digest": digest}
-"""
-res = client.sandbox.execute(code=code, inputs={"key": "master_secret", "msg": "user_payload"})
-print(res.result)
-```
-
-### Recipe 5: Haversine Geodesic Distance Calculations
-```python
-code = """
-import math
-def haversine(lat1, lon1, lat2, lon2):
-    R = 6371.0 # Earth radius in km
-    dlat = math.radians(lat2 - lat1)
-    dlon = math.radians(lon2 - lon1)
-    a = math.sin(dlat / 2)**2 + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(dlon / 2)**2
-    return R * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
-
-coords = inputs.get("route", [])
-dist = sum(haversine(coords[i][0], coords[i][1], coords[i+1][0], coords[i+1][1]) for i in range(len(coords)-1))
-__FOTOHUB_RESULT__ = {"total_km": round(dist, 2)}
-"""
-res = client.sandbox.execute(code=code, inputs={"route": [[52.52, 13.405], [48.856, 2.352], [51.507, -0.127]]})
-print(res.result)
-```
-
-### Recipe 6: Symbolic Calculus with SymPy
-```python
-code = """
-import sympy as sp
-x = sp.Symbol('x')
-expr = sp.sin(x) * sp.exp(x)
-diff_expr = sp.diff(expr, x)
-integral_expr = sp.integrate(expr, x)
-__FOTOHUB_RESULT__ = {
-    "derivative": str(diff_expr),
-    "integral": str(integral_expr)
-}
-"""
-res = client.sandbox.execute(code=code)
-print(res.result)
-```
-
-### Recipe 7: Color Palette Extraction from Image Bytes
-```python
-code = """
-from collections import Counter
-import base64
-import io
-from PIL import Image
-
-b64 = inputs.get("image_b64", "")
-if b64:
-    img = Image.open(io.BytesIO(base64.b64decode(b64))).convert("RGB")
-    img = img.resize((50, 50))
-    colors = img.getcolors(maxcolors=2500)
-    top_colors = sorted(colors, key=lambda c: c[0], reverse=True)[:5]
-    hex_colors = [f"#{r:02x}{g:02x}{b:02x}" for count, (r, g, b) in top_colors]
-    __FOTOHUB_RESULT__ = {"palette": hex_colors}
-else:
-    __FOTOHUB_RESULT__ = {"palette": []}
-"""
-res = client.sandbox.execute(code=code, inputs={"image_b64": ""})
-print(res.result)
-```
-
-### Recipe 8: Time-Series Exponential Moving Average (EMA)
-```python
-code = """
-import pandas as pd
-series = inputs.get("series", [])
-alpha = inputs.get("alpha", 0.3)
-ema = pd.Series(series).ewm(alpha=alpha, adjust=False).mean().tolist()
-__FOTOHUB_RESULT__ = {"ema": [round(x, 2) for x in ema]}
-"""
-res = client.sandbox.execute(code=code, inputs={"series": [10, 14, 18, 12, 22, 28, 25], "alpha": 0.3})
-print(res.result)
-```
-
-### Recipe 9: JSON Schema Validation in Sandbox
-```python
-code = """
-import json
-payload = inputs.get("payload", {})
-required_keys = ["id", "username", "email", "tier"]
-missing = [k for k in required_keys if k not in payload]
-__FOTOHUB_RESULT__ = {"valid": len(missing) == 0, "missing_keys": missing}
-"""
-res = client.sandbox.execute(code=code, inputs={"payload": {"id": 1, "username": "alice"}})
-print(res.result)
-```
-
-### Recipe 10: Dynamic ASCII Sparkline Chart Generation
-```python
-code = """
-ticks = [' ', '▂', '▃', '▄', '▅', '▆', '▇', '█']
-values = inputs.get("values", [])
-if not values:
-    __FOTOHUB_RESULT__ = {"chart": ""}
-else:
-    mn, mx = min(values), max(values)
-    rng = mx - mn if mx != mn else 1
-    chart = "".join(ticks[min(int((v - mn) / rng * (len(ticks) - 1)), len(ticks) - 1)] for v in values)
-    __FOTOHUB_RESULT__ = {"chart": chart}
-"""
-res = client.sandbox.execute(code=code, inputs={"values": [1, 5, 2, 8, 3, 10, 7, 12, 4, 15]})
-print(res.result) # e.g.  ▃ ▄ ▆▄▇▂█
-```
+::: warning Removed — there is no public code-execution API
+This section used to show `client.sandbox.execute(code=...)` recipes. That method
+does not exist and no public endpoint runs your code. See
+[Sandbox](#firecracker-microvm-sandboxes-client-sandbox) for what the console
+sandbox does (a simulator), and [Agent sandboxes](/compute/agent-sandboxes) for
+running Python inside a workflow.
+:::
 
 ---
 

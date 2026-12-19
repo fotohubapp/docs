@@ -2717,9 +2717,10 @@ spot is usually the right call.
 ## 22. Test an integration without being charged
 
 `POST /v1/console/sandbox/execute` is a **dry-run tester for FOTOhub's own API**, not a
-code sandbox. You give it an endpoint and a body, and it returns a realistic mock response
-— or, with `billing_mode` set to `wallet` or `credits`, actually runs the call — so you can
-build and assert against your integration before spending anything.
+code sandbox. You give it an endpoint and a body, and it returns a realistic **simulated**
+response, so you can build and assert against your integration before spending anything.
+It never calls the real provider in any `billing_mode`: `wallet` and `credits` only add a
+balance check and record the estimated cost in your usage log — they do not run the call.
 
 | Field | Notes |
 |---|---|

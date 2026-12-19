@@ -952,7 +952,7 @@ POST /v1/auth/keys
 |-----------|------|----------|---------|-------------|
 | `name` | string | No | Auto-generated | Human-readable key name |
 | `description` | string | No | — | Key description for your reference |
-| `keyType` | string | No | — | `live` for production, `test` for sandbox |
+| `keyType` | string | No | — | A label only: `live` or `test`. A `test` key behaves exactly like a live key — calls are real and billed. There is no test mode |
 | `scopes` | string[] | No | — | Stored verbatim on the key and returned by `GET /v1/auth/keys`. **Not enforced** — no endpoint checks this array today, so treat it as a label for your own bookkeeping, not a permission boundary |
 | `expiresInDays` | integer | No | Never | Key expiration in days from creation |
 | `rateLimitPerMinute` | integer | No | `60` | Rate limit (1-600 requests per minute) |

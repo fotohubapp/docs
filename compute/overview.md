@@ -228,7 +228,7 @@ HEADERS = {"Authorization": f"Bearer {os.environ['FOTOHUB_API_KEY']}"}
 catalog = requests.get(f"{BASE}/compute/v1/catalog", headers=HEADERS, timeout=30).json()
 
 print("Available GPU Instances:")
-for item in catalog["catalog"]:
+for item in catalog["machines"]:
     if item.get("machine_category") == "gpu":
         print(f"[{item['instance_type']}] {item['name']} ({item['vram']})")
         print(f"  Spot Rate: ${item['spot_price_usd']}/hr")
@@ -244,7 +244,7 @@ const data = await fetch(`${BASE}/compute/v1/catalog`, { headers: HEADERS })
   .then((r) => r.json());
 
 console.log("Available GPU Instances:");
-data.catalog.forEach((item: any) => {
+data.machines.forEach((item: any) => {
   if (item.machine_category === "gpu") {
     console.log(`[${item.instance_type}] ${item.name} (${item.vram})`);
     console.log(`  Spot Rate: $${item.spot_price_usd}/hr`);
@@ -255,7 +255,7 @@ data.catalog.forEach((item: any) => {
 ```
 
 ```bash [cURL]
-curl -X GET https://apis.fotohub.app/compute/v1/catalog   -H "Authorization: Bearer $FOTOHUB_API_KEY"   | jq '.catalog[] | select(.machine_category == "gpu") | {instance_type, name, spot: .spot_price_usd}'
+curl -X GET https://apis.fotohub.app/compute/v1/catalog   -H "Authorization: Bearer $FOTOHUB_API_KEY"   | jq '.machines[] | select(.machine_category == "gpu") | {instance_type, name, spot: .spot_price_usd}'
 ```
 
 :::
@@ -667,14 +667,14 @@ Firecracker provides the strict security of hardware virtualization (KVM) combin
 
 ### 10.2 API Endpoint & Sandbox Billing
 
-You can execute arbitrary code inside a clean Python environment instantly:
-
-```http
-POST https://apis.fotohub.app/sandbox/exec-python
-Authorization: Bearer fh_live_YOUR_API_KEY
-```
-
-**Sandbox Billing:** Extremely cost-effective. Executions are billed strictly from your USD wallet at approximately **$0.00008 per run**, based precisely on the milliseconds of compute time used.
+::: warning No public code-execution endpoint
+`POST /sandbox/exec-python` is **not** a public endpoint — it is an internal route
+of the Agent Compute service, reachable only by the `code.python` node inside an
+Agent Engine workflow ([Agent sandboxes](/compute/agent-sandboxes)). There is no
+API-key call that runs your code. For arbitrary workloads rent a machine under
+`/compute/v1/*`. The console's `POST /v1/console/sandbox/execute` is something
+else: a request **simulator** that never calls a real provider.
+:::
 
 ---
 
@@ -734,7 +734,7 @@ No. The FOTOhub wallet only accepts and denominates balances in United States Do
 Spot instances can be reclaimed by AWS if the market price spikes or capacity drops. If this occurs, FOTOhub will immediately emit a termination event via the SSE Event Bus. You will only be billed for the exact seconds the instance was running. We highly recommend designing your pipelines to be stateless and checkpointing models frequently to EBS or S3 to gracefully handle interruptions.
 
 ### 4. Can I SSH into a Firecracker Sandbox?
-No. Sandboxes are entirely ephemeral and designed for single-execution API calls (`/sandbox/exec-python`). They are destroyed immediately after the code execution finishes. For interactive shell access, you must provision a standard EC2 instance like a T3 or G4dn.
+No. Firecracker sandboxes are internal and ephemeral: they exist only for the `code.python` node of an Agent Engine workflow and are destroyed when that node finishes. There is no public `/sandbox/exec-python` endpoint. For interactive shell access, provision a standard instance under `/compute/v1/*`.
 
 ### 5. How do I open port 80 or 443 for my web server?
 By default, only port 22 is open to the internet. You must use the Security Groups API (`POST /compute/v1/firewall/rules`) to explicitly open port 80 (HTTP), port 443 (HTTPS), or any other custom port for your specific instance ID.

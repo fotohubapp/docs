@@ -194,7 +194,16 @@ Apps have granular permission scopes that restrict what API keys can access:
 
 ## Sandbox
 
-The Sandbox is an isolated testing environment where you can make real API calls without affecting production data.
+The Sandbox is a **request simulator** for FOTOhub's own endpoints
+(`POST /v1/console/sandbox/execute`). It never calls the real AI provider and
+never generates anything: every response is simulated (`response.data.sandbox: true`).
+Use it to check request shapes, assertions and your error handling; to test a real
+generation, call the real endpoint with a small, cheap request.
+
+| `billing_mode` | Provider called? | Effect |
+|---|---|---|
+| `dry_run` (default) | No | Simulated response. Free |
+| `wallet` / `credits` | No | Same simulated response after a balance check; the estimated cost is recorded in your usage log. Nothing is generated |
 
 ### Preset Requests
 
@@ -241,8 +250,8 @@ For each request, the sandbox shows:
 
 ### Tips
 
-- Sandbox uses your app's real API key — credits are consumed
-- Use sandbox mode keys (`keyType: "test"`) for free testing with rate-limited responses
+- The sandbox authenticates with your normal API key or console session; `dry_run` costs nothing
+- There are no test-mode keys: a key labelled `test` is a normal key, and calls made with it to real endpoints are real and billed
 - Request history is stored per-session — export results for documentation
 - Use the "Copy as cURL" button to reproduce requests in terminal
 

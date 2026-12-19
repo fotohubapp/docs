@@ -388,13 +388,14 @@ Restrict API keys to specific instance families or require the `spot_instance: t
 
 ## Firecracker microVMs for Script Execution
 
-Never provision a full EC2 virtual machine just to run a 5-second Python data transformation or mathematical script.
-
-Use the Firecracker sandbox API (`POST /sandbox/exec-python`):
-- **Cost:** Fraction of a cent per execution.
-- **Startup:** Booted in under 200 milliseconds.
-- **Resource limit:** Up to 2,048 MB RAM and 60 seconds CPU timeout.
-- **Security:** Hardware KVM hypervisor isolation.
+::: warning No public code-execution endpoint
+`POST /sandbox/exec-python` is **not** a public endpoint — it is an internal route
+of the Agent Compute service, reachable only by the `code.python` node inside an
+Agent Engine workflow ([Agent sandboxes](/compute/agent-sandboxes)). There is no
+API-key call that runs your code. For arbitrary workloads rent a machine under
+`/compute/v1/*`. The console's `POST /v1/console/sandbox/execute` is something
+else: a request **simulator** that never calls a real provider.
+:::
 
 ---
 

@@ -6,7 +6,6 @@ Our infrastructure is built on top of AWS, offering raw access to high-performan
 
 ::: info
 **Base URL:** `https://apis.fotohub.app/compute/v1`
-**Sandbox URL:** `https://apis.fotohub.app/sandbox/exec-python`
 **Primary Region:** `eu-central-1` (Frankfurt)
 :::
 
@@ -121,7 +120,13 @@ Download the SSH key via `/instances/:id/ssh-key` immediately after the instance
 
 #### List Catalog
 `GET /catalog`
-Returns a list of all 22 active instance types.
+Returns the active instance types under `machines`.
+
+::: info `catalog` is a deprecated alias
+Until December 2026 this route answered `{"catalog": [...]}`. It now returns the same
+list under both `machines` (documented) and `catalog` (deprecated, kept so existing
+integrations keep working). Read `machines`.
+:::
 
 **Response (200 OK):**
 ```json
@@ -416,34 +421,13 @@ Located at `/compute/v1/aws/`
 
 ### 13. Sandbox (Firecracker microVM)
 
-FOTOhub provides a highly secure, isolated environment for executing untrusted Python code using AWS Firecracker microVMs.
-
-`POST https://apis.fotohub.app/sandbox/exec-python`
-
-**Request:**
-```json
-{
-  "code": "import numpy as np
-print(np.mean([1,2,3]))",
-  "inputs": {},
-  "timeout": 10
-}
-```
-
-**Response (200 OK):**
-```json
-{
-  "ok": true,
-  "output": "2.0
-",
-  "error": null,
-  "execution_ms": 21,
-  "memory_mb": 45
-}
-```
-
-::: tip
-The sandbox has a strict default timeout of 10 seconds. Use it for data transformations, fast inference checks, or evaluating user-submitted code securely.
+::: warning No public code-execution endpoint
+`POST /sandbox/exec-python` is **not** a public endpoint — it is an internal route
+of the Agent Compute service, reachable only by the `code.python` node inside an
+Agent Engine workflow ([Agent sandboxes](/compute/agent-sandboxes)). There is no
+API-key call that runs your code. For arbitrary workloads rent a machine under
+`/compute/v1/*`. The console's `POST /v1/console/sandbox/execute` is something
+else: a request **simulator** that never calls a real provider.
 :::
 
 #### Single Instance Type Details
