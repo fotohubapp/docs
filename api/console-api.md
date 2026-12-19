@@ -37,6 +37,47 @@ path itself, only at the routes below (e.g. `/v1/console/overview`).
 https://apis.fotohub.app/v1/console/
 ```
 
+## Data unavailable is not an empty account
+
+When the Console cannot read your data (a database or dependency failure), these
+endpoints answer **503** instead of an empty list or `$0`:
+`/v1/console/overview`, `/logs`, `/jobs`, `/billing/report`,
+`/billing/transactions`, and `GET /v1/usage`.
+
+```json
+{
+  "detail": {
+    "code": "dependency_unavailable",
+    "message": "Console data is temporarily unavailable. This is not an empty account; retry shortly.",
+    "request_id": "req_8f2c...",
+    "retryable": true
+  }
+}
+```
+
+The response carries `Retry-After: 5` and `X-Request-Id` (the same value as
+`request_id`). Retry after the delay; quote `request_id` to support if it
+persists. A `200` with an empty list now always means "nothing there".
+
+## Project filter
+
+`GET /v1/console/overview`, `/logs`, `/logs/summary`, `/jobs`,
+`/usage/realtime` and `/billing/report` accept an optional `project_id`.
+
+- The project must be **yours**. A project of another account, a missing project
+  or a malformed id returns **404 `Project not found`** before anything is read.
+- The filter selects traffic of the **API keys assigned to the project at the
+  time of the request**: a key's history follows its current project
+  assignment. Log rows written before the December 2026 update carry no key link
+  and belong to no project.
+- Every response carries `project_filter`:
+
+| Value | Meaning |
+|-------|---------|
+| `null` | No `project_id` was sent |
+| `{"project_id", "applied": true, "basis": "api_keys", "key_count"}` | Data is limited to the project's keys. A project without keys returns empty data |
+| `{"project_id", "applied": false, "reason"}` | The figures are **account-wide** — this endpoint cannot split them per project yet (`/overview`, `/usage/realtime`). Do not present them as project data |
+
 ---
 
 ## Dashboard Statistics
@@ -58,6 +99,7 @@ GET /v1/console/overview
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `hours` | integer | `24` | Window in hours. Range `1`–`8760`; outside it returns `422`. The console uses `24`, `168` and `720`. |
+| `project_id` | string | — | Restrict to one of **your** projects (UUID). A project that is not yours, does not exist or is not a UUID returns **404** and nothing is read. The overview is **account-wide** even then: the response says `project_filter.applied: false` with a `reason`. See [Project filter](#project-filter) |
 
 The window applies to **every** figure in the response, including the money —
 unlike `/console/stats`, which is pinned to 30 days.
@@ -372,6 +414,10 @@ Get live credit and rate limit status. Useful for monitoring remaining capacity 
 GET /v1/console/usage/realtime
 ```
 
+Optional `project_id` (owned project, 404 otherwise). Rate limits and wallet
+capacity are per account, so the figures stay account-wide and the response
+carries `project_filter: {"project_id": ..., "applied": false, "reason": ...}`.
+
 **Response (200 OK):**
 
 ```json
@@ -467,13 +513,15 @@ GET /v1/console/logs
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `limit` | integer | `100` | Rows per page, max `500` |
+| `limit` | integer | `100` | Rows per page, max `500` (a larger value returns 422 — page with `cursor` instead) |
 | `offset` | integer | `0` | Rows to skip, for paging |
 | `hours` | integer | `24` | Look-back window in hours, max `720` (30 days) |
 | `status` | string | — | `all` \| `success` \| `error`. Filters on the HTTP class (`< 400` / `>= 400`), not an exact code |
 | `endpoint` | string | — | Case-insensitive substring match on the endpoint path |
 | `model` | string | — | **Exact** model id, e.g. `seedream-5-0-260128`. Not a substring match — a partial id returns zero rows |
 | `request_id` | string | — | **Exact** `X-Request-Id` that an API response returned to you. Use it to find the one log line behind a support ticket |
+| `cursor` | string | — | Opaque cursor from the previous page's `next_cursor`. Do not combine with `offset` (400 `invalid_cursor`) |
+| `project_id` | string | — | Restrict to one of **your** projects (UUID). A project that is not yours, does not exist or is not a UUID returns **404** and nothing is read. See [Project filter](#project-filter) |
 
 **Response (200 OK):**
 
@@ -503,9 +551,15 @@ GET /v1/console/logs
   ],
   "limit": 100,
   "offset": 0,
-  "has_more": false
+  "has_more": false,
+  "next_cursor": null,
+  "project_filter": null
 }
 ```
+
+**Paging.** `has_more` is exact. To read the next page pass `next_cursor` back as
+`cursor`; it is `null` on the last page. The cursor is bound to the filters it
+came from — reusing it with a different `project_id` returns 400 `invalid_cursor`.
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -565,6 +619,7 @@ GET /v1/console/logs/summary
 |-----------|------|---------|-------------|
 | `hours` | integer | `24` | Look-back window in hours, max `720` |
 | `endpoint` | string | — | Case-insensitive substring match on the endpoint path |
+| `project_id` | string | — | Restrict to one of **your** projects (UUID). A project that is not yours, does not exist or is not a UUID returns **404** and nothing is read. See [Project filter](#project-filter) |
 
 **Response (200 OK):**
 
@@ -658,13 +713,15 @@ GET /v1/console/jobs
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `limit` | integer | `50` | Rows per page, max `200` |
-| `offset` | integer | `0` | Rows to skip |
+| `limit` | integer | `50` | Rows per page, `1`–`200` (outside it returns 422 — page with `cursor` instead) |
+| `cursor` | string | — | Opaque cursor from the previous page's `next_cursor` |
+| `offset` | integer | `0` | Legacy: rows to skip in the merged list, max `2000` (400 `offset_too_large`). Do not combine with `cursor` (400 `invalid_cursor`) |
 | `status` | string | — | `queued` \| `running` \| `completed` \| `failed` (`failed` also covers cancelled jobs; `status_raw` keeps the exact value). Anything else returns 400 |
 | `kind` | string | — | `image` \| `video`. Anything else returns 400 |
 | `model` | string | — | **Exact** model id |
 | `hours` | integer | `168` | Look-back window in hours, max `2160` (90 days) |
 | `source` | string | `api` | `api` lists only jobs submitted through the public API; `all` adds jobs you started in the web app. Jobs created before API tagging existed are excluded from `api` |
+| `project_id` | string | — | Restrict to one of **your** projects (UUID). A project that is not yours, does not exist or is not a UUID returns **404** and nothing is read. See [Project filter](#project-filter) |
 
 **Response (200 OK):**
 
@@ -695,18 +752,29 @@ GET /v1/console/jobs
   "offset": 0,
   "source": "api",
   "has_more": false,
-  "has_more_by_kind": { "image": false, "video": false }
+  "next_cursor": null,
+  "project_filter": null,
+  "has_more_by_kind": { "image": false, "video": false },
+  "covered_kinds": ["image", "video"],
+  "order": "created_at desc, id desc"
 }
 ```
 
-::: warning Paging is per job type
-`limit` and `offset` are applied to image jobs and video jobs separately, then
-the two pages are merged. The first page is exactly the newest jobs; deeper
-offsets can skip or repeat jobs when one type is much busier than the other.
-To read a full history, page with a narrow `kind` (`kind=image`, then
-`kind=video`) or narrow `hours`, and keep paging while `has_more` is `true`.
+**Paging.** Image and video jobs are merged in one order (`created_at desc, id
+desc`) and paged together: every job appears exactly once. `has_more` is exact;
+pass `next_cursor` back as `cursor` until it is `null`. A cursor is bound to the
+`project_id` it was issued for (another value returns 400 `invalid_cursor`).
+
+**Coverage.** `covered_kinds` lists what this endpoint includes: image jobs
+(IDA Q, try-on) and video jobs. Shorts clips, 3D, music, video-editor projects
+and agent runs are **not** in this list — read them from their own endpoints.
 Old rows from before the cost cutover carry `"legacy_unit": "credits"` — their
 `estimated_cost` is a credit count, not dollars.
+
+::: info Before the December 2026 API update
+Until the update that introduced `cursor`, `offset` was applied to image and
+video jobs separately, so deep pages could skip or repeat jobs. If you still see
+no `next_cursor` field in responses, page with a narrow `kind` instead.
 :::
 
 ---
@@ -761,7 +829,7 @@ POST /v1/console/projects
 |-----------|------|----------|-------------|
 | `name` | string | Yes | Project name. Non-empty; a `slug` is derived from it automatically (first 60 chars, non-alphanumerics become `-`) |
 | `description` | string | No | Optional description |
-| `parent_id` | string | No | Parent project UUID, to nest this project under another |
+| `parent_id` | string | No | Parent project UUID, to nest this project under another. Must be one of **your** projects — otherwise 404 `Project not found` |
 
 **Limit:** 3 **root** projects (those with no `parent_id`) per account — the 4th
 returns 400. Nested projects are not counted against that cap. Names are not
@@ -814,21 +882,29 @@ DELETE /v1/console/projects/{id}
 |-----------|------|----------|-------------|
 | `id` | string | Yes | Project UUID |
 
-Returns `{"message": "Project deleted"}`, or 404 if the project does not exist
-or is not yours.
+Returns `{"message": "Project deleted", "keys_detached": true}`, or 404 if the
+project does not exist or is not yours.
 
-::: danger Deleting a project also deletes its API keys
-Deleting a project cannot be undone, and it is **not** limited to the project row:
+**What happens to the project's keys** — this changed in the December 2026 API
+update. Check the response: `keys_detached: true` means you are on the new
+behaviour.
 
-- Every API key assigned to the project is **deleted with it** and stops
-  authenticating immediately. Integrations using those keys start receiving 401.
-- Projects nested under it (`parent_id`) are deleted too, together with **their** keys.
-- Usage history is kept: past usage rows stay in your logs and reports, with
-  `project_id` set to `null`.
+| | Before the update (response has no `keys_detached`) | After the update (`keys_detached: true`) |
+|---|---|---|
+| API keys assigned to the project | **Deleted** with the project; they stop authenticating at once (401) | **Kept and detached** (`project_id` becomes `null`); they keep working |
+| Projects nested under it (`parent_id`) | Deleted, together with their keys | Kept, detached (`parent_id` becomes `null`) |
+| Usage history | Kept, with `project_id` set to `null` | Kept, with `project_id` set to `null` |
 
-Keys cannot be moved between projects. Before deleting, create a replacement
-key in the project that should own it, switch your integrations to it, and only
-then delete the old project. There is no confirmation step and no undo.
+After the update, if the keys cannot be detached the API answers **503**
+`{"detail": {"error": "project_detach_failed", ...}}` and **nothing** is
+deleted — retry.
+
+::: danger Until you see `keys_detached: true`, deleting a project deletes its keys
+There is no confirmation step and no undo. Keys cannot be moved between
+projects, so before deleting a project whose keys you still use, create
+replacement keys, switch your integrations to them, and only then delete it. To
+keep a key working regardless of the version you hit, revoke-and-replace rather
+than relying on detach.
 :::
 
 ### Get Project Statistics
@@ -1051,8 +1127,19 @@ POST /v1/auth/keys/{id}/rotate
 ```
 
 Issues a **new** key row with every setting copied (scopes, limits, retention,
-destination) and returns the same `{apiKey, meta}` shape as create. The old key
-is revoked separately, so its usage history stays attributable.
+destination) and returns the same `{apiKey, meta}` shape as create, plus
+`old_key_revoked: true` and `atomic`. The old key stays as a revoked row, so its
+usage history stays attributable.
+
+Rotation is all-or-nothing: a `200` always means the new key is complete and the
+old one is revoked. On failure the **old key and all its rules keep working**:
+
+| Status | `detail.error` | Meaning |
+|---|---|---|
+| 502 | `rotation_failed` | Nothing changed; `old_key_active: true`. Retry |
+| 503 | `rotation_outcome_unknown` | The result could not be confirmed; `old_key_active: true`. List your keys before retrying |
+
+See [Authentication → Rotate API Key](/api/authentication) for the full contract.
 
 ::: tip Keys are editable
 Earlier versions of this page said keys could not be modified after creation.
@@ -1080,7 +1167,7 @@ GET /v1/console/webhooks
     "id": "wh_abc123",
     "name": "Production Notifications",
     "url": "https://example.com/webhooks/fotohub",
-    "events": ["generation.completed", "credits.low"],
+    "events": ["generation.completed", "billing.insufficient_funds"],
     "active": true,
     "project_id": null,
     "created_at": "2026-06-01T10:00:00Z",
@@ -1092,6 +1179,29 @@ GET /v1/console/webhooks
 Max 10 webhooks per user. The signing `secret` is **never** returned here —
 only once, in the create response. There is no `last_triggered_at`; use
 `GET /v1/console/webhooks/{id}/logs` for delivery history.
+
+### List Webhook Events
+
+```
+GET /v1/console/webhooks/events
+```
+
+**Auth:** none — the catalog is public and static.
+
+```json
+{
+  "version": "2026-12-19",
+  "events": [
+    { "name": "generation.completed", "category": "generation", "description": "..." }
+  ],
+  "not_subscribable": [
+    { "name": "key.used", "reason": "No emitter exists in any service." }
+  ]
+}
+```
+
+`events` is every name `POST`/`PATCH` accepts. `not_subscribable` lists retired
+or planned names with the reason; never offer them as options.
 
 ### Create Webhook
 
@@ -1113,14 +1223,14 @@ POST /v1/console/webhooks
 You cannot supply a `secret` — one is generated for you and returned once, in
 this response only.
 
-**Available events:** `generation.completed`, `generation.failed`,
-`credits.low`, `credits.depleted`, `billing.charged`, `key.used`,
-`images.batch.completed`, `background.removed`, `background.replaced`,
-`background.blurred`, `shadow.added`, `commerce.job.completed`,
-`commerce.job.failed`, `commerce.item.completed`,
-`commerce.job.awaiting_credits`. Anything else is rejected with 400 —
-`key.created`, `key.revoked`, `system.degraded` and `system.recovered` are
-**not** valid event types.
+**Available events:** read them from
+[`GET /v1/console/webhooks/events`](#list-webhook-events) — the catalog the API
+validates against. Anything else is rejected with 400 (`Invalid events: ... See
+GET /v1/console/webhooks/events for the catalog.`). `key.used`, `credits.low`,
+`credits.depleted`, `graph.finished`, `ai.credits_used` and the `commerce.*`
+events are **not** subscribable (commerce events go only to a commerce
+connection's `callback_url`). The `url` must be a public HTTPS address; the same
+rule is re-checked on update and on every delivery.
 
 **Response (201 Created):**
 
@@ -1129,7 +1239,7 @@ this response only.
   "id": "wh_def456",
   "name": "Production Notifications",
   "url": "https://example.com/webhooks/fotohub",
-  "events": ["generation.completed", "credits.low"],
+  "events": ["generation.completed", "billing.insufficient_funds"],
   "active": true,
   "headers": {},
   "secret": "7f8a9b2c3d4e5f6a7b8c9d0e1f2a3b4c...",
@@ -1150,7 +1260,7 @@ PATCH /v1/console/webhooks/{id}
 |-----------|------|----------|-------------|
 | `name` | string | No | Updated display name |
 | `url` | string | No | Updated endpoint URL (HTTPS, public address) |
-| `events` | string[] | No | Updated event subscriptions |
+| `events` | string[] | No | Updated event subscriptions. A retired name already on the webhook may stay; adding one returns 400 |
 | `active` | boolean | No | Enable or disable the webhook |
 | `headers` | object | No | Replace the custom headers |
 
@@ -1177,24 +1287,31 @@ POST /v1/console/webhooks/{id}/test
 
 **Auth:** session JWT, or an API key with `key_type` `write`/`admin`.
 
-The webhook must be `active` (400 otherwise). There is no `test` event type —
-the delivery reuses the webhook's own **first configured event** with
-`data: {"test": true, "timestamp": ..., "webhook_id": ...}`.
+The webhook must be `active` (400 otherwise; 404 if it is not yours; 403 for a
+key without write access). The test goes **only to this endpoint**, in one
+attempt, with `"test": true` in the payload and the header `X-FotoHub-Test: 1`.
+It reuses the webhook's own first subscribed event name, with
+`data: {"test": true, "timestamp": ..., "webhook_id": ...}`. The attempt is
+recorded in `GET /v1/console/webhooks/{id}/logs`.
 
 **Response (200 OK):**
 
 ```json
 {
-  "success": true,
-  "message": "Test event fired successfully.",
-  "timestamp": "2026-08-06T09:00:00Z"
+  "success": false,
+  "webhook_id": "wh_def456",
+  "message": "Delivery failed: endpoint answered 503",
+  "error_code": "delivery_failed",
+  "delivery": { "status": 503, "attempts": 1, "duration_ms": 412, "error": "HTTP 503" },
+  "timestamp": "2026-12-19T09:00:00Z"
 }
 ```
 
-`success: false` comes back with a `message` explaining which stage failed
-("No delivery was attempted — this webhook has no subscribed events." or
-"Delivery attempted but your endpoint did not return a success response after
-3 tries."). There is no `response_code` and no `response_time_ms`.
+`success` reflects **this endpoint's** delivery only. `delivery.status` is the
+HTTP status your endpoint returned (`0` = no response). `error_code` is `null`
+on success, otherwise one of `target_refused` (the URL is not allowed — not
+sent), `delivery_failed`, `timeout`, `not_found_or_inactive`,
+`dispatcher_error`, `result_unavailable`.
 
 ---
 
@@ -1293,9 +1410,11 @@ GET /v1/console/billing/report
 |-----------|------|----------|---------|-------------|
 | `group_by` | string | No | `day` | Passed straight through to the `get_billing_report` RPC as `p_group_by` |
 | `days` | integer | No | `30` | Report period in days, **max 90** (a larger value returns 422) |
+| `project_id` | string | No | — | Only transactions of the project's API keys. Must be yours (404 otherwise). See [Project filter](#project-filter) |
 
-Response is `{"data": [...]}` — an empty array when there is nothing in the
-window.
+Response is `{"data": [...], "project_filter": ...}` — `data` is an empty array
+when there is nothing in the window. A database failure returns 503
+`dependency_unavailable`, never an empty report.
 
 ### Get Invoices
 
@@ -1709,7 +1828,7 @@ GET /v1/console/system/status
     "social": "operational",
     "agent": "down"
   },
-  "region": "eu-central-1"
+  "region": "azure-polandcentral"
 }
 ```
 
@@ -1717,7 +1836,7 @@ GET /v1/console/system/status
 |-------|------|-------------|
 | `overall` | string | `operational` only when every service below is; otherwise `degraded` |
 | `services` | object | Backend service name → `operational` \| `degraded` \| `down`. Fixed set of 7 keys: `api`, `billing`, `brand`, `s3`, `chat`, `social`, `agent` |
-| `region` | string | Always `eu-central-1` |
+| `region` | string | Region identifier of the API deployment (for example `azure-polandcentral`). Treat it as an opaque label |
 
 ::: warning It is an object, and there is no latency or uptime
 The response is a single object, not an array of per-service records. There is no
@@ -2037,19 +2156,21 @@ All Console API endpoints return standard error responses:
 |--------|----------|------|
 | 401 | `Missing Authorization header` | No `Authorization` header at all |
 | 401 | `Invalid or expired token` | Bad JWT, or an API key sent to a JWT-only endpoint |
-| 403 | `This API key is read-only. ...` | Write endpoint reached with a `read-only` key |
-| 404 | `Not Found` / `Project not found` | Unknown path, or a resource that is not yours |
+| 400 | `{"code": "invalid_cursor"}` / `{"code": "offset_too_large"}` | Bad or mismatched `cursor`, `cursor` together with `offset`, or `offset` above 2000 on Jobs |
+| 403 | `{"error": "read_only_key"}` | Write or paid call made with a `read-only` key (refused before any charge) |
+| 403 | `{"error": "credential_not_allowed"}` / `{"error": "origin_not_allowed"}` | Storage bucket key outside its bucket / browser origin not in the key's `allowed_referrers` |
+| 404 | `Not Found` / `Project not found` | Unknown path, or a resource or `project_id` that is not yours |
 | 405 | `Method Not Allowed` | Wrong verb on an existing path |
 | 422 | *(FastAPI validation array)* | Malformed body/query — `detail` is a list of field errors, not a string |
-| 500 | *(varies)* | Server error, contact support |
+| 500 | `{"error": {"code": "charged_result_unavailable", "request_id", "charged": true}}` | The operation **was paid** but its result could not be returned. Retrying with the **same** `X-Idempotency-Key` replays this answer without a second charge; never retry with a new key. Quote `request_id` to support |
+| 500 | *(varies)* | Other server error, contact support |
+| 503 | `{"code": "dependency_unavailable", "retryable": true}` | Data could not be read — not an empty account. `Retry-After: 5`. See [above](#data-unavailable-is-not-an-empty-account) |
 
-::: warning No `error` object, no error codes
-There is no `{"error": {"code": ..., "status": ...}}` envelope on this API and no
-machine-readable error-code vocabulary (`insufficient_scope`, `rate_limited`,
-`internal_error` are not emitted anywhere). Every failure is FastAPI's
-`{"detail": ...}`, where `detail` is usually a string but is a **list** for 422
-validation failures and an **object** for tier/rate-limit rejections raised by
-the tier enforcer (`{"error": "rate_limit_exceeded", "message": ..., "tier": ...,
-"limit_rpm": ..., "upgrade_url": ...}` nested under `detail`, with a
-`Retry-After: 60` header). Branch on the HTTP status, not on a code string.
+::: info Branch on the status first, then on the code
+Most failures are FastAPI's `{"detail": ...}`: `detail` is a string for simple
+errors, a **list** for 422 validation failures, and an **object** carrying a
+machine code (`detail.code` or `detail.error`) for the cases in the table above
+and for tier/rate-limit rejections (`{"error": "rate_limit_exceeded", ...}` with
+`Retry-After: 60`). The one response with a top-level `{"error": {"code": ...}}`
+envelope is `charged_result_unavailable`. Full catalogue: [Errors](/api/errors).
 :::
