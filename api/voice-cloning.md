@@ -63,7 +63,7 @@ For speech and audio production today, use one of the following:
 |------------|----------|-------|
 | **Voice Agents** | `POST /v1/voice/agents` (see [Voice Agents](/api/voice-agents)) | Realtime conversational agents with prebuilt voices, powered by xAI Grok Voice. |
 | **Text-to-Speech (built-in voices)** | `POST /v1/ai/generate/speech` | `model`: `"google"`, `"ida-voice"`, or `"grok"`. No cloning, no emotion vector. |
-| **Gemini Generative TTS** | `POST /v1/ai/tts/gemini/synthesize` | Expressive voices with natural-language style prompting. See [Music & Audio](/api/music-audio#gemini-generative-tts-vertex-ai). |
+| **Gemini Generative TTS** | `POST /v1/ai/tts/gemini/synthesize` | Expressive voices with natural-language style prompting. **Currently unavailable** (410, not charged; catalogues report `available: false`). See [Music & Audio](/api/music-audio#gemini-generative-tts-vertex-ai). |
 | **Azure Speech Neural TTS** | `POST /v1/ai/tts/azure/synthesize` | Neural voices across many languages, with SSML emotion/role controls. See [Music & Audio](/api/music-audio#azure-speech-neural-tts). |
 | **Amazon Polly TTS** | `POST /v1/ai/tts/polly/synthesize` | See [Music & Audio](/api/music-audio). |
 

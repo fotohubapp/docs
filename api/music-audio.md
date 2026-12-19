@@ -1454,6 +1454,18 @@ Google Gemini generative speech model on Vertex AI. Features natural-language st
 
 Billed in USD from prepaid wallet based on Google's exact token rates. Audio output is billed at 25 audio tokens per second of speech.
 
+::: warning Currently unavailable
+Gemini TTS is switched off. While it is off:
+
+- `GET /v1/ai/tts/gemini/models` and `GET /v1/ai/tts/gemini/voices` still answer
+  **200 with the documented fields**, but with empty lists, `"available": false`
+  and a `reason` (and `default: null` on `/voices`) — see the examples below.
+- `POST /v1/ai/tts/gemini/synthesize` answers **410** before anything is charged.
+
+Check `available` before offering Gemini voices. For speech now, use
+`POST /v1/ai/generate/speech` with `model: "grok"` or `model: "ida-voice"`.
+:::
+
 ### Endpoints
 
 #### 1. List Gemini Models & Token Pricing
@@ -1487,7 +1499,22 @@ GET /v1/ai/tts/gemini/models
     }
   ],
   "configured": true,
-  "audio_tokens_per_second": 25
+  "audio_tokens_per_second": 25,
+  "available": true,
+  "disabled": false
+}
+```
+
+While Gemini TTS is switched off:
+
+```json
+{
+  "models": [],
+  "configured": false,
+  "audio_tokens_per_second": 25,
+  "available": false,
+  "disabled": true,
+  "reason": "Gemini TTS is currently unavailable. Use POST /v1/ai/generate/speech with model 'grok' or 'ida-voice'."
 }
 ```
 
@@ -1500,6 +1527,11 @@ GET /v1/ai/tts/gemini/voices
 ```
 
 Returns the 30 prebuilt Gemini voices (`Puck`, `Charon`, `Kore`, `Fenrir`, `Aoede`, `Leda`, `Zephyr`, etc.) and the maximum allowed speakers for multi-speaker synthesis (`max_speakers: 2`).
+
+Fields: `voices`, `count`, `default` (the default voice id, or `null` while
+unavailable), `max_speakers`, `available`, `disabled`, and `reason` when
+unavailable. While Gemini TTS is switched off: `voices: []`, `count: 0`,
+`default: null`, `available: false`.
 
 ---
 

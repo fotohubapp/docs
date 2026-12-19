@@ -249,12 +249,12 @@ func main() {
 	// Synthesize voice for marketing ad
 	ttsPayload := map[string]interface{}{
 		"text":     "Experience unparalleled precision with the all-new Titanium Chronograph.",
-		"voice_id": "en-US-Journey-F",
-		"speed":    1.0,
+		"model":    "grok",
 	}
 	body, _ := json.Marshal(ttsPayload)
 
-	req, _ := http.NewRequest("POST", "https://apis.fotohub.app/v1/ai/tts/gemini/synthesize", bytes.NewBuffer(body))
+	// Gemini TTS (/v1/ai/tts/gemini/synthesize) is currently switched off (410); grok speech is the live route.
+	req, _ := http.NewRequest("POST", "https://apis.fotohub.app/v1/ai/generate/speech", bytes.NewBuffer(body))
 	req.Header.Set("Authorization", "Bearer "+apiKey)
 	req.Header.Set("Content-Type", "application/json")
 
@@ -266,7 +266,7 @@ func main() {
 
 	var result map[string]interface{}
 	json.NewDecoder(resp.Body).Decode(&result)
-	fmt.Printf("[✓] Gemini TTS Audio Synthesized: %s (USD Charged: $%.4f)\n", 
+	fmt.Printf("[✓] Voice-over synthesized: %s (USD Charged: $%.4f)\n", 
 		result["audio_url"], result["usd_charged"])
 }
 ```

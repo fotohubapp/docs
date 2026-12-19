@@ -181,7 +181,12 @@ List available pre-registered catalog actors via `GET /ugc/actors` or preview ta
 Choose an actor from the catalog, such as `act_sarah_ugc_01`.
 
 #### 2. Synthesize High-Energy Voiceover
-Call Google Gemini TTS (`/v1/ai/tts/gemini/synthesize`) or Azure Neural Speech (`/v1/ai/tts/azure/synthesize`) to generate broadcast-quality spoken audio:
+Call Google Gemini TTS (`/v1/ai/tts/gemini/synthesize`) or Azure Neural Speech (`/v1/ai/tts/azure/synthesize`) to generate broadcast-quality spoken audio.
+
+::: warning Gemini TTS is currently unavailable
+`/v1/ai/tts/gemini/synthesize` answers 410 (nothing charged) while Gemini TTS is switched off. Use Azure Neural Speech below, or `POST /v1/ai/generate/speech` with `model: "grok"` or `"ida-voice"`.
+:::
+
 
 ```http
 POST https://apis.fotohub.app/v1/ai/tts/gemini/synthesize

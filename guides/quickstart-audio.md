@@ -114,6 +114,9 @@ POST /v1/ai/tts/gemini/synthesize    GET /v1/ai/tts/gemini/voices
 POST /v1/ai/tts/polly/synthesize     GET /v1/ai/tts/polly/voices
 ```
 
+Gemini TTS is currently switched off: its voice list comes back empty with
+`"available": false`, and synthesis answers 410 without charging.
+
 There is also `POST /v1/ai/generate/speech/gpt`.
 
 ## Transcription
