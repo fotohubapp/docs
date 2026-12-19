@@ -473,6 +473,7 @@ GET /v1/console/logs
 | `status` | string | — | `all` \| `success` \| `error`. Filters on the HTTP class (`< 400` / `>= 400`), not an exact code |
 | `endpoint` | string | — | Case-insensitive substring match on the endpoint path |
 | `model` | string | — | **Exact** model id, e.g. `seedream-5-0-260128`. Not a substring match — a partial id returns zero rows |
+| `request_id` | string | — | **Exact** `X-Request-Id` that an API response returned to you. Use it to find the one log line behind a support ticket |
 
 **Response (200 OK):**
 
@@ -641,6 +642,75 @@ lists for the same window.
 
 ---
 
+## Jobs
+
+Async generation jobs you submitted (image jobs such as IDA Q and try-on, and
+video jobs), merged into one list, newest first. This is the way back to a job
+whose `job_id` you lost: every row carries the `poll_url` to fetch its result.
+
+```
+GET /v1/console/jobs
+```
+
+**Auth:** session JWT or API key.
+
+**Query parameters:**
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `limit` | integer | `50` | Rows per page, max `200` |
+| `offset` | integer | `0` | Rows to skip |
+| `status` | string | — | `queued` \| `running` \| `completed` \| `failed` (`failed` also covers cancelled jobs; `status_raw` keeps the exact value). Anything else returns 400 |
+| `kind` | string | — | `image` \| `video`. Anything else returns 400 |
+| `model` | string | — | **Exact** model id |
+| `hours` | integer | `168` | Look-back window in hours, max `2160` (90 days) |
+| `source` | string | `api` | `api` lists only jobs submitted through the public API; `all` adds jobs you started in the web app. Jobs created before API tagging existed are excluded from `api` |
+
+**Response (200 OK):**
+
+```json
+{
+  "jobs": [
+    {
+      "id": "5d0c8f6e-2b1a-4f37-9a0e-7c4d2e1b9f30",
+      "kind": "video",
+      "status": "completed",
+      "status_raw": "completed",
+      "progress": 100,
+      "model": "seedance-2-0-pro",
+      "model_name": "Seedance 2.0 Pro",
+      "prompt": "A slow dolly shot of a leather bag on a white table",
+      "created_at": "2026-12-18T10:02:11.402Z",
+      "completed_at": "2026-12-18T10:04:40.118Z",
+      "error": null,
+      "estimated_cost": 0.42,
+      "cost_unit": "usd",
+      "was_refunded": false,
+      "api_key_id": "0b6e2f71-1c3d-4a9e-8f20-5e7d9c1a3b44",
+      "project_id": null,
+      "poll_url": "/v1/ai/generate/video/5d0c8f6e-2b1a-4f37-9a0e-7c4d2e1b9f30"
+    }
+  ],
+  "limit": 50,
+  "offset": 0,
+  "source": "api",
+  "has_more": false,
+  "has_more_by_kind": { "image": false, "video": false }
+}
+```
+
+::: warning Paging is per job type
+`limit` and `offset` are applied to image jobs and video jobs separately, then
+the two pages are merged. The first page is exactly the newest jobs; deeper
+offsets can skip or repeat jobs when one type is much busier than the other.
+To read a full history, page with a narrow `kind` (`kind=image`, then
+`kind=video`) or narrow `hours`, and keep paging while `has_more` is `true`.
+Old rows from before the cost cutover carry `"legacy_unit": "credits"` — their
+`estimated_cost` is a credit count, not dollars.
+:::
+
+---
+
 ## Projects
 
 Projects provide logical isolation for API keys and usage tracking. Each project has its own API keys, usage limits, and billing isolation.
@@ -709,6 +779,27 @@ required to be unique.
 The response carries only `id` and `name` — re-list the projects if you need the
 full record. The status code is 200, not 201.
 
+### Update Project
+
+```
+PATCH /v1/console/projects/{id}
+```
+
+**Auth:** session JWT only.
+
+**Request Body** (every field optional; send only what changes):
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `name` | string | New name. An empty string is ignored, not stored. The `slug` is **not** regenerated |
+| `description` | string \| null | New description; `null` clears it |
+| `metadata` | object | **Merged** into the existing metadata (shallow), not replaced. To remove a key, set it to `null` |
+
+**Response (200 OK):** the full project record after the update (same fields as
+in [List Projects](#list-projects), plus `updated_at`). A body that changes
+nothing returns the unchanged record. 404 if the project does not exist or is
+not yours.
+
 ### Delete Project
 
 ```
@@ -726,10 +817,18 @@ DELETE /v1/console/projects/{id}
 Returns `{"message": "Project deleted"}`, or 404 if the project does not exist
 or is not yours.
 
-::: warning
-Deleting a project cannot be undone. Keys that referenced it keep working —
-`api_keys.project_id` is not cascaded by this endpoint, so revoke them
-explicitly via `DELETE /v1/auth/keys/{id}` if that is what you intended.
+::: danger Deleting a project also deletes its API keys
+Deleting a project cannot be undone, and it is **not** limited to the project row:
+
+- Every API key assigned to the project is **deleted with it** and stops
+  authenticating immediately. Integrations using those keys start receiving 401.
+- Projects nested under it (`parent_id`) are deleted too, together with **their** keys.
+- Usage history is kept: past usage rows stay in your logs and reports, with
+  `project_id` set to `null`.
+
+Keys cannot be moved between projects. Before deleting, create a replacement
+key in the project that should own it, switch your integrations to it, and only
+then delete the old project. There is no confirmation step and no undo.
 :::
 
 ### Get Project Statistics
@@ -1204,11 +1303,56 @@ window.
 GET /v1/console/billing/invoices
 ```
 
-Returns `{"invoices": [...]}` — raw `billing_invoices` rows, newest first, with
-no query parameters and no pagination. Empty for most accounts: rows are written
-by the Stripe webhook, so an account that has never completed a Stripe payment
-has none. There is no download endpoint here; use `GET /v1/billing/invoices`
-(different route, JWT-only) for Stripe's own payment history.
+**Auth:** session JWT only.
+
+The invoices and receipts FOTOhub has issued to your account (VAT invoices for
+subscriptions, recurring billing and overage), newest `issue_date` first. No
+query parameters and no pagination. An account that has never been invoiced gets
+`{"invoices": []}`. Card payment receipts from Stripe are a separate history —
+use `GET /v1/billing/invoices` (different route, JWT only) for those.
+
+**Response (200 OK):**
+
+```json
+{
+  "invoices": [
+    {
+      "id": "a3c1f0d2-6b7e-4e19-9d55-2f8a0c4e7b16",
+      "invoice_number": "FH/2026/12/0042",
+      "status": "paid",
+      "document_type": "invoice",
+      "currency": "PLN",
+      "amount": 123.0,
+      "net_amount": 100.0,
+      "tax_amount": 23.0,
+      "issue_date": "2026-12-01",
+      "due_date": "2026-12-15",
+      "paid_date": "2026-12-03",
+      "line_items": [
+        { "description": "FOTOhub subscription", "quantity": 1, "unit_price": 100.0 }
+      ],
+      "notes": null,
+      "pdf_path": "8f3b2c1e-4d5a-4e6f-9a7b-0c1d2e3f4a5b.pdf",
+      "created_at": "2026-12-01T06:00:12.118Z"
+    }
+  ]
+}
+```
+
+| Field | Meaning |
+|-------|---------|
+| `invoice_number` | The number printed on the document. Treat it as an opaque string — the series format is not a parsing contract |
+| `amount` | Gross total — what was payable |
+| `net_amount`, `tax_amount` | Net and VAT. A reverse-charge invoice has `tax_amount: 0` and a real `amount` |
+| `status` | `draft` \| `sent` \| `paid` \| `overdue` \| `cancelled` |
+| `document_type` | `invoice` (VAT invoice) or `receipt` |
+| `currency` | The invoice currency as issued (usually `PLN`); amounts are not converted |
+| `line_items` | Always an array (empty when the invoice has no itemisation) |
+| `pdf_path` | A **storage path, not a URL**. The PDF lives in a private bucket; this endpoint does not return a download link. Do not prepend a host to it. Download the PDF from **Console → Billing → Invoices** |
+
+Every field except `id`, `invoice_number` and `amount` can be `null` on older
+documents. Our own seller details and bank account are not part of this
+response — they are printed on the PDF.
 
 ### Get Invoice Details
 
