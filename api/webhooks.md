@@ -9,8 +9,7 @@ Webhooks are available on **Startup** tier and above. Free and Developer plans c
 ## Use Cases
 
 - **Async generation pipelines** -- Get notified when video or music generation completes, then download and process the result automatically.
-- **Credit monitoring** -- Receive alerts when credits run low so you can top up before operations fail.
-- **Security auditing** -- Track API key usage from new IP addresses.
+- **Wallet monitoring** -- Receive `billing.insufficient_funds` and `billing.unfunded` so you can top up before operations fail.
 - **Billing integration** -- Sync charge events with your own billing or accounting system.
 - **Batch orchestration** -- Trigger downstream workflows when batch operations finish.
 
@@ -18,55 +17,103 @@ Webhooks are available on **Startup** tier and above. Free and Developer plans c
 
 Subscribe to specific event types to receive only the notifications relevant to your integration.
 
-This table is the platform's exact `ALLOWED_EVENTS` allow-list -- subscribing to
-anything outside it is rejected at creation time (`400 Invalid events: ...`), and
-nothing outside it can ever be delivered, because delivery matches on
-`events.contains([event])`.
+**`GET /v1/console/webhooks/events` is the source of truth.** It is public (no authentication), static, and returns the complete list of events an account webhook can subscribe to:
 
-| Event | Description |
-|-------|-------------|
-| `generation.completed` | Image, video, or music generation finished successfully. Includes output URL and billing info. |
-| `generation.failed` | Generation failed with an error. Includes error reason and partial billing info. |
-| `generation.refunded` | A failed generation's charge was reversed. Carries `cost_usd` and `job_id` -- reconciles against the `billing.charged` that preceded it. |
-| `generation.started` | A generation began processing. |
-| `credits.low` | Plan credits are exhausted; the operation fell back to wallet billing. Meant to fire from the fotohub.app web app's own credit paths, not from API-key traffic -- but no emitter for it could be found anywhere in `server/`, `supabase/functions/` or the migrations at the time of writing (see the warning below). An API-only integration should subscribe to the `billing.*` events instead, which are confirmed live. |
-| `credits.depleted` | Same status as `credits.low`: documented intent, no emitter found. |
-| `key.used` | Accepted as a subscription target, but **no code path emits it today** — subscribing to it will never deliver anything. |
-| `billing.charged` | Wallet charged for an operation, in USD. Includes `amount_usd`, `operation` and `method`. |
-| `billing.insufficient_funds` | The `402` case: a request was refused for lack of funds. Carries `required_usd` and `balance_usd`, so you learn the wallet stopped a request without parsing the error of the call that was refused. |
-| `billing.refunded` | A charge was reversed. |
-| `billing.unfunded` | A reserved-then-settled operation's real cost exceeded both the hold and the balance. Rare, and always FOTOhub's error rather than the customer's. |
-| `images.batch.completed` | A batch image job finished. |
-| `background.removed` / `background.replaced` / `background.blurred` / `shadow.added` | Background/shadow operation finished. |
-| `commerce.job.completed` / `commerce.job.failed` / `commerce.item.completed` / `commerce.job.awaiting_credits` | Commerce Bridge batch events. |
-| `shorts.job.started` / `shorts.job.completed` / `shorts.job.failed` / `shorts.clip.rendered` | Shorts clipping job lifecycle, delivered by shorts-engine's own webhook path (account subscriptions only -- a clipping job can also take a per-job `webhook_url`, delivered directly by the engine and independent of this subscription system). |
+```json
+{
+  "version": "2026-12-19",
+  "events": [{ "name": "generation.completed", "category": "generation", "description": "A generation finished and its result is available." }],
+  "not_subscribable": [{ "name": "key.used", "reason": "No emitter exists in any service." }]
+}
+```
 
-::: warning Real events that exist but cannot be subscribed to
-A handful of events fire internally (`fire_event(...)` in the codebase) but are
-**not** on `ALLOWED_EVENTS`, so no account webhook can ever receive them --
-subscribing to them is simply rejected as an unknown event name:
+```bash
+curl https://apis.fotohub.app/v1/console/webhooks/events
+```
 
-- `video.lip_sync.completed`
-- `shorts.agent.completed`, `shorts.clips.generated`, `shorts.render.completed`
-  (a different shorts pipeline from the `shorts.job.*` / `shorts.clip.rendered`
-  events above, which come from shorts-engine and *are* subscribable)
-- `story.generate.started`, `story.completed`
-- `enterprise.application_submitted`
+`POST /v1/console/webhooks` rejects any event that is not in this catalog with `400` (`Invalid events: ... See GET /v1/console/webhooks/events for the catalog.`), and so does `PATCH` when it *adds* such a name. A `PATCH` on a webhook that already stores a retired name keeps that name, so an old row can still be edited. Only events that something actually delivers are subscribable, so a subscription is never accepted and then silently never called.
 
-If your integration needs one of these, poll the relevant job/resource status
-endpoint instead -- there is no webhook path for them today.
+Catalog version `2026-12-19` -- 53 subscribable events:
+
+| Event | Category | Description |
+|-------|----------|-------------|
+| `generation.started` | generation | A generation was accepted and started. |
+| `generation.completed` | generation | A generation finished and its result is available. |
+| `generation.failed` | generation | A generation failed. |
+| `generation.refunded` | generation | The charge of a failed generation was reversed (carries cost_usd and job_id). |
+| `billing.charged` | billing | The API wallet was charged for a request. |
+| `billing.insufficient_funds` | billing | A request was refused with 402 (carries required_usd and balance_usd). |
+| `billing.refunded` | billing | A wallet charge was refunded. |
+| `billing.unfunded` | billing | A settled operation cost more than the hold and the balance. |
+| `images.batch.completed` | images | A batch image job finished. |
+| `background.removed` | images | Background removal finished. |
+| `background.replaced` | images | Background replacement finished. |
+| `background.blurred` | images | Background blur finished. |
+| `shadow.added` | images | Shadow generation finished. |
+| `image.edit.completed` | images | An async image edit finished. |
+| `image.layers.completed` | images | Layer decomposition finished. |
+| `image.upscale.pro.completed` | images | An image Upscale Pro job finished. |
+| `vision.segmented` | vision | Segmentation finished. |
+| `vision.matted` | vision | Matting finished. |
+| `vision.inpainted` | vision | Inpainting finished. |
+| `vision.upscaled` | vision | Vision upscale finished. |
+| `vision.depth` | vision | Depth estimation finished. |
+| `vision.ocr` | vision | OCR finished. |
+| `vision.tagged` | vision | Tagging finished. |
+| `vision.track_started` | vision | Object tracking was started. |
+| `vision.remove_started` | vision | Video object removal was started. |
+| `vision.interpolate_started` | vision | Frame interpolation was started. |
+| `video.transcode.completed` | video | Transcode finished. |
+| `video.merge.completed` | video | Merge finished. |
+| `video.stabilize.completed` | video | Stabilization finished. |
+| `video.upscale.completed` | video | Video upscale finished. |
+| `video.ai_director.completed` | video | AI director edit finished. |
+| `video.upscale.pro.completed` | video | A video Upscale Pro job finished. |
+| `video.remove_object.completed` | video | Remove Object Pro finished. |
+| `video.remove_object.failed` | video | Remove Object Pro failed (refunded says whether the charge came back). |
+| `3d.fast.completed` | 3d | A FOTOhub 3D Fast model was delivered. |
+| `story.generate.started` | story | Story generation started. |
+| `story.completed` | story | Story generation finished. |
+| `shorts.clips.generated` | shorts | Shorts clips were generated. |
+| `shorts.render.completed` | shorts | A Shorts render finished. |
+| `shorts.agent.completed` | shorts | A Shorts agent run finished. |
+| `shorts.job.started` | shorts | A Shorts clipping job started. |
+| `shorts.job.completed` | shorts | A Shorts clipping job finished. |
+| `shorts.job.failed` | shorts | A Shorts clipping job failed. |
+| `shorts.clip.rendered` | shorts | One clip of a Shorts job was rendered. |
+| `job.queued` | jobs | A compute job was queued. |
+| `job.started` | jobs | A compute job started. |
+| `job.progress` | jobs | Progress of a job submitted with notify.progress (at most once per 10-point step). |
+| `job.succeeded` | jobs | A compute job succeeded. |
+| `job.failed` | jobs | A compute job failed. |
+| `job.refunded` | jobs | A compute job was refunded. |
+| `job.cancelled` | jobs | A compute job was cancelled. |
+| `enterprise.application_submitted` | account | An Enterprise application was submitted from this account. |
+| `photo.uploaded` | storage | A photo was uploaded. |
+
+The `billing.*` events cover the prepaid API wallet. `billing.insufficient_funds` is the `402` case and carries `required_usd` and `balance_usd`, so you learn that the wallet stopped a request without parsing the error of the refused call. `billing.unfunded` means a reserved-then-settled operation cost more than both the hold and the balance; it is rare and always FOTOhub's error rather than the customer's. `generation.refunded` carries `cost_usd` and `job_id` and reconciles against the `billing.charged` that preceded it. The `shorts.job.*` / `shorts.clip.rendered` events come from the Shorts clipping engine; a clipping job can also take a per-job `webhook_url`, delivered directly by the engine and independent of account subscriptions.
+
+### Not subscribable
+
+These names were offered earlier but nothing delivers them to account webhooks, so they are refused on create:
+
+| Name | Reason |
+|------|--------|
+| `key.used` | No emitter exists in any service. |
+| `credits.low` | Web-app credit events are not delivered to account webhooks (no webhook-fire emitter). |
+| `credits.depleted` | Web-app credit events are not delivered to account webhooks (no webhook-fire emitter). |
+| `commerce.job.completed` | Delivered only to the commerce connection's callback_url, not to account webhooks. |
+| `commerce.job.failed` | Delivered only to the commerce connection's callback_url, not to account webhooks. |
+| `commerce.item.completed` | Delivered only to the commerce connection's callback_url, not to account webhooks. |
+| `commerce.job.awaiting_credits` | Delivered only to the commerce connection's callback_url, not to account webhooks. |
+| `graph.finished` | Planned (F21): fabric_graph_finished_hook is still a no-op in the database. |
+| `ai.credits_used` | notify-integrations maps it from type=workflow, which no caller sends. |
+
+::: info Commerce events are not account webhooks
+`commerce.*` events are delivered only to the `callback_url` of a Commerce Bridge connection. See the [Commerce Bridge](/integrations/commerce-bridge) callback documentation.
 :::
 
-::: warning `credits.low` and `credits.depleted` have no emitter found
-Unlike `key.used`, these two are not source-commented as unfired -- a test in
-`api-server` explicitly says they are "emitted outside this service" on the
-fotohub.app subscription side. But a repository-wide search for the literal
-event names, across `server/`, `supabase/functions/` and the SQL migrations,
-turns up no call site that actually fires either one -- the same symptom as
-`key.used`, just without the comment admitting it. Treat both as unverified in
-practice: they are accepted subscriptions, and may be silently delivering
-nothing, until an emitter is found or added.
-:::
+For plan-credit or wallet monitoring, subscribe to the `billing.*` events and read balances from the billing API.
 
 ::: warning Money fields are USD
 Every monetary field in a webhook payload (`amount_usd`, `needed_usd`) is USD.
@@ -144,24 +191,6 @@ that preceded it:
 }
 ```
 
-### credits.low / credits.depleted
-
-No emitter for either event could be found in the codebase (see the warning
-under [Available Events](#available-events)), so the shape below is the
-documented intent, not something observed live. Treat it as unconfirmed:
-
-```json
-{
-  "event": "credits.low",
-  "timestamp": "2026-07-17T14:00:00Z",
-  "attempt": 1,
-  "data": {
-    "operation": "generate_image:seedream-5-0-260128",
-    "message": "Credits exhausted, falling back to wallet billing."
-  }
-}
-```
-
 ### billing.charged
 
 ```json
@@ -223,23 +252,6 @@ balance -- always FOTOhub's error, not the customer's:
   "data": {
     "operation": "generate_video:kling-v3",
     "unfunded_usd": 0.31
-  }
-}
-```
-
-### key.used
-
-```json
-{
-  "event": "key.used",
-  "timestamp": "2026-07-17T09:15:00Z",
-  "attempt": 1,
-  "data": {
-    "key_id": "key_abc",
-    "key_name": "Production Key",
-    "ip_address": "203.0.113.42",
-    "country": "PL",
-    "first_seen": true
   }
 }
 ```
@@ -451,18 +463,31 @@ endpoint silently loses events instead of accumulating a backlog.
 
 ## Webhook Management API
 
-All management endpoints require authentication via API key or JWT session token.
+All management endpoints except `GET /v1/console/webhooks/events` require authentication via API key or JWT session token.
 
 ### Endpoint Reference
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
+| `GET` | `/v1/console/webhooks/events` | Event catalog (public, no authentication) |
 | `POST` | `/v1/console/webhooks` | Create a new webhook |
 | `GET` | `/v1/console/webhooks` | List all webhooks |
 | `PATCH` | `/v1/console/webhooks/{id}` | Update a webhook |
 | `DELETE` | `/v1/console/webhooks/{id}` | Delete a webhook |
 | `POST` | `/v1/console/webhooks/{id}/test` | Send a test event |
 | `GET` | `/v1/console/webhooks/{id}/logs` | View delivery logs |
+
+---
+
+### Target policy
+
+The webhook URL is checked on create, on update **and before every delivery**, so a row that was changed some other way is still never called:
+
+- `https` only, with no credentials in the URL (`https://user:pass@...` is refused).
+- No loopback, private, link-local, cloud-metadata or carrier-grade NAT (100.64.0.0/10) addresses, and no internal host names.
+- The host name must resolve in DNS, and every resolved address must be public.
+- Redirects are not followed; a `3xx` answer counts as a failed delivery.
+- Each attempt times out after 10 seconds.
 
 ---
 
@@ -489,7 +514,7 @@ client = FotoHub(api_key="fh_live_your_api_key")
 webhook = client.create_webhook(
     name="Production Notifications",
     url="https://your-server.com/webhook",
-    events=["generation.completed", "generation.failed", "credits.low"],
+    events=["generation.completed", "generation.failed", "billing.insufficient_funds"],
     headers={"X-Custom-Source": "fotohub"}
 )
 
@@ -505,7 +530,7 @@ const client = new FotoHub({ apiKey: "fh_live_your_api_key" });
 const webhook = await client.createWebhook({
   name: "Production Notifications",
   url: "https://your-server.com/webhook",
-  events: ["generation.completed", "generation.failed", "credits.low"],
+  events: ["generation.completed", "generation.failed", "billing.insufficient_funds"],
   headers: { "X-Custom-Source": "fotohub" },
 });
 
@@ -527,7 +552,7 @@ func main() {
 	payload := map[string]interface{}{
 		"name":   "Production Notifications",
 		"url":    "https://your-server.com/webhook",
-		"events": []string{"generation.completed", "generation.failed", "credits.low"},
+		"events": []string{"generation.completed", "generation.failed", "billing.insufficient_funds"},
 		"headers": map[string]string{
 			"X-Custom-Source": "fotohub",
 		},
@@ -558,7 +583,7 @@ curl -X POST https://apis.fotohub.app/v1/console/webhooks \
   -d '{
     "name": "Production Notifications",
     "url": "https://your-server.com/webhook",
-    "events": ["generation.completed", "generation.failed", "credits.low"],
+    "events": ["generation.completed", "generation.failed", "billing.insufficient_funds"],
     "headers": {"X-Custom-Source": "fotohub"}
   }'
 ```
@@ -572,7 +597,7 @@ curl -X POST https://apis.fotohub.app/v1/console/webhooks \
   "id": "wh_abc123",
   "name": "Production Notifications",
   "url": "https://your-server.com/webhook",
-  "events": ["generation.completed", "generation.failed", "credits.low"],
+  "events": ["generation.completed", "generation.failed", "billing.insufficient_funds"],
   "secret": "7f8a9b2c3d4e5f6a7b8c9d0e1f2a3b4c...",
   "active": true,
   "headers": {"X-Custom-Source": "fotohub"},
@@ -677,7 +702,7 @@ curl https://apis.fotohub.app/v1/console/webhooks \
     "id": "wh_abc123",
     "name": "Production Notifications",
     "url": "https://your-server.com/webhook",
-    "events": ["generation.completed", "generation.failed", "credits.low"],
+    "events": ["generation.completed", "generation.failed", "billing.insufficient_funds"],
     "active": true,
     "created_at": "2026-07-17T12:00:00Z",
     "updated_at": "2026-07-17T12:00:00Z"
@@ -718,7 +743,7 @@ updated = client.update_webhook(
         "generation.failed",
         "images.batch.completed",
         "billing.charged",
-        "credits.low",
+        "billing.insufficient_funds",
     ],
     active=True
 )
@@ -736,7 +761,7 @@ const updated = await client.updateWebhook("wh_abc123", {
     "generation.failed",
     "images.batch.completed",
     "billing.charged",
-    "credits.low",
+    "billing.insufficient_funds",
   ],
   active: true,
 });
@@ -760,7 +785,7 @@ func main() {
 			"generation.failed",
 			"images.batch.completed",
 			"billing.charged",
-			"credits.low",
+			"billing.insufficient_funds",
 		},
 		"active": true,
 	}
@@ -789,7 +814,7 @@ curl -X PATCH https://apis.fotohub.app/v1/console/webhooks/wh_abc123 \
   -H "Authorization: Bearer fh_live_your_api_key" \
   -H "Content-Type: application/json" \
   -d '{
-    "events": ["generation.completed", "generation.failed", "images.batch.completed", "billing.charged", "credits.low"],
+    "events": ["generation.completed", "generation.failed", "images.batch.completed", "billing.charged", "billing.insufficient_funds"],
     "active": true
   }'
 ```
@@ -866,13 +891,9 @@ curl -X DELETE https://apis.fotohub.app/v1/console/webhooks/wh_abc123 \
 POST /v1/console/webhooks/{id}/test
 ```
 
-Sends a test delivery to your endpoint. The webhook must be active.
+Sends one test delivery to **this endpoint only** and reports that delivery's own result. The webhook must be active. Other webhooks subscribed to the same event are not called, and `success` is `true` only when the selected endpoint answered with a 2xx. There is a single attempt (no retries), and the test is recorded in [the delivery logs](#view-delivery-logs).
 
-It fires **the webhook's own first configured event type** — there is no `test`
-event type, because `test` is not an allowed event and no webhook's `events`
-array can contain it. So a webhook subscribed to `generation.completed` receives
-a `generation.completed` delivery whose `data` is `{"test": true, ...}`. Branch
-on `data.test` if you need to ignore it in production logic.
+It fires **the webhook's own first configured event type** -- there is no `test` event type. A webhook subscribed to `generation.completed` receives a `generation.completed` delivery marked as a test: the payload carries `"test": true` and the request carries the header `X-FotoHub-Test: 1`. Branch on either if you need to ignore test traffic in production logic.
 
 ::: code-group
 
@@ -933,28 +954,42 @@ configured event is `generation.completed`):
 ```json
 {
   "event": "generation.completed",
-  "timestamp": "2026-07-17T12:00:00Z",
+  "timestamp": "2026-12-19T12:00:00Z",
   "attempt": 1,
+  "test": true,
   "data": {
     "test": true,
-    "timestamp": "2026-07-17T12:00:00Z",
+    "timestamp": "2026-12-19T12:00:00Z",
     "webhook_id": "wh_abc123"
   }
 }
 ```
 
-**Endpoint response:**
+**Endpoint response** (HTTP 200 for every delivery outcome):
 
 ```json
 {
   "success": true,
-  "message": "Test event fired successfully.",
-  "timestamp": "2026-07-17T12:00:00Z"
+  "webhook_id": "wh_abc123",
+  "message": "Your endpoint answered HTTP 200.",
+  "error_code": null,
+  "delivery": { "status": 200, "attempts": 1, "duration_ms": 142, "error": null },
+  "timestamp": "2026-12-19T12:00:00Z"
 }
 ```
 
-`success: false` with `"Delivery attempted but your endpoint did not return a
-success response after 3 tries."` means your server rejected all 3 attempts.
+`delivery.status` is your endpoint's HTTP status (`0` when there was no response). When `success` is `false`, `error_code` is one of:
+
+| `error_code` | Meaning |
+|--------------|---------|
+| `target_refused` | The stored URL violates the [target policy](#target-policy); nothing was sent. |
+| `delivery_failed` | Your endpoint could not be reached or answered a non-2xx status. |
+| `timeout` | Your endpoint did not answer within 10 seconds. |
+| `not_found_or_inactive` | No delivery was attempted for this webhook. |
+| `dispatcher_error` | The FOTOhub delivery service could not be reached or failed. Retry later. |
+| `result_unavailable` | The result for this endpoint could not be determined; check the delivery logs. |
+
+HTTP errors: `400` for an inactive webhook, `404` when the webhook does not exist or is not yours, `403` for an API key without write access.
 
 ---
 
@@ -1152,10 +1187,9 @@ def handle_webhook():
     handlers = {
         "generation.completed": handle_generation_completed,
         "generation.failed": handle_generation_failed,
-        "credits.low": handle_credits_low,
-        "credits.depleted": handle_credits_depleted,
+        "billing.insufficient_funds": handle_insufficient_funds,
+        "billing.unfunded": handle_unfunded,
         "billing.charged": handle_billing_charged,
-        "key.used": handle_key_used,
     }
 
     handler = handlers.get(event_type)
@@ -1176,26 +1210,17 @@ def handle_generation_failed(data):
     """Log failed generation for review. No job_id on this event either."""
     print(f"Generation failed: {data['type']}/{data['model']} - {data['error']}")
 
-def handle_credits_low(data):
-    """Plan credits exhausted -- wallet billing takes over."""
-    print(f"Credits low on {data['operation']}: {data['message']}")
+def handle_insufficient_funds(data):
+    """A request was refused with 402: top up the wallet."""
+    print(f"Wallet too low: needs ${data['required_usd']}, has ${data['balance_usd']}")
 
-def handle_credits_depleted(data):
-    """Emergency: the wallet could not cover the charge."""
-    print(f"ALERT: wallet short ${data['needed_usd']} on {data['operation']}")
+def handle_unfunded(data):
+    """A settled operation cost more than the hold and the balance."""
+    print(f"ALERT: unfunded operation: {data}")
 
 def handle_billing_charged(data):
     """Sync charge to accounting system."""
     print(f"Charged: ${data['amount_usd']} for {data['operation']}, balance now ${data['balance_usd']}")
-
-def handle_key_used(data):
-    """Security: new IP detected.
-
-    Subscribable, but nothing in the platform emits key.used today, so its
-    `data` shape is not contractual -- read defensively.
-    """
-    print(f"key.used: {data}")
-
 
 if __name__ == "__main__":
     app.run(port=3000)
@@ -1270,17 +1295,14 @@ app.post("/webhook/fotohub", async (req, res) => {
     case "generation.failed":
       handleGenerationFailed(event.data);
       break;
-    case "credits.low":
-      handleCreditsLow(event.data);
+    case "billing.insufficient_funds":
+      handleInsufficientFunds(event.data);
       break;
-    case "credits.depleted":
-      handleCreditsDepleted(event.data);
+    case "billing.unfunded":
+      handleUnfunded(event.data);
       break;
     case "billing.charged":
       handleBillingCharged(event.data);
-      break;
-    case "key.used":
-      handleKeyUsed(event.data);
       break;
   }
 
@@ -1298,21 +1320,16 @@ function handleGenerationFailed(data: any) {
   console.log(`Generation failed: ${data.type}/${data.model} - ${data.error}`);
 }
 
-function handleCreditsLow(data: any) {
-  console.log(`Credits low on ${data.operation}: ${data.message}`);
+function handleInsufficientFunds(data: any) {
+  console.warn(`Wallet too low: needs $${data.required_usd}, has $${data.balance_usd}`);
 }
 
-function handleCreditsDepleted(data: any) {
-  console.error(`ALERT: wallet short $${data.needed_usd} on ${data.operation}`);
+function handleUnfunded(data: any) {
+  console.error("ALERT: unfunded operation:", data);
 }
 
 function handleBillingCharged(data: any) {
   console.log(`Charged: $${data.amount_usd} for ${data.operation}`);
-}
-
-function handleKeyUsed(data: any) {
-  // Subscribable, but nothing emits key.used today -- shape is not contractual.
-  console.log("key.used:", data);
 }
 
 app.listen(3000, () => console.log("Webhook handler running on :3000"));
@@ -1404,15 +1421,12 @@ func webhookHandler(w http.ResponseWriter, r *http.Request) {
 		log.Printf("Generation complete: %v/%v cost $%v", event.Data["type"], event.Data["model"], event.Data["cost_usd"])
 	case "generation.failed":
 		log.Printf("Generation failed: %v/%v - %v", event.Data["type"], event.Data["model"], event.Data["error"])
-	case "credits.low":
-		log.Printf("Credits low on %v: %v", event.Data["operation"], event.Data["message"])
-	case "credits.depleted":
-		log.Printf("ALERT: wallet short $%v on %v", event.Data["needed_usd"], event.Data["operation"])
+	case "billing.insufficient_funds":
+		log.Printf("Wallet too low: needs $%v, has $%v", event.Data["required_usd"], event.Data["balance_usd"])
+	case "billing.unfunded":
+		log.Printf("ALERT: unfunded operation: %v", event.Data)
 	case "billing.charged":
 		log.Printf("Charged: $%v for %v", event.Data["amount_usd"], event.Data["operation"])
-	case "key.used":
-		// Nothing emits key.used today -- shape is not contractual.
-		log.Printf("key.used: %v", event.Data)
 	}
 
 	// 6. Acknowledge receipt
@@ -1456,7 +1470,7 @@ curl -X POST http://localhost:3000/webhook/fotohub \
 | Signature mismatch | Ensure you verify against the raw request body bytes, not a parsed/re-serialized JSON string. |
 | Timeout errors | Return 200 immediately and process asynchronously. Do not perform heavy work before responding. |
 | Webhook disabled | Check delivery logs for the error pattern. Fix your endpoint, then re-enable in the console. |
-| Missing events | Verify the webhook subscribes to the correct event types. Check the `events` array. |
+| Missing events | Verify the webhook subscribes to the correct event types. Check the `events` array against `GET /v1/console/webhooks/events`. |
 | Duplicate events | There is no event `id`. Dedupe on `event` + `timestamp` + a subject id from `data`, and treat `attempt > 1` as a retry of something you may already have. |
 | Wrong event format | Use `express.raw()` or `request.data` to get raw bytes before parsing. |
 
@@ -1580,54 +1594,20 @@ curl -X POST https://apis.fotohub.app/v1/console/webhooks/wh_abc123/test \
 
 ```json
 {
-  "events": ["billing.charged", "billing.insufficient_funds", "billing.refunded", "billing.unfunded", "credits.low", "credits.depleted"]
+  "events": ["billing.charged", "billing.insufficient_funds", "billing.refunded", "billing.unfunded"]
 }
 ```
 
-### Subscribe to Security Events Only
+### Subscribe to Everything
 
-```json
-{
-  "events": ["key.used"]
-}
+There is no wildcard. Fetch the catalog and subscribe to the names you want:
+
+```bash
+curl https://apis.fotohub.app/v1/console/webhooks/events \
+  | jq '[.events[].name]'
 ```
 
-::: tip
-`key.used` is accepted here without error, but nothing in the platform emits it today -- subscribing to it produces no calls. See [Available Events](#available-events).
-:::
-
-### Subscribe to All Events
-
-```json
-{
-  "events": [
-    "generation.started",
-    "generation.completed",
-    "generation.failed",
-    "generation.refunded",
-    "images.batch.completed",
-    "credits.low",
-    "credits.depleted",
-    "billing.charged",
-    "billing.insufficient_funds",
-    "billing.refunded",
-    "billing.unfunded",
-    "background.removed",
-    "background.replaced",
-    "background.blurred",
-    "shadow.added",
-    "commerce.job.completed",
-    "commerce.job.failed",
-    "commerce.item.completed",
-    "commerce.job.awaiting_credits",
-    "shorts.job.started",
-    "shorts.job.completed",
-    "shorts.job.failed",
-    "shorts.clip.rendered",
-    "key.used"
-  ]
-}
-```
+Pass the resulting array as `events` when you create the webhook. Anything that is not in the catalog is rejected with `400`.
 
 ## Limits
 

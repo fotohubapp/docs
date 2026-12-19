@@ -327,7 +327,7 @@ Network hiccups and transient HTTP 503/429 errors must never crash long-running 
 $$t_{\text{sleep}} = \min(t_{\text{max}}, t_{\text{base}} \times 2^{\text{attempt}}) \times \text{random}(0.8, 1.2)$$
 
 ### Webhook Dead-Letter Queues (DLQ)
-When receiving webhook callbacks (`shorts.clip.rendered`, `commerce.job.completed`, `generation.completed`):
+When receiving webhook callbacks (`shorts.clip.rendered` and `generation.completed` account webhooks, or a Commerce Bridge `commerce.job.completed` callback to your connection's `callback_url`):
 1. **Immediate HTTP 200 Acknowledgment**: Return HTTP 200 within 5 seconds to prevent retries.
 2. **Push to In-Memory Queue**: Offload heavy database writes, CDN invalidations, or video remuxing to a Celery or BullMQ worker queue.
 3. **Dead-Letter Resiliency**: If downstream processing fails after 3 attempts, store the raw event in a DLQ table with the original `X-FotoHub-Signature` for manual replay.

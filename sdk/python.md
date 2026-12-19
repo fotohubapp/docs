@@ -1069,14 +1069,16 @@ async def handle_fotohub_event(
         raise HTTPException(status_code=401, detail=f"Invalid webhook signature: {err}")
     
     event = await request.json()
-    event_type = event.get("type")
+    event_type = event.get("event")
+    if event.get("test"):
+        return {"received": True}  # test delivery from the console
     
     if event_type == "generation.completed":
-        print(f"Generation ready: {event['data']['url']}")
-    elif event_type == "video.completed":
-        print(f"Video rendered: {event['data']['video_url']}")
-    elif event_type == "compute.instance.interruption":
-        print(f"Spot instance will terminate in 2 minutes: {event['data']['instance_id']}")
+        print(f"Generation ready: {event['data']}")
+    elif event_type == "job.failed":
+        print(f"Job failed: {event['data']}")
+    elif event_type == "billing.insufficient_funds":
+        print("Wallet could not cover a request - top up")
         
     return {"received": True}
 ```
@@ -2325,16 +2327,21 @@ print(f"Signing Secret (SAVE THIS): {webhook.secret}")
 
 ### Supported Webhook Events Catalog
 
-| Event Name | Trigger Context | Payload Structure |
-|:---|:---|:---|
-| `generation.completed` | Text-to-image or batch image generation complete | `{ "url": "...", "width": 1920, "height": 1080, "cost_usd": 0.035 }` |
-| `generation.failed` | Generation task failed or prompt violated safety filters | `{ "error": "Prompt blocked by safety policy", "code": "safety_violation" }` |
-| `video.completed` | Synchronous or Seedance video rendering finished | `{ "video_url": "...", "duration": 30.0, "cost_usd": 6.99 }` |
-| `video.failed` | Video rendering failed (wallet automatically refunded) | `{ "error": "CUDA out of memory", "refunded_usd": 1.17 }` |
-| `compute.instance.started` | EC2 instance booted and SSH daemon is ready | `{ "instance_id": "...", "public_ip": "63.183.168.143" }` |
-| `compute.instance.stopped` | Instance stopped cleanly; EBS disk preserved | `{ "instance_id": "...", "runtime_hours": 3.4 }` |
-| `compute.instance.interruption` | AWS Spot 2-minute interruption notice received | `{ "instance_id": "...", "termination_time": "2026-09-06T18:00:00Z" }` |
-| `wallet.balance_low` | Wallet balance fell below $5.00 USD threshold | `{ "balance_usd": 3.42, "currency": "USD" }` |
+The authoritative list is served by `GET /v1/console/webhooks/events` (no auth);
+any other name is rejected with 400. A few commonly used ones:
+
+| Event Name | Fires when |
+|:---|:---|
+| `generation.completed` / `generation.failed` | An image generation finishes or fails |
+| `job.succeeded` / `job.failed` / `job.refunded` | An async job (video, 3D, shorts…) reaches a final state |
+| `billing.charged` / `billing.refunded` | The wallet is charged or refunded |
+| `billing.insufficient_funds` | A request was refused because the wallet could not cover it (402) |
+| `shorts.job.completed` | A Shorts job finished |
+
+Every delivery is `{"event", "event_id", "timestamp", "data", "attempt"}`; test
+deliveries add `"test": true`. There are no compute-instance or low-balance
+events — poll `GET /v1/billing/balance` for a balance threshold. See
+[Webhooks](/api/webhooks) for the full catalog.
 
 ### Testing & Inspecting Webhook Logs
 

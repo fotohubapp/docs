@@ -1703,10 +1703,10 @@ first leaves your books over-counting spend on every failed job.
 There is no progress event for video. Poll `GET /v1/ai/generate/video/{job_id}`
 for intermediate progress.
 
-`GET /v1/console/webhooks` and the console UI list the full set, which also
-covers image batches, background editing and commerce jobs. One name on that list
-is not yet emitted by anything — `key.used` — so subscribing to it produces no
-deliveries.
+`GET /v1/console/webhooks/events` lists the full set of subscribable events,
+which also covers image batches, background editing, vision, video editing and
+compute jobs. Every listed event is actually delivered; names nothing emits
+(such as `key.used`) are refused with `400`.
 
 ::: warning Webhook Security
 - Always verify the `X-FotoHub-Signature` header using HMAC-SHA256 with your webhook secret

@@ -270,19 +270,12 @@ curl "https://apis.fotohub.app/compute/v1/instances/eligibility?catalog_id=g5.xl
 ```
 :::
 
-### Webhook-Based Low-Balance Alerts
+### Low-Balance Alerts
 
-Configure webhooks in the FOTOhub console to send a POST request to your Slack/Discord bot when your wallet drops below a threshold (e.g., $10.00).
-
-```json
-{
-  "event": "wallet.balance_low",
-  "balance_usd": 8.50,
-  "currency": "USD",
-  "threshold_usd": 10.00,
-  "timestamp": "2026-09-06T16:56:51Z"
-}
-```
+There is no low-balance webhook event. Poll `GET /v1/billing/balance` on a
+schedule and alert your Slack/Discord bot when `wallet.balance_usd` drops below
+your threshold (e.g. $10.00). The `billing.insufficient_funds` webhook fires
+only once a request has already been refused (402).
 
 ---
 

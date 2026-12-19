@@ -525,8 +525,8 @@ Subscribe to these to hear about money moving:
 
 Take `billing.charged` **and** its reversals, not just the first: a ledger built on
 debits alone over-counts spend on every failed job. `credits.low` and
-`credits.depleted` are also subscribable but belong to fotohub.app subscriptions —
-the API never emits them.
+`credits.depleted` are not subscribable on account webhooks — use
+`billing.insufficient_funds` as the low-balance alarm.
 
 See the [Webhooks Guide](/guides/webhooks) for full integration details.
 

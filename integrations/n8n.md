@@ -50,11 +50,12 @@ Webhook-based trigger node that fires on FOTOhub events:
 |-------|-------------|
 | `generation.completed` | An AI generation job completed successfully |
 | `generation.failed` | A generation job failed |
-| `wallet.balance_low` | Wallet balance dropped below threshold |
-| `wallet.balance_depleted` | Prepaid USD wallet balance depleted ($0.00) |
+| `billing.insufficient_funds` | A request was refused because the wallet balance was too low |
+| `billing.unfunded` | A settled operation cost more than the hold and the balance |
 | `billing.charged` | A wallet charge was settled |
-| `key.used` | An API key was used |
 | `images.batch.completed` | A batch image job completed |
+
+The authoritative list is `GET /v1/console/webhooks/events`.
 
 ::: warning There are no media-specific events
 Video and 3D completions arrive as `generation.completed` — inspect the payload

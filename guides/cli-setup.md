@@ -664,7 +664,7 @@ Notify your own endpoint as generation and billing events happen, instead of pol
 
 ```bash
 fotohub webhooks list
-fotohub webhooks create "prod" https://example.com/hook -e generation.completed,credits.low
+fotohub webhooks create "prod" https://example.com/hook -e generation.completed,billing.insufficient_funds
 fotohub webhooks update <id> [--url ...] [--events ...] [--activate|--deactivate]
 fotohub webhooks test <id>
 fotohub webhooks logs <id>
@@ -675,7 +675,7 @@ fotohub webhooks delete <id> --yes   # -y is required for non-interactive use
 
 Event names (`-e/--events`, comma-separated):
 
-`generation.completed`, `generation.failed`, `generation.refunded`, `generation.started`, `credits.low`, `credits.depleted`, `key.used`, `billing.charged`, `billing.insufficient_funds`, `billing.refunded`, `billing.unfunded`, `images.batch.completed`, `background.removed`, `background.replaced`, `background.blurred`, `shadow.added`, `commerce.job.completed`, `commerce.job.failed`, `commerce.item.completed`, `commerce.job.awaiting_credits`, `shorts.job.started`, `shorts.job.completed`, `shorts.job.failed`, `shorts.clip.rendered`.
+The accepted names are the 53 events returned by `GET /v1/console/webhooks/events` (for example `generation.completed`, `generation.failed`, `generation.refunded`, `billing.charged`, `billing.insufficient_funds`, `images.batch.completed`, `job.succeeded`); any other name is rejected with `400`.
 
 Docs: [/api/webhooks](/api/webhooks)
 

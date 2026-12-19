@@ -2733,15 +2733,15 @@ createWebhook(opts: { url: string; events: string[]; description?: string }): Pr
 
 Creates a new webhook endpoint. Returns the webhook object including the signing `secret` (shown only once).
 
-::: warning `events` is validated against a fixed list
-Only these values are accepted; a single unknown entry rejects the whole call
-with `400 Invalid events`:
-
-`generation.completed`, `generation.failed`, `credits.low`, `credits.depleted`,
-`key.used`, `billing.charged`, `images.batch.completed`, `background.removed`,
-`background.replaced`, `background.blurred`, `shadow.added`,
-`commerce.job.completed`, `commerce.job.failed`, `commerce.item.completed`,
-`commerce.job.awaiting_credits`.
+::: warning `events` is validated against the catalog
+Only names returned by `GET /v1/console/webhooks/events` (public, no
+authentication; 53 events in catalog version `2026-12-19`) are accepted; a
+single unknown entry rejects the whole call with `400 Invalid events`. Examples:
+`generation.completed`, `generation.failed`, `billing.charged`,
+`billing.insufficient_funds`, `images.batch.completed`, `background.removed`,
+`job.succeeded`. Retired names such as `credits.low`, `key.used` and the
+`commerce.*` events are refused: commerce events go only to a Commerce Bridge
+connection's `callback_url`.
 
 There are no media-specific events — video and 3D completions both arrive as
 `generation.completed`. Earlier revisions of this page showed `video.completed`,

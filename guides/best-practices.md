@@ -47,7 +47,7 @@ def generate_safe(client, prompt, max_retries=3):
 
 ## Cost Optimization
 
-- **Monitor with webhooks** — Subscribe to `billing.charged` and `billing.insufficient_funds` (confirmed live; `credits.low` is accepted as a subscription but no emitter for it could be found in the codebase -- see [Webhooks](/api/webhooks#available-events))
+- **Monitor with webhooks** — Subscribe to `billing.charged` and `billing.insufficient_funds` (the full list is `GET /v1/console/webhooks/events`; see [Webhooks](/api/webhooks#available-events))
 - **Set hard limits** — Configure per-project spending caps in Console
 - **Use appropriate models** — Don't use Ultra/4K models when Standard suffices
 - **Check balance before batch** — Verify credits before large job queues

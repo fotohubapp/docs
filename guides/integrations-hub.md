@@ -162,10 +162,11 @@ Receive real-time notifications when events occur in your app.
 **Available events:**
 - `generation.completed` — Image/video/music generation finished
 - `generation.failed` — Generation failed with error
-- `credits.low` — Credits below 10% threshold
-- `credits.depleted` — No credits remaining
-- `key.used` — API key used from new IP
 - `billing.charged` — Wallet charged for operation
+- `billing.insufficient_funds` — A request was refused for lack of funds
+- `billing.unfunded` — A settled operation cost more than the hold and the balance
+
+The full list (53 events) is served by `GET /v1/console/webhooks/events`; creating a webhook with any other name returns `400`.
 
 **Testing webhooks:**
 Use the **Test** button to send a synthetic event to your endpoint. Verify your signature verification logic works before going live.
@@ -429,8 +430,8 @@ app.post("/webhook", (req, res) => {
       console.log(`Generation done: ${event.data.output_url}`);
       // Process the generated asset
       break;
-    case "credits.low":
-      console.log(`Credits exhausted on ${event.data.operation}: ${event.data.message}`);
+    case "billing.insufficient_funds":
+      console.log(`Wallet too low: needs $${event.data.required_usd}, has $${event.data.balance_usd}`);
       // Alert your team or auto-topup
       break;
   }
@@ -543,7 +544,7 @@ class RateLimitedClient {
 
 - **Set credit budgets per app** — prevent runaway spending
 - **Monitor credits/hour** — use the Monitoring dashboard to spot anomalies
-- **Subscribe to `credits.low` webhook** — get alerted before you run out
+- **Subscribe to the `billing.insufficient_funds` webhook** — get alerted when the wallet stops a request
 - **Use the billing estimate endpoint** — calculate costs before committing to batch operations
 
 ### Integration Architecture
