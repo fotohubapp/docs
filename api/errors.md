@@ -119,7 +119,7 @@ When a charge succeeded but the balance read afterwards failed, charge responses
 | Error Code | HTTP Status | Description |
 |------------|-------------|-------------|
 | `STORAGE_CREDENTIALS_INVALID`, `STORAGE_BUCKET_MISSING`, `STORAGE_BACKEND_MISCONFIGURED`, `STORAGE_PROVIDER_CONFIG_ERROR` | 424 | The bucket's storage backend cannot serve the request. Not retryable; contact support. |
-| `STORAGE_OPERATION_UNSUPPORTED` | 409 | The operation is not available for this bucket. |
+| `STORAGE_OPERATION_UNSUPPORTED` | 409 | The operation is not available for this bucket: bucket configuration changes (versioning, SSE-KMS, lifecycle, CORS, policy, replication, CDN and similar) and those options at bucket creation. Not retryable; see [S3 compatibility](/api/storage#s3-compatibility). |
 | `BUCKET_READ_ONLY` | 403 | The bucket is decommissioning or suspended: reads and exports work, writes are refused. |
 | `STORAGE_METADATA_KEY_UNSUPPORTED` | 400 | A custom metadata key is not supported by the bucket's storage backend. |
 

@@ -771,10 +771,10 @@ and agent runs are **not** in this list — read them from their own endpoints.
 Old rows from before the cost cutover carry `"legacy_unit": "credits"` — their
 `estimated_cost` is a credit count, not dollars.
 
-::: info Before the December 2026 API update
-Until the update that introduced `cursor`, `offset` was applied to image and
-video jobs separately, so deep pages could skip or repeat jobs. If you still see
-no `next_cursor` field in responses, page with a narrow `kind` instead.
+::: info Use `cursor` for deep pages
+Before the December 2026 API update, `offset` was applied to image and video
+jobs separately, so deep pages could skip or repeat jobs. Page with `cursor`
+(`next_cursor` from the previous response) instead of a growing `offset`.
 :::
 
 ---
@@ -885,27 +885,19 @@ DELETE /v1/console/projects/{id}
 Returns `{"message": "Project deleted", "keys_detached": true}`, or 404 if the
 project does not exist or is not yours.
 
-**What happens to the project's keys** — this changed in the December 2026 API
-update. Check the response: `keys_detached: true` means you are on the new
-behaviour.
+**What happens to the project's keys:** deleting a project never deletes or
+revokes keys.
 
-| | Before the update (response has no `keys_detached`) | After the update (`keys_detached: true`) |
-|---|---|---|
-| API keys assigned to the project | **Deleted** with the project; they stop authenticating at once (401) | **Kept and detached** (`project_id` becomes `null`); they keep working |
-| Projects nested under it (`parent_id`) | Deleted, together with their keys | Kept, detached (`parent_id` becomes `null`) |
-| Usage history | Kept, with `project_id` set to `null` | Kept, with `project_id` set to `null` |
+| | On delete |
+|---|---|
+| API keys assigned to the project | **Kept and detached** (`project_id` becomes `null`); they keep authenticating |
+| Projects nested under it (`parent_id`) | **Kept and detached** (`parent_id` becomes `null`) |
+| Usage history | Kept, with `project_id` set to `null` |
 
-After the update, if the keys cannot be detached the API answers **503**
+If the keys cannot be detached the API answers **503**
 `{"detail": {"error": "project_detach_failed", ...}}` and **nothing** is
-deleted — retry.
-
-::: danger Until you see `keys_detached: true`, deleting a project deletes its keys
-There is no confirmation step and no undo. Keys cannot be moved between
-projects, so before deleting a project whose keys you still use, create
-replacement keys, switch your integrations to them, and only then delete it. To
-keep a key working regardless of the version you hit, revoke-and-replace rather
-than relying on detach.
-:::
+deleted — retry. To stop a key from working, revoke it explicitly
+([`DELETE /v1/auth/keys/{id}`](#revoke-key)) before or after deleting the project.
 
 ### Get Project Statistics
 

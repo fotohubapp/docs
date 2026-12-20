@@ -1,6 +1,6 @@
 # S3 Cloud Storage
 
-FOTOhub provides three tiers of object storage — from simple managed buckets to enterprise-grade AWS S3 with CDN, replication, lifecycle policies, and more.
+FOTOhub provides three tiers of object storage — from simple managed buckets to S3-compatible enterprise buckets stored in the EU.
 
 **Base URL:** `https://apis.fotohub.app`
 
@@ -13,7 +13,7 @@ FOTOhub provides three tiers of object storage — from simple managed buckets t
 | Tier | Prefix | Backend | Best For |
 |------|--------|---------|----------|
 | Simple Buckets | `/v1/buckets` | Supabase Storage | Quick file storage, small projects |
-| S3 Enterprise | `/v1/storage/s3/*` (e.g. `/v1/storage/s3/buckets`) | Real AWS S3 | Production apps, large-scale storage |
+| S3 Enterprise | `/v1/storage/s3/*` (e.g. `/v1/storage/s3/buckets`) | S3-compatible object storage, EU (Poland), via `s3point.fotohub.app` | Production apps, large-scale storage |
 | Rental Packages | `/v1/storage` | Managed S3 | Teams, shared workspaces |
 
 ---
@@ -145,9 +145,35 @@ URLs unless you pass `is_public=true`.
 
 ## S3 Enterprise
 
-Full AWS S3 with 70+ API endpoints covering every S3 feature. Auth via JWT.
+S3-compatible buckets with FOTOhub keys, presigned URLs and multipart upload. Management API auth via JWT; object access through `https://s3point.fotohub.app` with any S3 client.
 
 **Base prefix:** `https://apis.fotohub.app/v1/storage/s3`
+
+### Storage location and S3 compatibility {#s3-compatibility}
+
+Since **20 December 2026** every S3 Enterprise bucket, new or created earlier, is
+stored on FOTOhub-operated object storage in the EU (Poland, zone-redundant). You
+reach it exactly as before: the S3 endpoint `https://s3point.fotohub.app`, your
+existing `fhk_live_*` keys, the same bucket names, object keys, content types and
+custom metadata. Data is encrypted at rest (AES-256, platform-managed keys).
+
+**Unchanged:** list, get, head, put, delete, copy within a bucket, multipart
+upload, presigned GET/PUT/part URLs, public alias reads, key rotation and
+revocation, usage and billing. The AWS CLI, boto3 and the AWS SDK for JavaScript
+v3 work without any change.
+
+**What is different:**
+
+| Area | Behaviour now | What to do |
+|------|---------------|------------|
+| `ETag` | An opaque identifier. It is **not** the MD5 of the object body, also for single-part uploads. It is stable for an unchanged object and identical in PUT, HEAD and LIST responses. | Do not compare `ETag` with a locally computed MD5. Tools that do so by default report a checksum mismatch after a successful upload: rclone (`--ignore-checksum`), s3cmd (`--no-check-md5`), AWS SDK for Java v1 (`-Dcom.amazonaws.services.s3.disablePutObjectMD5Validation=true`). To verify content, compare the size or store your own hash in custom metadata (e.g. `x-amz-meta-sha256`). |
+| `LastModified` | For objects uploaded before 20 December 2026, `LastModified` (and `last_modified` in the REST API) is the time the object was moved, not the original upload time. Objects written since then carry their real write time. | Tools that sync by timestamp (`aws s3 sync`, rclone) may transfer those objects once more. Keep the original date in custom metadata if you rely on it. |
+| Versioning | Not available. Only the current version of each object was carried over; earlier versions and delete markers were not. | Keep your own copies (e.g. a dated key prefix) if you need history. |
+| Bucket options at creation | `versioning_enabled`, `mfa_delete_enabled`, `object_lock_enabled`, SSE-KMS encryption, `lifecycle_rules` and `cors_rules` are refused with `409 STORAGE_OPERATION_UNSUPPORTED` (the response lists the refused fields) before the bucket is created. | Create the bucket without them. Default encryption (AES-256) is always on. |
+| Bucket configuration | Bucket policy, CORS, public access block, ownership, versioning, encryption, object lock, tags, access logging, transfer acceleration, request payment, intelligent tiering, lifecycle, website hosting, notifications, access points, replication, CDN, inventory and metrics: reads return the "nothing configured" view (encryption reports `AES256`); every change returns `409 STORAGE_OPERATION_UNSUPPORTED`, through the gateway S3 error `NotImplemented`. | Use [public aliases](#public-custom-domain-aliases-s3point-fotohub-app) to serve files publicly; set `Cache-Control` and `Content-Type` per object. |
+| `region` | A label kept for compatibility. It does not change where data is stored. | Use any value from `GET /v1/storage/s3/regions`; your data stays in the EU. |
+| Presigned URLs | Always on `s3point.fotohub.app`, valid for at most 3600 seconds. | Request a new URL instead of a long-lived one. |
+| Custom metadata names | Letters, digits and underscores only, starting with a letter or underscore; other names return `400 STORAGE_METADATA_KEY_UNSUPPORTED`. | Use `x-amz-meta-my_key` instead of `x-amz-meta-my-key`. |
 
 ### Plan Limits
 
@@ -192,7 +218,7 @@ Wallet mode requires sufficient balance for the reservation deposit. If your wal
 POST /v1/storage/s3/buy
 ```
 
-Creates a real AWS S3 bucket with IAM credentials. Requires wallet balance for the reservation deposit.
+Creates a bucket and a FOTOhub access key pair for `s3point.fotohub.app`. Requires wallet balance for the reservation deposit. Versioning, MFA delete, object lock, SSE-KMS, lifecycle and CORS options are refused with `409 STORAGE_OPERATION_UNSUPPORTED` (see [S3 compatibility](#s3-compatibility)).
 
 **Request:**
 ```json
@@ -202,7 +228,7 @@ Creates a real AWS S3 bucket with IAM credentials. Requires wallet balance for t
   "region": "eu-central-1",
   "default_storage_class": "STANDARD",
   "quota_gb": 100,
-  "versioning_enabled": true,
+  "versioning_enabled": false,
   "encryption_type": "SSE-S3",
   "encryption_kms_key_id": null,
   "block_public_access": true,
@@ -218,14 +244,14 @@ Creates a real AWS S3 bucket with IAM credentials. Requires wallet balance for t
 |-------|------|----------|---------|-------------|
 | `display_name` | string | Yes | — | Bucket display name (1-100 chars) |
 | `description` | string | No | `null` | Optional description |
-| `region` | string | No | `eu-central-1` | AWS region (see Available Regions) |
+| `region` | string | No | `eu-central-1` | Region label (see [Available Regions](#available-regions)); data is stored in the EU whatever the value |
 | `default_storage_class` | string | No | `STANDARD` | Default storage class for objects |
 | `quota_gb` | integer | No | `null` | Storage quota (1 - 1,048,576 GB) |
-| `versioning_enabled` | boolean | No | `false` | Enable object versioning |
-| `encryption_type` | string | No | `SSE-S3` | `SSE-S3` or `aws:kms` |
-| `encryption_kms_key_id` | string | No | `null` | Custom KMS key ARN (required if `aws:kms`) |
+| `versioning_enabled` | boolean | No | `false` | Must be `false`; `true` returns 409 `STORAGE_OPERATION_UNSUPPORTED` |
+| `encryption_type` | string | No | `SSE-S3` | `SSE-S3` (AES-256, always on). SSE-KMS returns 409 `STORAGE_OPERATION_UNSUPPORTED` |
+| `encryption_kms_key_id` | string | No | `null` | Not supported; leave `null` |
 | `block_public_access` | boolean | No | `true` | Block all public access |
-| `mfa_delete_enabled` | boolean | No | `false` | Require MFA for deletes |
+| `mfa_delete_enabled` | boolean | No | `false` | Must be `false`; `true` returns 409 `STORAGE_OPERATION_UNSUPPORTED` |
 | `billing_mode` | string | No | `wallet` | `wallet` or `invoice_monthly` |
 | `tags` | object | No | `null` | Key-value tags (max 50 tags) |
 
@@ -251,8 +277,8 @@ Creates a real AWS S3 bucket with IAM credentials. Requires wallet balance for t
 
 ::: warning Credentials are virtual and endpoint is ours
 The keys returned are FOTOhub virtual keys (`fhk_live_*`) against
-`https://s3point.fotohub.app`, not raw AWS IAM keys against an AWS endpoint —
-raw AWS credentials never leave the server. The wallet reservation is charged
+`https://s3point.fotohub.app`; no storage-provider credentials ever leave the
+server. The wallet reservation is charged
 before provisioning but is **not** echoed in this response; read it from
 `GET /v1/billing/transactions` (`s3_bucket_reservation`).
 :::
@@ -419,11 +445,16 @@ Returns current storage usage statistics.
 }
 ```
 
-#### CloudWatch Metrics
+#### Request Metrics
 
 ```
 GET /v1/storage/s3/buckets/{bucket_id}/metrics
 ```
+
+::: warning No data points on current buckets
+This endpoint returns an empty series for every current bucket. Use
+`GET /v1/storage/s3/buckets/{bucket_id}/usage` for size and object counts.
+:::
 
 **Query Parameters:**
 
@@ -468,7 +499,7 @@ Estimate monthly costs before provisioning.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `region` | string | No | AWS region |
+| `region` | string | No | Region code (label; see [Available Regions](#available-regions)) |
 | `storage_class` | string | Yes | Storage class to estimate |
 | `storage_gb` | number | Yes | Storage amount in GB |
 | `put_requests` | integer | No | Number of PUT/POST requests |
@@ -513,7 +544,7 @@ Estimate monthly costs before provisioning.
 ```
 
 ::: info Why this response has both currencies
-AWS quotes storage in USD, so `*_usd` are the authoritative numbers and
+Storage list prices are quoted in USD, so `*_usd` are the authoritative numbers and
 `*_pln` are a convenience conversion at `usd_pln_rate` (live NBP mid). The
 platform's flat per-bucket fee is PLN-denominated, which is why `flat_fee_pln`
 has no USD twin and `total_usd` equals `subtotal_usd` (it excludes that fee).
@@ -557,7 +588,7 @@ first). This is the authoritative list: a region absent from it, or present with
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `region` | string | AWS region code — pass this as `region` when creating a bucket |
+| `region` | string | Region code — pass this as `region` when creating a bucket. It is a label; data is stored in the EU (Poland) |
 | `available` | boolean | `false` means temporarily closed to new buckets |
 | `continent` | string | `Europe`, `North America`, `Asia Pacific`, `South America` |
 | `gdpr_compliant` | boolean | `true` only for EEA regions (see [Available Regions](#available-regions)) |
@@ -639,7 +670,7 @@ POST /v1/storage/s3/buckets/{bucket_id}/objects/presign-upload
 **Response:**
 ```json
 {
-  "upload_url": "https://s3.eu-central-1.amazonaws.com/fotohub-customer-abc123/media/video-001.mp4?X-Amz-...",
+  "upload_url": "https://s3point.fotohub.app/fotohub-customer-abc123/media/video-001.mp4?X-Amz-...",
   "expires_at": "2026-07-18T13:00:00Z",
   "headers": {
     "Content-Type": "video/mp4",
@@ -679,7 +710,7 @@ POST /v1/storage/s3/buckets/{bucket_id}/objects/presign-download
 **Response:**
 ```json
 {
-  "url": "https://s3.eu-central-1.amazonaws.com/...",
+  "url": "https://s3point.fotohub.app/fotohub-customer-abc123/...?X-Amz-...",
   "expires_at": "2026-07-18T13:00:00Z"
 }
 ```
@@ -801,7 +832,7 @@ POST /v1/storage/s3/buckets/{bucket_id}/multipart/presign-part
 **Response:**
 ```json
 {
-  "url": "https://s3.eu-central-1.amazonaws.com/...?partNumber=1&uploadId=abc123xyz&X-Amz-...",
+  "url": "https://s3point.fotohub.app/fotohub-customer-abc123/...?partNumber=1&uploadId=abc123xyz&X-Amz-...",
   "part_number": 1,
   "expires_at": "2026-07-18T13:00:00Z"
 }
@@ -850,6 +881,10 @@ Aborts an in-progress multipart upload and frees any uploaded parts.
 ---
 
 ### Permissions
+
+::: warning Not available on current buckets
+Every S3 Enterprise bucket now runs on FOTOhub object storage (see [Storage location and S3 compatibility](#s3-compatibility)). The read endpoints in this section answer with the "nothing configured" view; every change (`PUT`, `POST`, `PATCH`, `DELETE`) returns `409 STORAGE_OPERATION_UNSUPPORTED` and nothing is applied.
+:::
 
 #### Bucket Policy
 
@@ -974,6 +1009,10 @@ Returns the current access control list. ACLs are read-only; use bucket policies
 ---
 
 ### Security
+
+::: warning Not available on current buckets
+Every S3 Enterprise bucket now runs on FOTOhub object storage (see [Storage location and S3 compatibility](#s3-compatibility)). The read endpoints in this section answer with the "nothing configured" view; every change (`PUT`, `POST`, `PATCH`, `DELETE`) returns `409 STORAGE_OPERATION_UNSUPPORTED` and nothing is applied.
+:::
 
 #### Versioning
 
@@ -1119,6 +1158,10 @@ COMPLIANCE mode locks cannot be shortened or removed by any user, including the 
 
 ### Behavior Configuration
 
+::: warning Not available on current buckets
+Every S3 Enterprise bucket now runs on FOTOhub object storage (see [Storage location and S3 compatibility](#s3-compatibility)). The read endpoints in this section answer with the "nothing configured" view; every change (`PUT`, `POST`, `PATCH`, `DELETE`) returns `409 STORAGE_OPERATION_UNSUPPORTED` and nothing is applied.
+:::
+
 #### Tags
 
 ```
@@ -1171,7 +1214,7 @@ PUT /v1/storage/s3/buckets/{bucket_id}/accelerate
 Values: `Enabled` | `Suspended`
 
 ::: tip
-Transfer Acceleration uses CloudFront edge locations to speed up uploads from distant clients. Ideal for global user bases uploading to a single region.
+Transfer Acceleration routes uploads through edge locations to speed up uploads from distant clients. Ideal for global user bases uploading to a single region.
 :::
 
 #### Request Payment
@@ -1225,6 +1268,10 @@ DELETE /v1/storage/s3/buckets/{bucket_id}/intelligent-tiering/{config_id}
 
 ### Lifecycle Rules
 
+::: warning Not available on current buckets
+Every S3 Enterprise bucket now runs on FOTOhub object storage (see [Storage location and S3 compatibility](#s3-compatibility)). The read endpoints in this section answer with the "nothing configured" view; every change (`PUT`, `POST`, `PATCH`, `DELETE`) returns `409 STORAGE_OPERATION_UNSUPPORTED` and nothing is applied.
+:::
+
 ```
 GET    /v1/storage/s3/buckets/{bucket_id}/lifecycle
 PUT    /v1/storage/s3/buckets/{bucket_id}/lifecycle
@@ -1264,6 +1311,10 @@ Always include an `abort_incomplete_multipart_upload` rule to clean up failed up
 
 ### Website Hosting
 
+::: warning Not available on current buckets
+Every S3 Enterprise bucket now runs on FOTOhub object storage (see [Storage location and S3 compatibility](#s3-compatibility)). The read endpoints in this section answer with the "nothing configured" view; every change (`PUT`, `POST`, `PATCH`, `DELETE`) returns `409 STORAGE_OPERATION_UNSUPPORTED` and nothing is applied.
+:::
+
 ```
 GET    /v1/storage/s3/buckets/{bucket_id}/website
 PUT    /v1/storage/s3/buckets/{bucket_id}/website
@@ -1297,6 +1348,10 @@ Configure a bucket as a static website.
 ---
 
 ### Notifications
+
+::: warning Not available on current buckets
+Every S3 Enterprise bucket now runs on FOTOhub object storage (see [Storage location and S3 compatibility](#s3-compatibility)). The read endpoints in this section answer with the "nothing configured" view; every change (`PUT`, `POST`, `PATCH`, `DELETE`) returns `409 STORAGE_OPERATION_UNSUPPORTED` and nothing is applied.
+:::
 
 ```
 GET /v1/storage/s3/buckets/{bucket_id}/notifications
@@ -1338,6 +1393,10 @@ Configure event notifications for object operations.
 ---
 
 ### Access Points
+
+::: warning Not available on current buckets
+Every S3 Enterprise bucket now runs on FOTOhub object storage (see [Storage location and S3 compatibility](#s3-compatibility)). The read endpoints in this section answer with the "nothing configured" view; every change (`PUT`, `POST`, `PATCH`, `DELETE`) returns `409 STORAGE_OPERATION_UNSUPPORTED` and nothing is applied.
+:::
 
 Named network endpoints with individual policies for shared bucket access.
 
@@ -1409,6 +1468,10 @@ DELETE /v1/storage/s3/buckets/{bucket_id}/access-points/{name}/policy
 
 ### Replication
 
+::: warning Not available on current buckets
+Every S3 Enterprise bucket now runs on FOTOhub object storage (see [Storage location and S3 compatibility](#s3-compatibility)). The read endpoints in this section answer with the "nothing configured" view; every change (`PUT`, `POST`, `PATCH`, `DELETE`) returns `409 STORAGE_OPERATION_UNSUPPORTED` and nothing is applied.
+:::
+
 ```
 GET    /v1/storage/s3/buckets/{bucket_id}/replication
 PUT    /v1/storage/s3/buckets/{bucket_id}/replication
@@ -1444,9 +1507,13 @@ Both source and destination buckets must have versioning enabled for replication
 
 ---
 
-### CDN (CloudFront)
+### CDN
 
-Attach a CloudFront distribution to your bucket for global low-latency delivery.
+::: warning Not available on current buckets
+Every S3 Enterprise bucket now runs on FOTOhub object storage (see [Storage location and S3 compatibility](#s3-compatibility)). The read endpoints in this section answer with the "nothing configured" view; every change (`PUT`, `POST`, `PATCH`, `DELETE`) returns `409 STORAGE_OPERATION_UNSUPPORTED` and nothing is applied.
+:::
+
+Attach a CDN distribution to your bucket for global low-latency delivery.
 
 #### Request SSL Certificate
 
@@ -1461,7 +1528,7 @@ POST /v1/storage/s3/buckets/{bucket_id}/cdn/certificate
 }
 ```
 
-Maximum 10 domain names per certificate. Certificate is issued via AWS ACM and requires DNS validation.
+Maximum 10 domain names per certificate. The certificate requires DNS validation.
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -1579,6 +1646,10 @@ Permanently deletes a disabled distribution. Only callable after the distributio
 
 ### Inventory
 
+::: warning Not available on current buckets
+Every S3 Enterprise bucket now runs on FOTOhub object storage (see [Storage location and S3 compatibility](#s3-compatibility)). The read endpoints in this section answer with the "nothing configured" view; every change (`PUT`, `POST`, `PATCH`, `DELETE`) returns `409 STORAGE_OPERATION_UNSUPPORTED` and nothing is applied.
+:::
+
 Schedule automated inventory reports for object auditing.
 
 #### List Inventory Configurations
@@ -1630,7 +1701,7 @@ DELETE /v1/storage/s3/buckets/{bucket_id}/inventory/{config_id}
 
 ## Rental Packages
 
-Managed storage with simple monthly pricing. No AWS knowledge required.
+Managed storage with simple monthly pricing. No S3 knowledge required.
 
 ### List Packages
 
@@ -1821,6 +1892,10 @@ print(f"Uploaded {part_num - 1} parts successfully")
 
 ### TypeScript: Set Up CDN
 
+::: warning
+Returns `409 STORAGE_OPERATION_UNSUPPORTED` on current buckets — see [S3 compatibility](#s3-compatibility).
+:::
+
 ```typescript
 const API = 'https://apis.fotohub.app/v1/storage/s3';
 const headers = {
@@ -1852,7 +1927,7 @@ while (certStatus === 'PENDING_VALIDATION') {
   certStatus = status.status;
 }
 
-// 3. Create CloudFront distribution
+// 3. Create CDN distribution
 const cdn = await fetch(`${API}/buckets/${bucketId}/cdn`, {
   method: 'POST',
   headers,
@@ -1869,6 +1944,10 @@ console.log('Add CNAME: cdn.myapp.com -> ' + cdn.distribution.domain_name);
 ```
 
 ### TypeScript: Lifecycle and Versioning
+
+::: warning
+Returns `409 STORAGE_OPERATION_UNSUPPORTED` on current buckets — see [S3 compatibility](#s3-compatibility).
+:::
 
 ```typescript
 const API = 'https://apis.fotohub.app/v1/storage/s3';
@@ -1927,7 +2006,13 @@ await fetch(`${API}/buckets/${bucketId}/intelligent-tiering`, {
 
 ## Available Regions
 
-16 AWS regions across 4 continents. `GET /v1/storage/s3/regions` is the
+::: warning Region is a label
+Since 20 December 2026 the `region` of a bucket is a label kept for
+compatibility with existing integrations and price lists. **Every bucket's data
+is stored in the EU (Poland)**, whichever region code it carries.
+:::
+
+16 region codes. `GET /v1/storage/s3/regions` is the
 authoritative list — it returns only regions currently open for new buckets, so
 prefer it over this table if you build a region picker.
 
@@ -2000,7 +2085,7 @@ These codes appear in the `error` field (same JSON shape as above). They tell yo
 | 424 | `STORAGE_BUCKET_MISSING` | The storage backend reports that the bucket behind this ID does not exist. | Not retryable. Contact support. |
 | 424 | `STORAGE_BACKEND_MISCONFIGURED` | The bucket's storage backend is not configured correctly. | Not retryable. Contact support. |
 | 424 | `STORAGE_PROVIDER_CONFIG_ERROR` | Other storage backend configuration problem for this bucket. | Not retryable. Contact support. |
-| 409 | `STORAGE_OPERATION_UNSUPPORTED` | The operation is not available for this bucket's storage backend, for example bucket-management features (lifecycle, bucket policy, replication, CDN, metrics and similar) or a copy between different backends. | Not retryable. Use the object operations (list, get, put, delete, copy within the bucket, multipart, presigned URLs), or a bucket that supports the feature. |
+| 409 | `STORAGE_OPERATION_UNSUPPORTED` | The operation is not available for this bucket's storage backend, for example bucket-configuration changes (versioning, SSE-KMS, lifecycle, CORS, bucket policy, replication, CDN and similar), those options at bucket creation, or a copy between different backends. See [S3 compatibility](#s3-compatibility). | Not retryable. Use the object operations (list, get, put, delete, copy within the bucket, multipart, presigned URLs), or a bucket that supports the feature. |
 | 403 | `BUCKET_READ_ONLY` | The bucket is being decommissioned or is suspended. You can still read, list and download as the owner to export your data; writes are refused and public read is switched off. | Export your data; resolve the account or billing status to restore writes. |
 | 400 | `STORAGE_METADATA_KEY_UNSUPPORTED` | A custom metadata key is not supported by this bucket's storage backend. | Use metadata names made of letters, digits and underscores, starting with a letter or underscore. |
 
@@ -2019,7 +2104,7 @@ The S3 gateway (`s3point.fotohub.app`) reports the same cases in the standard S3
 
 ### Presigned URL hosts and lifetime
 
-Depending on the bucket, a presigned URL may point at an `amazonaws.com` host or at `s3point.fotohub.app`. Use the URL exactly as returned and do not assume a host. URLs that point at `s3point.fotohub.app` are valid for a single object and for at most 3600 seconds, even if you request a longer `expires_in`.
+Presigned URLs point at `s3point.fotohub.app`. Use the URL exactly as returned and do not build it yourself. They are valid for a single object and for at most 3600 seconds, even if you request a longer `expires_in`.
 
 ---
 
@@ -2061,7 +2146,7 @@ Complete list of all S3 Enterprise endpoints:
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/v1/storage/s3/buckets/{bucket_id}/usage` | Current usage stats |
-| GET | `/v1/storage/s3/buckets/{bucket_id}/metrics` | CloudWatch metrics |
+| GET | `/v1/storage/s3/buckets/{bucket_id}/metrics` | Request metrics (empty on current buckets) |
 | GET | `/v1/storage/s3/pricing` | Pricing table |
 | POST | `/v1/storage/s3/estimate` | Cost estimator |
 | GET | `/v1/storage/s3/regions` | Available regions |
@@ -2152,7 +2237,7 @@ Complete list of all S3 Enterprise endpoints:
 |--------|------|-------------|
 | GET/PUT/DELETE | `/v1/storage/s3/buckets/{bucket_id}/replication` | Cross-region replication |
 
-### CDN (CloudFront)
+### CDN
 
 | Method | Path | Description |
 |--------|------|-------------|
@@ -2175,10 +2260,10 @@ Complete list of all S3 Enterprise endpoints:
 
 ## Public Custom Domain Aliases (`*.s3point.fotohub.app`)
 
-A custom bucket alias provisions a public vanity hostname under `*.s3point.fotohub.app` (for example, `mybrand.s3point.fotohub.app`). It allows your users and web visitors to fetch generated assets or uploaded media via clean, anonymous HTTPS URLs without AWS SigV4 signatures.
+A custom bucket alias provisions a public vanity hostname under `*.s3point.fotohub.app` (for example, `mybrand.s3point.fotohub.app`). It allows your users and web visitors to fetch generated assets or uploaded media via clean, anonymous HTTPS URLs without SigV4 signatures.
 
 ### Security Model
-- AWS Block Public Access remains **ON** on your underlying bucket; the bucket is never opened directly to the internet.
+- Public access stays blocked on your underlying bucket; the bucket is never opened directly to the internet.
 - The `s3-gateway` signs incoming anonymous `GET` and `HEAD` requests using internal infrastructure credentials.
 - Anonymous access is restricted strictly to object keys starting with prefixes listed in `public_prefixes`.
 - Creating an alias starts with `public_prefixes: []` (publishing **nothing**). Going public requires an explicit, audited configuration. Root (`/`), empty (`""`), and wildcard (`*`) prefixes are prohibited to prevent accidental exposure of private bucket keys.

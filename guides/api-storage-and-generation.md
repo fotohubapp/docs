@@ -4,7 +4,7 @@ Everything in this guide is done with a single API key. You never need to open t
 
 What you can build with this
 
-- Buy and configure real AWS S3 storage from the API, paid per hour from your prepaid balance
+- Buy S3-compatible storage in the EU from the API, paid per hour from your prepaid balance ([what differs from AWS S3](/api/storage#s3-compatibility))
 - Upload and download your own files, either through presigned URLs or with any S3 client
 - Generate images with Seedream 5.0 and videos with Seedance 2.0 Mini, and have every result land directly in your bucket
 - Register a face once as a reusable asset and use it across many video generations
@@ -71,7 +71,7 @@ Notes on this call:
 - The size field is `storage_gb`, not `quota_gb`. This endpoint rejects unknown fields, so a typo returns `422` rather than a silently wrong number
 - The response carries `line_items`, `subtotal_usd` and `total_usd`, so you can see which component (storage, requests, egress) actually dominates your cost
 - `STANDARD` costs about `0.0245` USD per GB per month. Cheaper classes are `STANDARD_IA`, `ONEZONE_IA`, `GLACIER_IR`, `GLACIER` and `DEEP_ARCHIVE`
-- Storage is billed hourly on what you actually store, measured from CloudWatch, not on the capacity you declare. An empty 100 GB bucket costs almost nothing, so sizing generously is not expensive
+- Storage is billed hourly on what you actually store, measured from the objects in the bucket, not on the capacity you declare. An empty 100 GB bucket costs almost nothing, so sizing generously is not expensive
 - `quota_gb` is therefore a spending cap, not a purchase. Set it to the most you ever want to be able to store
 - Requests and egress are billed on real counts too, and egress is tiered across all your buckets together
 - There is also a small fixed fee per bucket per month, prorated hourly, which covers provisioning the bucket itself. Budget for it if you plan to run many small buckets rather than a few large ones
@@ -127,8 +127,8 @@ Points that matter here:
 - Provisioning runs a multi step saga and can take 30 to 60 seconds. Use a client timeout of at least 120 seconds
 - `quota_gb` is a cap, from 1 to 1048576. You are billed on what you store, not on this number, and `POST .../upgrade` raises it later at no charge
 - `block_public_access: true` is already the default, so you can omit it. It is shown here because it is worth being explicit about
-- 16 AWS regions are accepted, not just `eu-central-1`. Call `GET /v1/storage/s3/regions` for the current list and pick the one closest to your users
-- The credentials you receive are FOTOhub virtual keys (`fhk_live_` and `fhk_sec_`). Raw AWS credentials never leave our servers
+- 16 region codes are accepted, not just `eu-central-1`. The region is a label: every bucket's data is stored in the EU (Poland). `GET /v1/storage/s3/regions` has the current list
+- The credentials you receive are FOTOhub virtual keys (`fhk_live_` and `fhk_sec_`). No storage-provider credentials ever leave our servers
 - How many buckets you can own: a funded prepaid balance allows up to 25. Exceeding that returns `403` with `"error": "plan_gate_exceeded"`. That is a count limit, not a money problem, so topping up does not raise it
 
 Save the bucket id, you will use it everywhere below:
@@ -176,7 +176,7 @@ curl -s -X POST "https://apis.fotohub.app/v1/storage/s3/buckets/$BUCKET_ID/objec
   "bucket_id": "8f2c1d90-4e77-4a63-9b1e-2f5a7c8d0e11",
   "key": "uploads/photo.jpg",
   "method": "PUT",
-  "url": "https://fh-cust-8f2c1d90-prod.s3.eu-central-1.amazonaws.com/uploads/photo.jpg?X-Amz-...",
+  "url": "https://s3point.fotohub.app/fh-cust-8f2c1d90-prod/uploads/photo.jpg?X-Amz-...",
   "expires_in": 3600,
   "headers": {"Content-Type": "image/jpeg"}
 }
@@ -206,7 +206,7 @@ s3 = boto3.client(
 s3.upload_file("photo.jpg", "fh-cust-8f2c1d90-prod", "uploads/photo.jpg")
 ```
 
-Use the `access_key_id`, `secret_access_key` and `bucket.aws_bucket_name` from the buy response. `s3point.fotohub.app` is a transparent SigV4 proxy in front of AWS S3, so anything that speaks S3 works against it. An unsigned request returns `AccessDenied` with a note that requests must be signed with SigV4, which is expected behaviour and not a misconfiguration.
+Use the `access_key_id`, `secret_access_key` and `bucket.aws_bucket_name` from the buy response. `s3point.fotohub.app` is an S3-compatible endpoint, so anything that speaks S3 works against it (see [what differs from AWS S3](/api/storage#s3-compatibility), e.g. `ETag` is not an MD5). An unsigned request returns `AccessDenied` with a note that requests must be signed with SigV4, which is expected behaviour and not a misconfiguration.
 
 If you lost the secret, or you rotate credentials on a schedule:
 

@@ -22,8 +22,9 @@ Base URL: https://apis.fotohub.app
 
 Four objects, in this order:
 
-1. **A bucket.** Real AWS S3, provisioned for you, in the region you pick. You
-   never see or hold its credentials.
+1. **A bucket.** S3-compatible storage in the EU, provisioned for you (the
+   region you pick is a label, see [S3 compatibility](/api/storage#s3-compatibility)).
+   You never see or hold the storage provider's credentials.
 2. **An alias** — `<label>.s3point.fotohub.app`. Optional, and only needed if
    you want anonymous public reads. An alias with no published prefixes exposes
    nothing.
@@ -360,22 +361,22 @@ Two different hostnames, and they are not interchangeable:
 | Hostname | Auth | Where it comes from |
 |---|---|---|
 | `<alias>.s3point.fotohub.app/<key>` | none, if the prefix is published | you create it in step 2 |
-| `<bucket>.s3.<region>.amazonaws.com/<key>?X-Amz-…` | the signature in the query string | `presign-download` returns it |
+| `s3point.fotohub.app/<bucket>/<key>?X-Amz-…` | the signature in the query string | `presign-download` returns it |
 
 The `s3point` host is the one to publish, put in HTML, or hand to a CDN. It is
 stable, it carries no credentials, and revoking access is one `PATCH` on the
 alias.
 
-The raw `amazonaws.com` URL that `presign-download` returns is a *temporary*
-capability, not an address. It expires (`expires_in`, one hour by default), and
+The signed URL that `presign-download` returns is a *temporary*
+capability, not an address. It expires (`expires_in`, at most one hour), and
 the signature in it grants read access to that one object to whoever holds the
 link — so it does not belong in a page, a cache, or a log. Strip the query string
 and it becomes a plain `403`: a private bucket has no anonymous URL at all, which
 is the point of buying one.
 
-### Getting the bucket id out of an AWS URL
+### Getting the bucket id out of a presigned URL
 
-Presigned URLs and `delivery.bucket` both give you the *AWS bucket name*
+Presigned URLs and `delivery.bucket` both give you the *bucket name*
 (`fh-cust-3c685a01-moje-generacje-hvrx`), while every endpoint in this guide
 takes the bucket's **id** (a UUID). The name embeds the first 8 hex characters of
 your account id, a slug of the display name, and a random suffix — it is not
@@ -433,8 +434,8 @@ is a `delivery` block, present only when routing resolved to a destination:
 |---|---|
 | `kind` | `console_bucket` for a bucket we provisioned, `s3` for your own |
 | `routed_by` | Which precedence level chose this: `request`, `rule`, `default` |
-| `bucket` | The real AWS bucket name receiving the object |
-| `region` | Where it lands — worth asserting in a compliance-sensitive pipeline |
+| `bucket` | The bucket name receiving the object |
+| `region` | For your own bucket (`s3`), where it lands. For a bucket we provisioned (`console_bucket`) it is the bucket's region label; the data is stored in the EU (Poland) |
 | `keys` | The exact object keys that will be written |
 | `status` | Always `pending` (see below) |
 
