@@ -90,8 +90,8 @@ a file costs nothing; keeping it costs the per-GB-hour rate for as long as it is
 there, and deleting it stops the accrual on the next hourly run.
 
 The rate is published under `storage` in
-[`GET /v1/pricing`](/api/billing) and is 1:1 with the AWS S3 list price
-for `eu-central-1`. Read it from the API rather than hardcoding it.
+[`GET /v1/pricing`](/api/billing) and follows the standard S3-compatible list
+price for the `eu-central-1` label. Read it from the API rather than hardcoding it.
 
 ```json
 {
@@ -99,8 +99,7 @@ for `eu-central-1`. Read it from the API rather than hardcoding it.
     "standard": {
       "price_per_gb_monthly": "0.024500",
       "price_per_gb_hourly": "0.00003356",
-      "currency": "USD",
-      "source": "AWS S3 Standard eu-central-1 list price"
+      "currency": "USD"
     }
   }
 }
@@ -137,7 +136,9 @@ time you need it, so their storage is metered like everything else.
 
 It is an ordinary bucket: it appears in `GET /v1/buckets`, its files list under
 `GET /v1/photos?bucket_name=api-uploads`, and `DELETE /v1/buckets/:id` removes it
-and its contents. It is created **private**, so those uploads come back as signed
+and its contents. Deleting a bucket also revokes the bucket keys issued for it
+(`/v1/auth/bucket-keys`): they disappear from the key list and stop working at
+once. It is created **private**, so those uploads come back as signed
 URLs unless you pass `is_public=true`.
 :::
 
@@ -159,7 +160,9 @@ custom metadata. Data is encrypted at rest (AES-256, platform-managed keys).
 
 **Unchanged:** list, get, head, put, delete, copy within a bucket, multipart
 upload, presigned GET/PUT/part URLs, public alias reads, key rotation and
-revocation, usage and billing. The AWS CLI, boto3 and the AWS SDK for JavaScript
+revocation, usage and billing. A revoked or deleted access key, and every key of
+a deleted bucket, is refused on the very next request (`403 InvalidAccessKeyId`
+or `AccessDenied`), not after a delay. The AWS CLI, boto3 and the AWS SDK for JavaScript
 v3 work without any change.
 
 **What is different:**
@@ -172,7 +175,8 @@ v3 work without any change.
 | Bucket options at creation | `versioning_enabled`, `mfa_delete_enabled`, `object_lock_enabled`, SSE-KMS encryption, `lifecycle_rules` and `cors_rules` are refused with `409 STORAGE_OPERATION_UNSUPPORTED` (the response lists the refused fields) before the bucket is created. | Create the bucket without them. Default encryption (AES-256) is always on. |
 | Bucket configuration | Bucket policy, CORS, public access block, ownership, versioning, encryption, object lock, tags, access logging, transfer acceleration, request payment, intelligent tiering, lifecycle, website hosting, notifications, access points, replication, CDN, inventory and metrics: reads return the "nothing configured" view (encryption reports `AES256`); every change returns `409 STORAGE_OPERATION_UNSUPPORTED`, through the gateway S3 error `NotImplemented`. | Use [public aliases](#public-custom-domain-aliases-s3point-fotohub-app) to serve files publicly; set `Cache-Control` and `Content-Type` per object. |
 | `region` | A label kept for compatibility. It does not change where data is stored. | Use any value from `GET /v1/storage/s3/regions`; your data stays in the EU. |
-| Presigned URLs | Always on `s3point.fotohub.app`, valid for at most 3600 seconds. | Request a new URL instead of a long-lived one. |
+| Presigned URLs | Always on `s3point.fotohub.app`, valid for at most 3600 seconds. Only **Signature Version 4** presigned URLs are accepted; legacy SigV2 links (`?AWSAccessKeyId=…&Signature=…&Expires=…`, e.g. from `s3cmd signurl`) are refused. | Request a new URL instead of a long-lived one. Presign with SigV4: `aws s3 presign`, the presigner of any current S3 SDK (boto3 `generate_presigned_url`, `@aws-sdk/s3-request-presigner`), or the REST endpoints `presign-upload` / `presign-download`. |
+| Multipart copy (`UploadPartCopy`) | Supported, including above 8 MB. The response carries the part checksum (`Checksum<ALG>` element and `x-amz-checksum-<alg>` header) in the upload's checksum algorithm, so SDKs that checksum every part complete a mixed upload/copy multipart without workarounds. CRC32C and CRC64NVME are computed more slowly on copied parts than CRC32 or SHA. | Prefer CRC32 (the SDK default) for large copied parts. |
 | Custom metadata names | Letters, digits and underscores only, starting with a letter or underscore; other names return `400 STORAGE_METADATA_KEY_UNSUPPORTED`. | Use `x-amz-meta-my_key` instead of `x-amz-meta-my-key`. |
 
 ### Plan Limits
@@ -201,11 +205,11 @@ v3 work without any change.
 
 | Mode | Description |
 |------|-------------|
-| `wallet` | Deducted from your FOTOhub USD wallet. A reservation deposit of approximately 1.5 days of full-quota storage cost is held at creation (minimum **$0.15**). Hourly reconciliation via billing engine. |
+| `wallet` | Deducted from your FOTOhub USD wallet. A **prepayment** of approximately 1.5 days of full-quota storage cost is taken at creation (minimum **$0.15**). The bucket's hourly storage, request and egress charges draw that prepayment down first and only then charge the wallet. When the bucket is deleted, the unused remainder is refunded to the wallet (transaction type `api_refund`, reason `s3_reservation_unused`). Drawing on the prepayment creates no wallet transaction; a debit appears only for the part of a charge above it. |
 | `invoice_monthly` | Billed monthly on your invoice. Available for Pro and Enterprise plans. |
 
 ::: warning
-Wallet mode requires sufficient balance for the reservation deposit. If your wallet balance is too low, bucket creation will fail.
+Wallet mode requires sufficient balance for the prepayment. If your wallet balance is too low, bucket creation will fail.
 :::
 
 ---
@@ -218,7 +222,7 @@ Wallet mode requires sufficient balance for the reservation deposit. If your wal
 POST /v1/storage/s3/buy
 ```
 
-Creates a bucket and a FOTOhub access key pair for `s3point.fotohub.app`. Requires wallet balance for the reservation deposit. Versioning, MFA delete, object lock, SSE-KMS, lifecycle and CORS options are refused with `409 STORAGE_OPERATION_UNSUPPORTED` (see [S3 compatibility](#s3-compatibility)).
+Creates a bucket and a FOTOhub access key pair for `s3point.fotohub.app`. Requires wallet balance for the prepayment (see [Billing Modes](#billing-modes)). Versioning, MFA delete, object lock, SSE-KMS, lifecycle and CORS options are refused with `409 STORAGE_OPERATION_UNSUPPORTED` (see [S3 compatibility](#s3-compatibility)).
 
 **Request:**
 ```json
@@ -278,9 +282,13 @@ Creates a bucket and a FOTOhub access key pair for `s3point.fotohub.app`. Requir
 ::: warning Credentials are virtual and endpoint is ours
 The keys returned are FOTOhub virtual keys (`fhk_live_*`) against
 `https://s3point.fotohub.app`; no storage-provider credentials ever leave the
-server. The wallet reservation is charged
-before provisioning but is **not** echoed in this response; read it from
-`GET /v1/billing/transactions` (`s3_bucket_reservation`).
+server. The wallet prepayment is charged before provisioning. In wallet mode
+the response carries it as `reservation_usd` and `reservation_remaining_usd`
+(equal right after purchase; both `0` for `invoice_monthly`); later read
+`reservation_remaining_usd` from `GET /v1/storage/s3/buckets` and
+`GET /v1/storage/s3/buckets/{id}`, and the charge itself from
+`GET /v1/billing/transactions` (`s3_bucket_reservation`). The bucket's own charges are drawn from
+it first, and the unused remainder is refunded when the bucket is deleted.
 :::
 
 #### List Buckets
@@ -303,6 +311,8 @@ Returns all S3 buckets owned by the authenticated user.
       "storage_class": "STANDARD",
       "quota_gb": 100,
       "used_bytes": 5368709120,
+      "reservation_usd": 0.18,
+      "reservation_remaining_usd": 0.07,
       "created_at": "2026-07-01T10:00:00Z"
     }
   ]
@@ -344,10 +354,10 @@ Increase quota or change storage class on an existing bucket.
 DELETE /v1/storage/s3/buckets/{bucket_id}
 ```
 
-Cancels and deletes the bucket. Bucket must be empty (no objects). Returns remaining wallet reservation credit.
+Cancels and deletes the bucket. Bucket must be empty (no objects). The unused part of the wallet prepayment is refunded to your wallet on the first `DELETE` (an `api_refund` transaction with reason `s3_reservation_unused`); the response reports it as `reservation_refunded_usd` (`0` when nothing was left or it was already refunded). The bucket then enters `decommissioning` and is no longer billed hourly.
 
 ::: warning
-This action is irreversible. All credentials associated with the bucket are immediately revoked.
+This action is irreversible. All credentials associated with the bucket are revoked immediately: the next S3 request with any of its keys gets `403`.
 :::
 
 ---
@@ -397,7 +407,7 @@ Generate new credentials with optional grace period for the old ones.
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `label` | string | No | Human-readable label for the new key |
-| `revoke_old_immediately` | boolean | `false` | If `true`, old key is disabled immediately |
+| `revoke_old_immediately` | boolean | `false` | If `true`, the old key is refused from the next request on (`403 InvalidAccessKeyId`) |
 | `grace_period_days` | integer | `7` | Days before old key expires (0-30) |
 
 **Response:**
@@ -2105,6 +2115,8 @@ The S3 gateway (`s3point.fotohub.app`) reports the same cases in the standard S3
 ### Presigned URL hosts and lifetime
 
 Presigned URLs point at `s3point.fotohub.app`. Use the URL exactly as returned and do not build it yourself. They are valid for a single object and for at most 3600 seconds, even if you request a longer `expires_in`.
+
+If you presign on your side with your `fhk_` key, use **Signature Version 4** (`X-Amz-Algorithm=AWS4-HMAC-SHA256`): `aws s3 presign s3://<bucket>/<key> --endpoint-url https://s3point.fotohub.app --expires-in 3600`, boto3 `generate_presigned_url`, or `getSignedUrl` from `@aws-sdk/s3-request-presigner`. Legacy Signature Version 2 links, such as those produced by `s3cmd signurl`, are not supported and are refused with `403`. s3cmd itself works for uploads and downloads; only its `signurl` command produces SigV2 links.
 
 ---
 

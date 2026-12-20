@@ -66,65 +66,40 @@ curl -X POST https://apis.fotohub.app/v1/storage/s3/buy \
 }
 ```
 
-Provisioning is a multi-step saga — bucket, encryption, public-access block, a
-dedicated IAM user with a permissions boundary scoped to this one bucket — so
-the call can take 30–60 seconds. If any step fails the whole thing is rolled
-back and a wallet reservation is refunded; you never end up owning half a
-bucket.
+Provisioning is a multi-step saga — bucket, encryption, public-access block and
+access credentials scoped to this one bucket — so the call can take 30–60
+seconds. If any step fails the whole thing is rolled back and the wallet
+prepayment is refunded; you never end up owning half a bucket.
 
 Keep `id`. Every call below takes it.
 
 ### Choosing a region
 
-`region` is where the bytes physically sit, and it is fixed for the life of the
-bucket — there is no move operation. Pick for the latency your users see and for
-the compliance story you have to tell:
+Every bucket is stored on FOTOhub-operated S3-compatible storage in the EU
+(Poland), whichever `region` you pick. `region` is a label kept for S3 client
+compatibility and for pricing: it is fixed for the life of the bucket, it shows
+up in `delivery.region`, and it selects the price row — it does not move the
+data. See [S3 compatibility](/api/storage#s3-compatibility).
 
-16 regions across 4 continents:
+`GET /v1/storage/s3/regions` returns the offered labels live, with an
+`available` flag. Treat that endpoint as authoritative rather than hardcoding a
+list: a region is offerable only while we can also *price* it, so the set can
+narrow. Region names are the familiar S3 ones (`eu-central-1`, `us-west-2`,
+`ap-northeast-1`, …).
 
-| `region` | Location | GDPR-suitable |
-|---|---|---|
-| `eu-central-1` | Frankfurt, Germany | yes |
-| `eu-west-1` | Dublin, Ireland | yes |
-| `eu-west-3` | Paris, France | yes |
-| `eu-north-1` | Stockholm, Sweden | yes |
-| `eu-west-2` | London, UK | no — third country post-Brexit |
-| `us-east-1` | N. Virginia, USA | no — data leaves the EEA |
-| `us-east-2` | Ohio, USA | no — data leaves the EEA |
-| `us-west-1` | N. California, USA | no — data leaves the EEA |
-| `us-west-2` | Oregon, USA | no — data leaves the EEA |
-| `ca-central-1` | Canada (Central) | no — data leaves the EEA |
-| `ap-northeast-1` | Tokyo, Japan | no — data leaves the EEA |
-| `ap-northeast-2` | Seoul, South Korea | no — data leaves the EEA |
-| `ap-southeast-1` | Singapore | no — data leaves the EEA |
-| `ap-southeast-2` | Sydney, Australia | no — data leaves the EEA |
-| `ap-south-1` | Mumbai, India | no — data leaves the EEA |
-| `sa-east-1` | São Paulo, Brazil | no — data leaves the EEA |
-
-`GET /v1/storage/s3/regions` returns this list live, with an `available` flag.
-Treat that endpoint as authoritative rather than hardcoding the table: a region
-is offerable only while we can also *price* it, so the set can narrow.
-
-Price follows region. Storage runs from $0.023/GB (Oregon, Ireland, Ohio) to
-$0.0405 (São Paulo); egress from $0.09/GB in Europe and North America to
-$0.15 in São Paulo. `POST /v1/storage/s3/estimate` gives the exact figures for a
-candidate region before you commit.
-
-A US bucket is a first-class choice, not a fallback — if your traffic is in
-North America, `us-west-2` is the right answer and delivery works identically.
-The examples below use `us-west-2` for exactly that reason.
-
-::: warning A US region is a transfer out of the EEA
-`us-west-2` is outside the EEA. If the generations contain personal data (faces,
-customer photos, anything identifying), that transfer is yours to justify under
-GDPR — we cannot do it for you. Where you have any doubt, use `eu-central-1`.
-:::
+Price follows the region label. `POST /v1/storage/s3/estimate` gives the exact
+storage, request and egress figures for a candidate region before you commit.
+The examples below use `us-west-2`; delivery works identically for every label.
 
 ::: tip Billing modes
-`wallet` reserves roughly 1.5 days of full-quota storage cost up front and
-debits your USD balance hourly thereafter. `invoice_monthly` skips the
-reservation. Storage, requests and egress are billed in USD at cost-plus rates;
-`POST /v1/storage/s3/estimate` will price a workload before you commit.
+`wallet` takes a **prepayment** at purchase — roughly 1.5 days of full-quota
+storage cost (at least $0.15). The bucket's hourly storage, request and egress
+charges are drawn from that prepayment first and only then from your USD
+balance. When you delete the bucket, whatever is left of the prepayment goes
+back to your wallet (an `api_refund` line with reason `s3_reservation_unused`
+in your transactions). `invoice_monthly` takes no prepayment. Everything is
+billed in USD at cost-plus rates; `POST /v1/storage/s3/estimate` will price a
+workload before you commit.
 :::
 
 ::: warning Block Public Access stays on
@@ -331,27 +306,37 @@ segments and unknown tokens are all refused.
 Anything substituted into a key is sanitised to `[A-Za-z0-9._-]`, so a model id
 or job id cannot introduce a path separator.
 
-::: warning A template that renders one key per response overwrites itself
-An S3 `PUT` to a key that already exists returns `200` and replaces the object.
-Nothing fails, nothing logs, and the generation you paid for is gone. So a
-template must distinguish the files a single response can contain.
+::: tip Keys never collide — a key with no unique part gets the job id
+Delivery never overwrites an object in your bucket. Within one response, keys
+are made distinct before anything is written: the first keeps the rendered key,
+the rest get `-2`, `-3`, … inserted before the extension (`hero.png`,
+`hero-2.png`). `{index}` is for when you want to control that numbering
+yourself.
 
-`public/{date}/{model}.{ext}` does not: ask for four images and it renders the
-same key four times. Add `{index}` (or `{job_id}`, or `{HH}{mm}{ss}`):
+Across *separate* calls, a template with no unique part would give every call
+the same key. A template counts as unique when it contains `{job_id}` or
+`{name}`, ends in `/` (the file's own name is appended), or carries the time
+down to the second (`{ss}`, or `{date}` together with `{HH}{mm}{ss}`). Any other
+template gets `-<job_id>` appended before the extension (or at the end, if the
+key has none):
+
+```
+renders/{model}/{YYYY}-{MM}.{ext}   →   renders/seedream-5-0-260128/2026-12-<job_id>.png
+renders/{model}/latest              →   renders/seedream-5-0-260128/latest-<job_id>
+```
+
+Several files of one job then still get `-2`, `-3`, … after the `-<job_id>`.
+
+A template that already has a unique part is used exactly as written. If you
+want to control the final key, put `{job_id}` (or `{HH}{mm}{ss}` plus `{index}`)
+in the template yourself:
 
 ```
 public/{date}/{model}-{job_id}-{index}.{ext}
 ```
 
-As a floor under templates that do collide, keys within one response are made
-distinct before anything is written — the first keeps the rendered key, the rest
-get `-2`, `-3`, … inserted before the extension (`hero.png`, `hero-2.png`).
-`{index}` is for when you want to control that numbering yourself.
-
-This only protects one response from itself. Two *separate* calls on a template
-with no `{job_id}`, `{index}` or time token still resolve to the same key, and
-the second one wins. If your keys must be stable and unique across calls, put
-`{job_id}` in the template.
+Read the real key from `delivery.keys` rather than rendering the template on
+your side.
 :::
 
 ### Which URL do I read the file from?
@@ -383,7 +368,7 @@ your account id, a slug of the display name, and a random suffix — it is not
 reversible into the UUID. Look it up instead:
 
 ```bash
-# AWS bucket name → bucket id
+# bucket name → bucket id
 curl -s https://apis.fotohub.app/v1/storage/s3/buckets \
   -H "Authorization: Bearer $FH_JWT" \
   | jq -r '.[] | select(.aws_bucket_name=="fh-cust-3c685a01-moje-generacje-hvrx") | .id'
@@ -425,19 +410,30 @@ is a `delivery` block, present only when routing resolved to a destination:
     "bucket": "fh-cust-9a1f7c30-acme-prod-a1b2c3d4e5-wxyz",
     "region": "us-west-2",
     "keys": ["private/2026/08/8f21c4de.mp4"],
-    "status": "pending"
+    "status": "pending",
+    "id": "0b6f2d1e-7c1a-4e55-9d0c-3a8f1b2c4d5e",
+    "job_id": "8f21c4de",
+    "error_code": null,
+    "error": null,
+    "refunded": null
   }
 }
 ```
 
 | Field | Meaning |
 |---|---|
-| `kind` | `console_bucket` for a bucket we provisioned, `s3` for your own |
-| `routed_by` | Which precedence level chose this: `request`, `rule`, `default` |
+| `id` | The delivery's id: read its final status from `GET /v1/deliveries/{id}` |
+| `job_id` | The generation's job id (also what is appended to a key with no unique part) |
+| `kind` | `console_bucket` for a bucket we provisioned, `external_s3` for your own |
+| `routed_by` | Which precedence level chose this: `request` (the body's `output`), `rule` (a per-model rule on the key), `key` (the key's default destination) |
 | `bucket` | The bucket name receiving the object |
-| `region` | For your own bucket (`s3`), where it lands. For a bucket we provisioned (`console_bucket`) it is the bucket's region label; the data is stored in the EU (Poland) |
+| `region` | For your own bucket (`external_s3`), where it lands. For a bucket we provisioned (`console_bucket`) it is the bucket's region label; the data is stored in the EU (Poland) |
 | `keys` | The exact object keys that will be written |
-| `status` | Always `pending` (see below) |
+| `status` | `pending` in the response that starts the delivery; later `delivered` or `failed` (see below) |
+| `error_code` | `null`, or when `status` is `failed`: why (see [When delivery fails](#when-delivery-fails)) |
+| `error` | `null`, or a human-readable reason when `status` is `failed` |
+| `refunded` | `null`, or when `status` is `failed`: whether the generation charge was returned |
+| `attempts` | Delivery attempts made so far |
 
 `keys` is the useful part: key layout is deterministic, so we can tell you the
 destination key before the transfer finishes. **This is what you poll on** — a
@@ -446,13 +442,88 @@ destination key before the transfer finishes. **This is what you poll on** — a
 `routed_by` answers "why did my file go *there*", which is otherwise
 unanswerable without reading the key's rules and the request side by side.
 
-::: warning `status` is always `pending`, and that is not a hedge
+::: warning `pending` in the response is not a receipt
 Delivery is deliberately detached from the response. If your bucket is slow or
 briefly unavailable, your generation still returns — it does not wait, and it
-does not fail. So **the response returning does not prove the object arrived**,
-and a `delivery` block is a statement of intent, not a receipt. If your pipeline
-depends on the object being there, wait on `keys`.
+does not fail. So **the response returning does not prove the object arrived**.
+If your pipeline depends on the object being there, wait on `keys`, or on the
+final status below.
 :::
+
+### Final status
+
+The generation response always says `pending`. The final state —
+`delivered` or `failed` — is reported in three places:
+
+- **`GET /v1/deliveries/{id}`**, with the `delivery.id` from the response. Works
+  with the same API key (or a console session); another account's id is a `404`.
+  It also returns `created_at`, `updated_at` and `result_urls` — fresh signed
+  URLs of the generated files.
+- **The job.** `GET /v1/images/fh/jobs/{id}` (asynchronous image jobs) and the
+  items of `GET /v1/console/jobs` carry the same `delivery` object.
+- **A webhook** — `delivery.failed` (category `storage`), sent only when a
+  delivery fails.
+
+```bash
+curl -s https://apis.fotohub.app/v1/deliveries/$DELIVERY_ID \
+  -H "Authorization: Bearer $SECRET" | jq '.delivery | {status, error_code, refunded, attempts}'
+```
+
+```json
+{
+  "delivery": {
+    "id": "0b6f2d1e-7c1a-4e55-9d0c-3a8f1b2c4d5e",
+    "job_id": "8f21c4de",
+    "kind": "console_bucket",
+    "routed_by": "request",
+    "destination_id": null,
+    "bucket": "fh-cust-9a1f7c30-acme-prod-a1b2c3d4e5-wxyz",
+    "region": "us-west-2",
+    "keys": ["private/2026/08/8f21c4de.mp4"],
+    "status": "delivered",
+    "error_code": null,
+    "error": null,
+    "refunded": null,
+    "attempts": 1,
+    "created_at": "2026-12-20T10:00:00Z",
+    "updated_at": "2026-12-20T10:00:02Z",
+    "result_urls": ["https://s1.fotohub.app/storage/v1/object/sign/api-generations/..."]
+  }
+}
+```
+
+The SDKs wrap it as `client.get_delivery(id)` (Python) and
+`client.getDelivery(id)` (TypeScript).
+
+### When delivery fails
+
+Transient errors are retried — up to 4 attempts in total, after about 2, 8 and
+30 seconds. Permanent errors end the delivery at once. When it fails:
+
+- `delivery.status` becomes `failed`, with `error_code` and `error` saying why.
+- **The generation charge is refunded** to your wallet through the normal
+  refund path (an `api_refund` line in your transactions, reason
+  `delivery_failed`), and `refunded` is `true`. You do not pay for a file that
+  never reached the bucket you asked for.
+- **The file is not lost.** It stays available at the generation's result URL
+  (`images[]`, `video_url`, `audio_url`) until normal retention expires, and
+  `GET /v1/deliveries/{id}` hands out fresh `result_urls`. Download it from there
+  and upload it yourself if you still need it in the bucket.
+- A `delivery.failed` webhook is sent. Its `data`: `delivery_id`, `job_id`,
+  `endpoint`, `model`, `status`, `error_code`, `error`, `refunded`, `attempts`,
+  `bucket`, `destination_id`, `keys`, `result_urls`.
+
+| `error_code` | When | Retried |
+|---|---|---|
+| `bucket_unavailable` | The bucket is suspended, being decommissioned, deleted or read-only | no |
+| `bucket_quota_exceeded` | The bucket's quota is full | no |
+| `object_exists` | An object already exists at the key (should not happen since keys without a unique part get the job id) | no |
+| `object_too_large` | The file is too large for the target | no |
+| `destination_access_denied` | Your own S3 destination refused the credentials or the permission | no |
+| `source_unavailable` | The generated file could not be read for copying | yes |
+| `destination_unavailable` | The target did not answer, or answered 5xx / timed out, on every attempt | yes |
+
+
 
 `GET /v1/destinations` is the after-the-fact view. Each row carries
 `writes_total`, `bytes_written`, `last_write_at` and `last_error`, so you can see
@@ -512,9 +583,58 @@ because by the time delivery runs you have already been billed.
 }
 ```
 
+| `output` field | Type | Meaning |
+|---|---|---|
+| `bucket` | string, required | Bucket id (UUID) or alias label. Resolved against your account only; someone else's bucket resolves to nothing. |
+| `prefix` | string | [Path template](#path-templates) for the object key. Ending in `/` appends the file's own name. |
+
 `bucket` takes either a bucket id or an alias label — both are resolved against
 your account. A prefix here gets the same validation as a saved template, and is
-dropped (not fataled) if malformed.
+dropped (not fataled) if malformed: the file then lands at the default key. An
+`output` whose bucket does not resolve falls through to level 2. Content type
+and the `model` / `job_id` object metadata are set by FOTOhub.
+
+`output` is accepted by `POST /v1/ai/generate/image` (IDA Q included),
+`/v1/ai/edit/image`, `/v1/ai/generate/video`, `/v1/ai/tryon`,
+`/v1/ai/generate/music`, `/v1/ai/generate/sfx`, `/v1/ai/generate/speech` and
+`/v1/images/fh/generate`. On the asynchronous ones (video, try-on, IDA Q) it is
+stored with the job and applied when the job completes.
+
+The SDKs (1.14.2 and later) take it as an argument on every one of those
+methods:
+
+::: code-group
+
+```python [Python]
+from fotohub import FotoHub
+
+client = FotoHub()  # FOTOHUB_API_KEY
+result = client.generate_image(
+    "Studio packshot of a brushed steel water bottle",
+    model="seedream-5-0-260128",
+    output={"bucket": "acme", "prefix": "campaigns/spring/{job_id}.{ext}"},
+)
+print(result["delivery"]["keys"])
+```
+
+```typescript [TypeScript]
+import { FotoHub } from "fotohub";
+
+const client = new FotoHub({ apiKey: process.env.FOTOHUB_API_KEY! });
+const result = await client.generateImage({
+  prompt: "Studio packshot of a brushed steel water bottle",
+  model: "seedream-5-0-260128",
+  output: { bucket: "acme", prefix: "campaigns/spring/{job_id}.{ext}" },
+});
+console.log(result.delivery?.keys);
+```
+
+:::
+
+The SDKs refuse an `output` without a bucket before sending anything
+(`ValueError` in Python, `ValidationError` with `code: "invalid_output"` in
+TypeScript): the API itself would ignore it and keep the file only in FOTOhub
+storage, after charging for the generation.
 
 **2. A per-model rule on the key** — step 4 above.
 
@@ -524,18 +644,18 @@ patching a key. Applies to every model with no matching rule.
 With none of the three, output stays in FOTOhub storage and behaves exactly as
 it always has.
 
-## Worked example: two models, one private US bucket
+## Worked example: two models, one private bucket
 
 The common shape: an application generating video with `seedance-2-0-mini` and
-stills with `dola-seedream-5-0-pro-260628`, both landing in a private bucket in
-Oregon, nothing published. Copy-paste runnable — it is the same sequence our own
+stills with `dola-seedream-5-0-pro-260628`, both landing in a private bucket
+(region label `us-west-2`), nothing published. Copy-paste runnable — it is the same sequence our own
 end-to-end test performs against production.
 
 ```bash
 export FH_JWT="<your console session JWT>"
 API=https://apis.fotohub.app
 
-# 1. A private bucket in the US. No alias is created, so nothing is reachable
+# 1. A private bucket. No alias is created, so nothing is reachable
 #    anonymously and there is no public hostname to leak.
 BUCKET=$(curl -sX POST "$API/v1/storage/s3/buy" \
   -H "Authorization: Bearer $FH_JWT" -H "Content-Type: application/json" \
@@ -543,7 +663,7 @@ BUCKET=$(curl -sX POST "$API/v1/storage/s3/buy" \
        "quota_gb":100,"encryption_type":"SSE-S3","billing_mode":"wallet"}')
 BUCKET_ID=$(echo "$BUCKET" | jq -r .id)
 
-# 2. Register it as a destination. No credentials: we hold the bucket's IAM user.
+# 2. Register it as a destination. No credentials: we hold the bucket's own.
 DEST_ID=$(curl -sX POST "$API/v1/destinations" \
   -H "Authorization: Bearer $FH_JWT" -H "Content-Type: application/json" \
   -d "{\"name\":\"acme-private\",\"kind\":\"console_bucket\",
@@ -658,6 +778,7 @@ buy-then-deliver flow can be scripted without a browser session. The rows marked
 | `PATCH` | `/v1/storage/s3/buckets/{id}/aliases/{alias}` | API key or JWT |
 | `DELETE` | `/v1/storage/s3/buckets/{id}/aliases/{alias}` | API key or JWT |
 | `DELETE` | `/v1/storage/s3/buckets/{id}` | JWT only |
+| `GET` | `/v1/deliveries/{id}` | API key or JWT |
 | `GET` | `/v1/destinations` | JWT |
 | `POST` | `/v1/destinations` | JWT |
 | `PATCH` | `/v1/destinations/{id}` | JWT |

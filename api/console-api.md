@@ -765,6 +765,12 @@ desc`) and paged together: every job appears exactly once. `has_more` is exact;
 pass `next_cursor` back as `cursor` until it is `null`. A cursor is bound to the
 `project_id` it was issued for (another value returns 400 `invalid_cursor`).
 
+**Delivery.** A job whose output was sent to one of your buckets (`output`, a
+key rule or the key's destination) also carries a `delivery` object — the same
+shape as in the generation response, with the current `status` (`pending`,
+`delivered` or `failed`), `error_code` and `refunded`. See
+[Delivery to your bucket](/guides/bucket-delivery#final-status).
+
 **Coverage.** `covered_kinds` lists what this endpoint includes: image jobs
 (IDA Q, try-on) and video jobs. Shorts clips, 3D, music, video-editor projects
 and agent runs are **not** in this list — read them from their own endpoints.

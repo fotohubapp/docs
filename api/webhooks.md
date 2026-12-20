@@ -90,6 +90,7 @@ Catalog version `2026-12-19` -- 53 subscribable events:
 | `job.cancelled` | jobs | A compute job was cancelled. |
 | `enterprise.application_submitted` | account | An Enterprise application was submitted from this account. |
 | `photo.uploaded` | storage | A photo was uploaded. |
+| `delivery.failed` | storage | A generation sent to your bucket (`output`, a key rule or the key's destination) could not be delivered after the retries; the generation charge was refunded. |
 
 The `billing.*` events cover the prepaid API wallet. `billing.insufficient_funds` is the `402` case and carries `required_usd` and `balance_usd`, so you learn that the wallet stopped a request without parsing the error of the refused call. `billing.unfunded` means a reserved-then-settled operation cost more than both the hold and the balance; it is rare and always FOTOhub's error rather than the customer's. `generation.refunded` carries `cost_usd` and `job_id` and reconciles against the `billing.charged` that preceded it. The `shorts.job.*` / `shorts.clip.rendered` events come from the Shorts clipping engine; a clipping job can also take a per-job `webhook_url`, delivered directly by the engine and independent of account subscriptions.
 
@@ -187,6 +188,35 @@ that preceded it:
     "model": "veo-2.0-generate-001",
     "cost_usd": 0.45,
     "job_id": "vj_xyz"
+  }
+}
+```
+
+### delivery.failed
+
+Sent once, when delivery of a generation to your bucket has failed for good
+(see [When delivery fails](/guides/bucket-delivery#when-delivery-fails)). The
+file is still at `result_urls`, and the generation charge was refunded:
+
+```json
+{
+  "event": "delivery.failed",
+  "timestamp": "2026-12-20T10:00:45Z",
+  "attempt": 1,
+  "data": {
+    "delivery_id": "0b6f2d1e-7c1a-4e55-9d0c-3a8f1b2c4d5e",
+    "job_id": "8f21c4de",
+    "endpoint": "/v1/ai/generate/image",
+    "model": "seedream-5-0-260128",
+    "status": "failed",
+    "error_code": "bucket_quota_exceeded",
+    "error": "The bucket quota is full.",
+    "refunded": true,
+    "attempts": 1,
+    "bucket": "fh-cust-9a1f7c30-acme-prod-a1b2c3d4e5-wxyz",
+    "destination_id": null,
+    "keys": ["renders/seedream-5-0-260128/2026-12/8f21c4de.png"],
+    "result_urls": ["https://s1.fotohub.app/storage/v1/object/sign/api-generations/..."]
   }
 }
 ```

@@ -4,7 +4,7 @@ Everything in this guide is done with a single API key. You never need to open t
 
 What you can build with this
 
-- Buy S3-compatible storage in the EU from the API, paid per hour from your prepaid balance ([what differs from AWS S3](/api/storage#s3-compatibility))
+- Buy S3-compatible storage in the EU from the API, paid per hour from your prepaid balance ([what differs from standard S3](/api/storage#s3-compatibility))
 - Upload and download your own files, either through presigned URLs or with any S3 client
 - Generate images with Seedream 5.0 and videos with Seedance 2.0 Mini, and have every result land directly in your bucket
 - Register a face once as a reusable asset and use it across many video generations
@@ -13,7 +13,7 @@ What you can build with this
 Before you start
 
 - Base URL: `https://apis.fotohub.app`
-- Storage endpoint for direct uploads: `https://s3point.fotohub.app` (AWS SigV4 signed requests only)
+- Storage endpoint for direct uploads: `https://s3point.fotohub.app` (S3 Signature Version 4 signed requests only; SigV2 presigned links such as `s3cmd signurl` are not supported)
 - Every call is authenticated with the header `Authorization: Bearer fh_live_...`
 - All prices are in US dollars, charged from your prepaid balance. There are no credits and no subscriptions. Credits exist only in the fotohub.app web app and cannot pay for API usage
 - Your balance can never go below zero. When a request costs more than you hold, nothing is generated and nothing is charged
@@ -122,8 +122,8 @@ Points that matter here:
 
 - The bucket id is nested: `bucket.id`, not a top level `id`
 - This one call also gives you working S3 credentials. There is no separate step to create a key. Save `secret_access_key` immediately, it is returned exactly once
-- `billing_mode: "wallet"` debits a small safety reservation from your balance right away, roughly 1.5 days of the full quota at your storage class, with a minimum of `0.15` USD. Hourly billing then charges what you actually store. If your balance is short you get a `402` with the exact shortfall and no bucket is created
-- If provisioning fails at any step, the reservation is refunded automatically
+- `billing_mode: "wallet"` takes a prepayment from your balance right away, roughly 1.5 days of the full quota at your storage class, with a minimum of `0.15` USD (`reservation_usd` in the response). The bucket's hourly charges for what you actually store, requests and egress are drawn from that prepayment first and only then from your balance; `reservation_remaining_usd` on the bucket shows what is left. Deleting the bucket refunds the unused remainder (`reservation_refunded_usd` in the DELETE response, an `api_refund` line with reason `s3_reservation_unused`). If your balance is short you get a `402` with the exact shortfall and no bucket is created
+- If provisioning fails at any step, the prepayment is refunded automatically
 - Provisioning runs a multi step saga and can take 30 to 60 seconds. Use a client timeout of at least 120 seconds
 - `quota_gb` is a cap, from 1 to 1048576. You are billed on what you store, not on this number, and `POST .../upgrade` raises it later at no charge
 - `block_public_access: true` is already the default, so you can omit it. It is shown here because it is worth being explicit about
@@ -206,7 +206,7 @@ s3 = boto3.client(
 s3.upload_file("photo.jpg", "fh-cust-8f2c1d90-prod", "uploads/photo.jpg")
 ```
 
-Use the `access_key_id`, `secret_access_key` and `bucket.aws_bucket_name` from the buy response. `s3point.fotohub.app` is an S3-compatible endpoint, so anything that speaks S3 works against it (see [what differs from AWS S3](/api/storage#s3-compatibility), e.g. `ETag` is not an MD5). An unsigned request returns `AccessDenied` with a note that requests must be signed with SigV4, which is expected behaviour and not a misconfiguration.
+Use the `access_key_id`, `secret_access_key` and `bucket.aws_bucket_name` from the buy response. `s3point.fotohub.app` is an S3-compatible endpoint, so anything that speaks S3 works against it (see [what differs from standard S3](/api/storage#s3-compatibility), e.g. `ETag` is not an MD5). An unsigned request returns `AccessDenied` with a note that requests must be signed with SigV4, which is expected behaviour and not a misconfiguration.
 
 If you lost the secret, or you rotate credentials on a schedule:
 
@@ -323,16 +323,15 @@ This is the part that ties storage and generation together. Add an `output` bloc
 ```json
 "output": {
   "bucket": "prod-media",
-  "prefix": "video/{YYYY}/{MM}/",
-  "visibility": "private"
+  "prefix": "video/{YYYY}/{MM}/"
 }
 ```
 
 - `bucket` accepts either the bucket UUID or the alias from step 4
 - `prefix` is a path template. Available tokens: `{YYYY}`, `{MM}`, `{DD}`, `{HH}`, `{mm}`, `{ss}`, `{date}`, `{model}`, `{job_id}`, `{user_id}`, `{name}`, `{index}`, `{ext}`
 - Ending the prefix with a slash means "put the file in this folder and keep its own filename", which is the safest form
-- If you write a full key instead, include something unique such as `{job_id}`, `{name}` or `{index}`. A template like `images/{date}/{model}.{ext}` renders identically for every image in a batch. We do de-duplicate by appending `-2`, `-3` and so on, but a unique template is clearer
-- `visibility` is `private` or `public`
+- If you write a full key instead, include something unique such as `{job_id}` or `{name}`. A key with no unique part (no `{job_id}`, no `{name}`, no time down to the second, not ending in `/`) gets `-<job_id>` appended before the extension, so separate calls never land on the same key; files of one batch additionally get `-2`, `-3` and so on. `delivery.keys` always shows the final key
+- Whether a file is publicly readable is decided by the alias's published prefixes (step 4), never per object
 - If the bucket reference is wrong, is not yours, or the template is invalid, the generation still succeeds and the file lands in FOTOhub storage with a signed URL. Delivery never fails a generation you already paid for, so a typo in a path costs you nothing
 - Tenant isolation is rechecked at delivery time under your own account, so a guessed UUID or alias belonging to another customer resolves to nothing rather than to their bucket
 
@@ -340,16 +339,23 @@ The response tells you where the file is going:
 
 ```json
 "delivery": {
+  "id": "0b6f2d1e-7c1a-4e55-9d0c-3a8f1b2c4d5e",
+  "job_id": "a1b2c3",
   "kind": "console_bucket",
   "routed_by": "request",
   "bucket": "fh-cust-8f2c1d90-prod",
   "region": "eu-central-1",
   "keys": ["video/2026/08/a1b2c3.mp4"],
-  "status": "pending"
+  "status": "pending",
+  "error_code": null,
+  "error": null,
+  "refunded": null
 }
 ```
 
-`status` is always `pending`, because the copy into your bucket runs detached so you are not kept waiting on it. `keys` is the real destination, computed by the same code that performs the copy, so you can start watching for that exact key straight away.
+`status` is `pending` in this response, because the copy into your bucket runs detached so you are not kept waiting on it. `keys` is the real destination, computed by the same code that performs the copy, so you can start watching for that exact key straight away. `GET /v1/deliveries/{id}` (with `delivery.id`) returns the final status, `delivered` or `failed`.
+
+A delivery that does not land is retried, up to 4 attempts. If it still fails, `status` becomes `failed` with an `error_code` (for example `bucket_quota_exceeded` or `bucket_unavailable`), **the generation charge is refunded** (`refunded: true`, an `api_refund` line with reason `delivery_failed`), a `delivery.failed` webhook is sent, and the file stays available at the result URL. Details and every error code: [Delivery to your bucket](/guides/bucket-delivery#when-delivery-fails).
 
 If you want a default destination applied to every request from a key, without repeating the `output` block, that is configured per key in the web console. A per request `output` always takes precedence over it.
 
@@ -438,7 +444,7 @@ Statuses are `queued`, `processing`, `polling`, then either `completed` or `fail
 
 Video is priced per second of output, so `billing.breakdown.rate_usd_per_second` times `duration` is the whole calculation. A 5 second 480p clip runs about `0.18` USD. That also means the price is the same whether the result is good or not, so keep test clips at the minimum duration.
 
-One timing detail: `status: "completed"` means the video is rendered, not that the copy into your bucket has finished. The copy runs detached and typically lands within a minute. If you list objects immediately after `completed` you may not see the key yet, which is expected. Either poll your own bucket for the key from the `delivery` block, or use S3 event notifications.
+One timing detail: `status: "completed"` means the video is rendered, not that the copy into your bucket has finished. The copy runs detached and typically lands within a minute. If you list objects immediately after `completed` you may not see the key yet, which is expected. Either poll your own bucket for the key from the `delivery` block, or read the final status from `GET /v1/deliveries/{id}`.
 
 Parameters and limits for `seedance-2-0-mini`:
 
@@ -726,6 +732,7 @@ What you are charged for, and what you are not
 - Storage: charged hourly on the bytes you actually store, plus real request counts, plus tiered egress, plus a small fixed fee per bucket. Old object versions and abandoned multipart parts count as stored bytes
 - Free: uploads, asset registration, listing, polling, balance checks, presigning, bucket configuration, and raising a quota
 - Failed generations: not charged. If the failure happens after a charge, the refund is automatic and the response reports `refunded: true`
+- Failed delivery to your bucket: the generation charge is refunded too (reason `delivery_failed`), and the file stays at its result URL
 
 Your balance can never go negative on a generation. That is enforced in the database rather than only in application code, so a burst of concurrent requests cannot overdraw the account. When several requests race for the last dollar, exactly one succeeds and the rest get a clean `402`. We verified this on production: five parallel video submits against a balance funded for exactly one clip produced one `202` and four `402`s, ending at `0.00` with no double spend.
 

@@ -146,6 +146,8 @@ interface GenerateImageOptions {
   reference_image_url?: string;
   /** Strength of the reference image (0.0-1.0) */
   reference_strength?: number;
+  /** Also deliver the file to one of your buckets (1.14.2+). See "Deliver a Generation to Your Bucket". */
+  output?: OutputTarget | string;
 }
 ```
 
@@ -548,6 +550,52 @@ interface MusicResult {
 
 Only two providers are accepted: `minimax` ($0.025/min) and `elevenlabs`
 ($0.045/min).
+
+## Deliver a Generation to Your Bucket
+
+Since **1.14.2**, `generateImage`, `generateIdaQ`, `generateIdaQ2`, `editImage`,
+`generateVideo`, `generateSeedance`, `generateMusic`, `generateSfx`, `generateSpeech`
+and `tryOn` take `output`. The file is also written to one of your S3-compatible FOTOhub
+buckets; the usual result URL keeps working.
+
+```typescript
+import { FotoHub, type OutputTarget } from "fotohub";
+
+const client = new FotoHub({ apiKey: process.env.FOTOHUB_API_KEY! });
+
+const output: OutputTarget = {
+  bucket: "acme", // bucket id (UUID) or alias label, your own buckets only
+  prefix: "renders/{model}/{YYYY}-{MM}/{job_id}.{ext}", // path template, optional
+};
+
+const result = await client.generateImage({
+  prompt: "Product shot of a ceramic mug on oak, soft daylight",
+  model: "seedream-5-0-260128",
+  output, // or output: "acme"
+});
+
+console.log(result.delivery?.keys);   // the exact object keys
+console.log(result.delivery?.status); // "pending": the copy runs in the background
+
+const final = await client.getDelivery(result.delivery!.id!); // GET /v1/deliveries/{id}
+if (final.status === "failed") {
+  // The generation charge was refunded; the file is still at result_urls.
+  console.warn(final.error_code, final.refunded, final.result_urls);
+}
+```
+
+| `output` key | Meaning |
+|---|---|
+| `bucket` (required) | Bucket id or alias label. An `output` without it throws `ValidationError` (`code: "invalid_output"`) before anything is sent, because the API would ignore it and keep the file only in FOTOhub storage. |
+| `prefix` | [Path template](/guides/bucket-delivery#path-templates). A key with no unique part gets `-<job_id>` appended; ending in `/` keeps the file's own name. |
+
+`Delivery` carries `id`, `job_id`, `kind`, `routed_by`, `destination_id`, `bucket`,
+`region`, `keys`, `status` (`DeliveryStatus`: `pending` / `delivered` / `failed`),
+`error_code` (`DeliveryErrorCode`), `error`, `refunded` and `attempts`; it is declared on
+`ImageResult`, `EditResult`, `VideoResult`, `SeedanceResult`, `IdaQ2Result`,
+`MusicResult`, `SfxResult`, `SpeechResult` and `TryOnResult`. Delivery is retried up to 4
+times; a failed one refunds the generation charge and sends a `delivery.failed` webhook.
+Error codes and details: [Delivery to your bucket](/guides/bucket-delivery#when-delivery-fails).
 
 ## Chat Completions
 

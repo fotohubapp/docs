@@ -6,6 +6,16 @@ Track new models, features, and improvements to the FOTOhub API.
 
 ## December 2026
 
+### Delivery to your bucket: retries, refunds, unique keys, SDK `output` <Badge type="tip" text="NEW" />
+
+- **Failed delivery is reported and refunded.** A generation sent to your bucket is retried (up to 4 attempts). If it still fails, `delivery.status` becomes `failed` with an `error_code`, the generation charge is refunded (`api_refund`, reason `delivery_failed`), a new `delivery.failed` webhook is sent, and the file stays at its result URL. New endpoint `GET /v1/deliveries/{id}` returns the final status; `delivery` also gains `id`, `job_id`, `error_code`, `error`, `refunded` and `attempts`. See [When delivery fails](/guides/bucket-delivery#when-delivery-fails).
+- **Keys never collide.** A path template with no unique part gets `-<job_id>` appended before the extension instead of failing on an existing object.
+- **Bucket prepayment.** The amount taken when you buy an S3 bucket in `wallet` mode is a prepayment: the bucket's hourly charges use it first, and the unused remainder is refunded when you delete the bucket (`reservation_remaining_usd`, `reservation_refunded_usd`). See [Billing modes](/api/storage#billing-modes).
+- **Revoked bucket keys stop working at once** — the next request gets `403`. Deleting a photo bucket also revokes its bucket keys.
+- **Presigned URLs are SigV4 only.** Legacy SigV2 links (`s3cmd signurl`) are not supported; use `aws s3 presign` or an S3 SDK presigner.
+- **Multipart copy with checksums.** `UploadPartCopy` now returns the part checksum, so the default multipart flow of current S3 SDKs that mixes uploaded and copied parts completes without workarounds.
+- **SDK 1.14.2** (Python and TypeScript): `output` on every generation method that accepts it, typed `Delivery`, and `get_delivery` / `getDelivery`.
+
 ### GPT-6 chat models <Badge type="tip" text="NEW" />
 
 Three GPT-6 models join the chat catalog. They are better than GPT-5.6 in our tests and cost less per token:

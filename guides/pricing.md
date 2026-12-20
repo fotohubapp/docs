@@ -191,9 +191,16 @@ and the accrual is deducted from the same wallet:
 | Per GB-hour | $0.00003356 |
 
 Holding 100 GB for a full month costs $2.45. Every storage class prices at the
-Standard rate, because managed buckets live on S3 Standard in `eu-central-1`
-whatever the class label says. Bring-your-own-bucket destinations are metered at
-the real per-class rate of the region they are in.
+Standard rate, because managed buckets live on the same S3-compatible storage in
+the EU whatever the class or region label says. Bring-your-own-bucket
+destinations are billed by your own storage provider, not by FOTOhub.
+
+**S3 Enterprise buckets bought in `wallet` mode take a prepayment** at purchase
+(about 1.5 days of full-quota storage, at least $0.15; `reservation_usd`). The
+bucket's hourly charges are drawn from it first and only then from your wallet;
+`reservation_remaining_usd` shows what is left, and deleting the bucket refunds
+the remainder (`api_refund`, reason `s3_reservation_unused`). See
+[Billing modes](/api/storage#billing-modes).
 
 ## Free Operations
 
@@ -232,6 +239,11 @@ Read `shortfall_usd` to size the top-up.
 **Provider failure after the charge** — the wallet is refunded and the error says
 so explicitly (`"No charge was made for this request."`). If you do not see that
 sentence, reconcile against `GET /v1/tiers/usage` rather than assuming.
+
+**Delivery to your bucket failed** — when a generation sent to your bucket with
+`output` cannot be delivered after the retries, the generation charge is refunded
+(`api_refund`, reason `delivery_failed`) and the file stays at its result URL. See
+[When delivery fails](/guides/bucket-delivery#when-delivery-fails).
 
 **Refused before anything moved** — these also charge nothing, and say so with
 `charged: false` or in the message:

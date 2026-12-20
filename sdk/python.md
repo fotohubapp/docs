@@ -851,7 +851,7 @@ for item in doc.items:
 
 ## S3 Object Storage & BYOB External Destinations
 
-Store assets in managed FOTOhub S3 buckets ($0.0245/GB-month with **$0.00 intra-cluster egress**) or stream outputs directly into your own AWS S3, Cloudflare R2, or GCP buckets.
+Store assets in S3-compatible FOTOhub buckets ($0.0245/GB-month with **$0.00 intra-cluster egress**) or stream outputs directly into your own AWS S3, Cloudflare R2, or GCP buckets.
 
 ::: warning No `client.storage` namespace
 There is no `POST /v1/storage/s3/upload` and no SDK wrapper for any of this — S3 uploads go through
@@ -899,6 +899,52 @@ destination = httpx.post(
 ).json()
 print(f"Destination Verified & Connected: ID {destination['id']}")
 ```
+
+## Deliver a Generation to Your Bucket (`output=`)
+
+Since **1.14.2**, every generation method whose endpoint accepts `output` takes it as an
+argument: `generate_image`, `generate_ida_q`, `generate_ida_q2`, `edit_image`,
+`generate_video`, `generate_seedance`, `generate_music`, `generate_sfx`,
+`generate_speech` and `tryon`, on both `FotoHub` and `AsyncFotoHub`. The file is also
+written to one of your S3-compatible FOTOhub buckets; the usual result URL keeps working.
+
+```python
+from fotohub import FotoHub, OutputTarget
+
+client = FotoHub()  # reads FOTOHUB_API_KEY
+
+target: OutputTarget = {
+    "bucket": "acme",  # bucket id (UUID) or alias label, your own buckets only
+    "prefix": "renders/{model}/{YYYY}-{MM}/{job_id}.{ext}",  # path template, optional
+}
+result = client.generate_image(
+    "Product shot of a ceramic mug on oak, soft daylight",
+    model="seedream-5-0-260128",
+    output=target,  # or output="acme"
+)
+
+delivery = result["delivery"]          # fotohub.Delivery
+print(delivery["keys"])                # the exact object keys
+print(delivery["status"])              # "pending": the copy runs in the background
+
+final = client.get_delivery(delivery["id"])   # GET /v1/deliveries/{id}
+if final["status"] == "failed":
+    # The generation charge was refunded; the file is still at result_urls.
+    print(final["error_code"], final["refunded"], final["result_urls"])
+```
+
+| `output` key | Meaning |
+|---|---|
+| `bucket` (required) | Bucket id or alias label. An `output` without it raises `ValueError` before anything is sent, because the API would ignore it and keep the file only in FOTOhub storage. |
+| `prefix` | [Path template](/guides/bucket-delivery#path-templates). A key with no unique part gets `-<job_id>` appended; ending in `/` keeps the file's own name. |
+
+`delivery` (`fotohub.Delivery`) carries `id`, `job_id`, `kind`, `routed_by`,
+`destination_id`, `bucket`, `region`, `keys`, `status` (`pending` / `delivered` /
+`failed`), `error_code`, `error`, `refunded` and `attempts`. For the asynchronous
+methods (`generate_video`, `generate_seedance`, `generate_ida_q`, `generate_ida_q2`,
+`wait_for_tryon`) it comes with the completed result. Delivery is retried up to 4
+times; a failed one refunds the generation charge and sends a `delivery.failed` webhook.
+Error codes and details: [Delivery to your bucket](/guides/bucket-delivery#when-delivery-fails).
 
 ---
 
