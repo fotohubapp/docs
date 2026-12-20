@@ -679,8 +679,11 @@ POST /v1/storage/s3/buckets/{bucket_id}/objects/presign-upload
 **Response:**
 ```json
 {
-  "upload_url": "https://s3point.fotohub.app/fotohub-customer-abc123/media/video-001.mp4?X-Amz-...",
-  "expires_at": "2026-07-18T13:00:00Z",
+  "bucket_id": "b6f1c2d4-...",
+  "key": "media/video-001.mp4",
+  "method": "PUT",
+  "url": "https://s3point.fotohub.app/fotohub-customer-abc123/media/video-001.mp4?X-Amz-...",
+  "expires_in": 3600,
   "headers": {
     "Content-Type": "video/mp4",
     "x-amz-meta-uploaded_by": "api",
@@ -719,8 +722,11 @@ POST /v1/storage/s3/buckets/{bucket_id}/objects/presign-download
 **Response:**
 ```json
 {
+  "bucket_id": "b6f1c2d4-...",
+  "key": "media/video-001.mp4",
+  "method": "GET",
   "url": "https://s3point.fotohub.app/fotohub-customer-abc123/...?X-Amz-...",
-  "expires_at": "2026-07-18T13:00:00Z"
+  "expires_in": 3600
 }
 ```
 
@@ -1839,14 +1845,13 @@ presign = httpx.post(
 ).json()
 
 with open("hero.jpg", "rb") as f:
-    httpx.put(presign["upload_url"], content=f.read(),
-              headers={"Content-Type": "image/jpeg"})
+    httpx.put(presign["url"], content=f.read(), headers=presign["headers"])
 
 # 4. Generate download link
 download = httpx.post(
     f"{API}/buckets/{bucket_id}/objects/presign-download",
     headers=HEADERS,
-    json={"key": "photos/hero.jpg", "expires_in": 86400}
+    json={"key": "photos/hero.jpg", "expires_in": 3600}  # presigned URLs live at most 3600 s
 ).json()
 print(f"Download: {download['url']}")
 ```
