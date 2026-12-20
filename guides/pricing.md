@@ -242,7 +242,8 @@ sentence, reconcile against `GET /v1/tiers/usage` rather than assuming.
 
 **Delivery to your bucket failed** — when a generation sent to your bucket with
 `output` cannot be delivered after the retries, the generation charge is refunded
-(`api_refund`, reason `delivery_failed`) and the file stays at its result URL. See
+through that generation's normal refund (`refunded: true`; a few generation
+types are refunded by support instead) and the file stays at its result URL. See
 [When delivery fails](/guides/bucket-delivery#when-delivery-fails).
 
 **Refused before anything moved** — these also charge nothing, and say so with

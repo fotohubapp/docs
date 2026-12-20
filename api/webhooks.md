@@ -90,7 +90,7 @@ Catalog version `2026-12-19` -- 53 subscribable events:
 | `job.cancelled` | jobs | A compute job was cancelled. |
 | `enterprise.application_submitted` | account | An Enterprise application was submitted from this account. |
 | `photo.uploaded` | storage | A photo was uploaded. |
-| `delivery.failed` | storage | A generation sent to your bucket (`output`, a key rule or the key's destination) could not be delivered after the retries; the generation charge was refunded. |
+| `delivery.failed` | storage | A generation sent to your bucket (`output`, a key rule or the key's destination) could not be delivered after the retries; `refunded` says whether the generation charge was returned. |
 
 The `billing.*` events cover the prepaid API wallet. `billing.insufficient_funds` is the `402` case and carries `required_usd` and `balance_usd`, so you learn that the wallet stopped a request without parsing the error of the refused call. `billing.unfunded` means a reserved-then-settled operation cost more than both the hold and the balance; it is rare and always FOTOhub's error rather than the customer's. `generation.refunded` carries `cost_usd` and `job_id` and reconciles against the `billing.charged` that preceded it. The `shorts.job.*` / `shorts.clip.rendered` events come from the Shorts clipping engine; a clipping job can also take a per-job `webhook_url`, delivered directly by the engine and independent of account subscriptions.
 
@@ -196,7 +196,8 @@ that preceded it:
 
 Sent once, when delivery of a generation to your bucket has failed for good
 (see [When delivery fails](/guides/bucket-delivery#when-delivery-fails)). The
-file is still at `result_urls`, and the generation charge was refunded:
+file is still at `result_urls`, and `refunded` says whether the generation
+charge was returned:
 
 ```json
 {

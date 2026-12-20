@@ -355,7 +355,7 @@ The response tells you where the file is going:
 
 `status` is `pending` in this response, because the copy into your bucket runs detached so you are not kept waiting on it. `keys` is the real destination, computed by the same code that performs the copy, so you can start watching for that exact key straight away. `GET /v1/deliveries/{id}` (with `delivery.id`) returns the final status, `delivered` or `failed`.
 
-A delivery that does not land is retried, up to 4 attempts. If it still fails, `status` becomes `failed` with an `error_code` (for example `bucket_quota_exceeded` or `bucket_unavailable`), **the generation charge is refunded** (`refunded: true`, an `api_refund` line with reason `delivery_failed`), a `delivery.failed` webhook is sent, and the file stays available at the result URL. Details and every error code: [Delivery to your bucket](/guides/bucket-delivery#when-delivery-fails).
+A delivery that does not land is retried, up to 4 attempts. If it still fails, `status` becomes `failed` with an `error_code` (for example `bucket_quota_exceeded` or `bucket_unavailable`), **the generation charge is refunded** through that generation's normal refund (`refunded: true`; `false` means a manual refund through support, see the guide), a `delivery.failed` webhook is sent, and the file stays available at the result URL. Details and every error code: [Delivery to your bucket](/guides/bucket-delivery#when-delivery-fails).
 
 If you want a default destination applied to every request from a key, without repeating the `output` block, that is configured per key in the web console. A per request `output` always takes precedence over it.
 
@@ -732,7 +732,7 @@ What you are charged for, and what you are not
 - Storage: charged hourly on the bytes you actually store, plus real request counts, plus tiered egress, plus a small fixed fee per bucket. Old object versions and abandoned multipart parts count as stored bytes
 - Free: uploads, asset registration, listing, polling, balance checks, presigning, bucket configuration, and raising a quota
 - Failed generations: not charged. If the failure happens after a charge, the refund is automatic and the response reports `refunded: true`
-- Failed delivery to your bucket: the generation charge is refunded too (reason `delivery_failed`), and the file stays at its result URL
+- Failed delivery to your bucket: the generation charge is refunded too (through that generation's normal refund), and the file stays at its result URL
 
 Your balance can never go negative on a generation. That is enforced in the database rather than only in application code, so a burst of concurrent requests cannot overdraw the account. When several requests race for the last dollar, exactly one succeeds and the rest get a clean `402`. We verified this on production: five parallel video submits against a balance funded for exactly one clip produced one `202` and four `402`s, ending at `0.00` with no double spend.
 

@@ -501,10 +501,15 @@ Transient errors are retried — up to 4 attempts in total, after about 2, 8 and
 30 seconds. Permanent errors end the delivery at once. When it fails:
 
 - `delivery.status` becomes `failed`, with `error_code` and `error` saying why.
-- **The generation charge is refunded** to your wallet through the normal
-  refund path (an `api_refund` line in your transactions, reason
-  `delivery_failed`), and `refunded` is `true`. You do not pay for a file that
-  never reached the bucket you asked for.
+- **The generation charge is refunded** through that generation's normal
+  refund path — the same `api_refund` line a failed generation gets (described
+  as `[api] <operation>:refund`, e.g. `generate_image:seedream-5-0-260128:refund`),
+  or a credit refund if it was paid with credits — and `refunded` is `true`. You
+  do not pay for a file that never reached the bucket you asked for.
+- `refunded: false` means the automatic refund did not go through, or the
+  generation type has no automatic refund for failed deliveries yet (some video
+  models such as Kling, virtual try-on and GPT speech). Contact support with the
+  `delivery.id` and the charge is refunded manually.
 - **The file is not lost.** It stays available at the generation's result URL
   (`images[]`, `video_url`, `audio_url`) until normal retention expires, and
   `GET /v1/deliveries/{id}` hands out fresh `result_urls`. Download it from there
