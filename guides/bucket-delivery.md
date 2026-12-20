@@ -506,9 +506,11 @@ Transient errors are retried — up to 4 attempts in total, after about 2, 8 and
   as `[api] <operation>:refund`, e.g. `generate_image:seedream-5-0-260128:refund`),
   or a credit refund if it was paid with credits — and `refunded` is `true`. You
   do not pay for a file that never reached the bucket you asked for.
-- `refunded: false` means the automatic refund did not go through, or the
-  generation type has no automatic refund for failed deliveries yet (some video
-  models such as Kling, virtual try-on and GPT speech). Contact support with the
+- This covers video from every provider, virtual try-on and speech as well as
+  images, synchronous or polled. `refunded: false` means the automatic refund did
+  not go through, or the job is an IDA Q job read through
+  `GET /v1/ai/generate/image/ida-q/{job_id}` or `.../ida-q-image-2/{job_id}`,
+  which is not refunded automatically yet. Contact support with the
   `delivery.id` and the charge is refunded manually.
 - **The file is not lost.** It stays available at the generation's result URL
   (`images[]`, `video_url`, `audio_url`) until normal retention expires, and
@@ -572,8 +574,10 @@ all — `curl -sfI "https://acme.s3point.fotohub.app/$KEY"`.
 
 ## Precedence
 
-Three levels, highest first. Each falls through to the next rather than failing,
-because by the time delivery runs you have already been billed.
+Three levels, highest first. A destination saved on a key (levels 2 and 3)
+falls through to the next level rather than failing, because by the time
+delivery runs you have already been billed. A bucket you name in the request
+(level 1) is checked before you are billed instead.
 
 **1. The request body.** Per call, no configuration:
 
@@ -596,7 +600,12 @@ because by the time delivery runs you have already been billed.
 `bucket` takes either a bucket id or an alias label — both are resolved against
 your account. A prefix here gets the same validation as a saved template, and is
 dropped (not fataled) if malformed: the file then lands at the default key. An
-`output` whose bucket does not resolve falls through to level 2. Content type
+`output` whose bucket does not exist, is not yours or is not active (suspended,
+being deleted, deleted) is refused with `409` and `"error": "bucket_unavailable"`
+before anything is generated, so you are not charged. If the bucket stops being
+usable after that check (for example you delete it while an async job is still
+running), the delivery ends as `failed` with `bucket_unavailable` and the charge
+is refunded, as in [When delivery fails](#when-delivery-fails). Content type
 and the `model` / `job_id` object metadata are set by FOTOhub.
 
 `output` is accepted by `POST /v1/ai/generate/image` (IDA Q included),

@@ -161,8 +161,7 @@ custom metadata. Data is encrypted at rest (AES-256, platform-managed keys).
 **Unchanged:** list, get, head, put, delete, copy within a bucket, multipart
 upload, presigned GET/PUT/part URLs, public alias reads, key rotation and
 revocation, usage and billing. A revoked or deleted access key, and every key of
-a deleted bucket, is refused on the very next request (`403 InvalidAccessKeyId`
-or `AccessDenied`), not after a delay. The AWS CLI, boto3 and the AWS SDK for JavaScript
+a deleted bucket, is refused on the very next request (`403 AccessDenied`), not after a delay. The AWS CLI, boto3 and the AWS SDK for JavaScript
 v3 work without any change.
 
 **What is different:**
@@ -407,7 +406,7 @@ Generate new credentials with optional grace period for the old ones.
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `label` | string | No | Human-readable label for the new key |
-| `revoke_old_immediately` | boolean | `false` | If `true`, the old key is refused from the next request on (`403 InvalidAccessKeyId`) |
+| `revoke_old_immediately` | boolean | `false` | If `true`, the old key is refused from the next request on (`403 AccessDenied`) |
 | `grace_period_days` | integer | `7` | Days before old key expires (0-30) |
 
 **Response:**
