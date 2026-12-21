@@ -1,7 +1,7 @@
 # Python SDK
 
 The official Python client for the FOTOhub API: images, video, audio, 3D, chat and billing
-through one package. This page documents **`fotohub` 1.14.2**, the current release on PyPI.
+through one package. This page documents **`fotohub` 1.14.3**, the current release on PyPI.
 
 - Two clients with the same methods: `FotoHub` (synchronous) and `AsyncFotoHub` (`async` / `await`).
 - Every method returns the API's JSON as a plain `dict` (or `list`). Index it with
@@ -36,7 +36,7 @@ There are no optional extras.
 ```python
 import fotohub
 
-print(fotohub.__version__)  # "1.14.2"
+print(fotohub.__version__)  # "1.14.3"
 ```
 
 ## Authentication
@@ -1101,6 +1101,7 @@ Exported from `fotohub`: `FotoHub`, `AsyncFotoHub`, the exceptions above, `Outpu
 
 | Version | Changes |
 |---|---|
+| 1.14.3 (December 2026) | Docs fixes: README and docstrings read the charge from `cost_usd` and name `FotoHubError` (status 404) where a `NotFoundError` was mentioned |
 | 1.14.2 (December 2026) | `output=` on generation methods, `OutputTarget`, `Delivery` / `DeliveryRecord`, `get_delivery()` |
 | 1.13.0 (October 2026) | `upscale_pro`, `ai_video`, `generate_ida_q2`, `generate_video(mode=)`, `PriceChangedError`, `UrlBlockedError`, `PricingNotConfiguredError`; `DAILY_LIMIT` / `TOO_MANY_ACTIVE` / `MODEL_DISABLED` not retried |
 | 1.12.0 | `characters`, `product_shot`, `video_edit`, `music_edit` |

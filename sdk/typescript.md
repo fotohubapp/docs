@@ -1,7 +1,7 @@
 # TypeScript SDK
 
 The official TypeScript / JavaScript client for the FOTOhub API: images, video, audio, 3D, chat
-and billing through one package. This page documents **`fotohub` 1.14.2** for Node.js.
+and billing through one package. This page documents **`fotohub` 1.14.3** for Node.js.
 
 - One client class, `FotoHub`; every method returns a `Promise`.
 - Typed options and results for every method, ESM and CommonJS builds.
@@ -12,7 +12,7 @@ Source: [github.com/fotohubapp/sdk-node](https://github.com/fotohubapp/sdk-node)
 Package: [npmjs.com/package/fotohub](https://www.npmjs.com/package/fotohub)
 
 ::: warning npm is behind this page
-`npm install fotohub` currently installs **1.10.0**. Everything marked *1.11+* to *1.14.2+* below (the video timeline, `characters`, `productShot`, `videoEdit`, `musicEdit`,
+`npm install fotohub` currently installs **1.10.0**. Everything marked *1.11+* to *1.14.3+* below (the video timeline, `characters`, `productShot`, `videoEdit`, `musicEdit`,
 `upscalePro`, `aiVideo`, `generateIdaQ2`, chat tools, `output` / `getDelivery`,
 `InsufficientFundsError` and the typed price and URL errors) ships to npm with the next release.
 The 1.10.0 typings also predate the USD wallet fields (`cost_usd`, `spend`, `file_id`). Check what you have
@@ -718,12 +718,12 @@ Every error extends `FotoHubError` (`code`, `statusCode`, `details`, `message`).
 | Class | Thrown on | Extra properties |
 |---|---|---|
 | `AuthenticationError` | 401 | |
-| `InsufficientFundsError` (1.11+) | 402 | `requiredUsd`, `balanceUsd`, `shortfallUsd`, `topupUrl`, `operation` |
-| `PermissionError` | 403 (including `code === "payment-required"`: empty wallet, no API entitlement) | |
+| `InsufficientFundsError` (1.11+) | 402, or 403 with `code === "payment-required"` (empty wallet, no API entitlement; 1.14.3+). A subclass of `PermissionError` | `requiredUsd`, `balanceUsd`, `shortfallUsd`, `topupUrl`, `operation` |
+| `PermissionError` | 403 | |
 | `NotFoundError` | 404 | |
 | `ValidationError` | 400, 422 | `fieldErrors` |
 | `UrlBlockedError` (a `ValidationError`, 1.13+) | 400 `url_blocked` | `field`, `charged` |
-| `RateLimitError` | 429 | `retryAfter` (seconds) |
+| `RateLimitError` | 429 | `retryAfter` (seconds, from a seconds or HTTP-date `Retry-After`) |
 | `ServerError` | 5xx | |
 | `PricingNotConfiguredError` (a `ServerError`, 1.13+) | 503 / 424 `PRICING_NOT_CONFIGURED`; not retried | |
 | `PriceChangedError` (1.13+) | 409 `price_changed`; nothing charged | `quotedCredits`, `currentCredits`, `billedSeconds` |
@@ -761,7 +761,7 @@ try {
 
 ## Retries and idempotency
 
-Each call is retried up to `maxRetries` times with backoff of 1 s, 2 s, 4 s (capped at 8 s).
+Each call is retried up to `maxRetries` times with backoff of 1 s, 2 s, 4 s (capped at 8 s). Since 1.14.3 a `Retry-After` header on a retried 429 or 503 (seconds or an HTTP date) is honoured: the SDK waits the longer of the backoff and the header, at most 60 s.
 
 | Condition | Retried |
 |---|---|
@@ -810,6 +810,7 @@ Running out throws `TimeoutError` or `JobTimeoutError`; the job is not cancelled
 
 | Version | Changes | On npm |
 |---|---|---|
+| 1.14.3 (December 2026) | A 403 `payment-required` raises `InsufficientFundsError`; `Retry-After` honoured on 429 / 503; typed `VideoAnalysisResult` and `VideoProjectDigest` | not yet |
 | 1.14.2 (December 2026) | `output`, `OutputTarget`, `Delivery` / `DeliveryRecord`, `getDelivery()` | not yet |
 | 1.14.0 | Chat `tools` / `tool_choice`, GPT-5.6 model ids | not yet |
 | 1.13.0 (October 2026) | `upscalePro`, `aiVideo`, `generateIdaQ2`, `generateVideo({ mode })`, `PriceChangedError`, `UrlBlockedError`, `PricingNotConfiguredError` | not yet |
