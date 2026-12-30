@@ -2,10 +2,6 @@
 
 Bulk AI product photography and descriptions for Adobe Commerce and Magento Open Source, built on Magento's native Bulk Operations framework.
 
-::: warning
-Product texts, alt texts and upscaling through the Commerce Bridge are [not available at the moment](/integrations/commerce-bridge#job-kinds).
-:::
-
 ::: info What it does
 - **Bulk product photos** from the product grid — select products, pick a preset, run
 - **AI descriptions** with tone and language control (English, Polish, German)
@@ -137,11 +133,11 @@ The estimate is live: it shows *"N products × M images = $X USD, you have $Y US
 | Edit image | An edited version of an existing photo |
 | Remove background | Transparent cutout |
 | Replace background | New background: colour, image or scene |
-| Upscale | Not available at the moment |
+| Upscale | Higher resolution |
 | Recolour | Not available at the moment: the tool behind it is retired, items fail without a charge |
-| Description | Title, descriptions and SEO meta. Not available at the moment |
-| Alt text | Accessibility text from the image. Not available at the moment |
-| Complete listing | Images, copy and alt text together. Not available at the moment |
+| Description | Title, descriptions and SEO meta |
+| Alt text | Accessibility text from the image |
+| Complete listing | Images, copy and alt text together |
 
 Current per-item prices are in the [bridge job kinds](/integrations/commerce-bridge#job-kinds).
 

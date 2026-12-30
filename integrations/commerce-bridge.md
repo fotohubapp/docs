@@ -309,7 +309,7 @@ Each item:
 | `external_id` | string | yes | Your product ID — echoed back so you can match results |
 | `sku` | string | no | Shown in progress UIs and error messages |
 | `variant_id` | string | no | For per-variant generation |
-| `source_image_url` | string | no | Required for edit, background, upscale and recolor kinds |
+| `source_image_url` | string | no | Required for edit, background, upscale and try-on kinds |
 | `product_context` | object | no | `{title, category, attributes, price, current_description}` — drives prompt and copy quality |
 
 ::: tip Fill in product_context
@@ -321,10 +321,15 @@ The bridge builds prompts and descriptions from this. A job with only IDs produc
 ```python [Python]
 job = requests.post(f"{BASE}/jobs", headers=HEADERS, json={
     "connection_id": conn["id"],
-    "kind": "image_generate",
+    "kind": "complete_listing",
     "model": "seedream-5-0-260128",
     "preset_slug": "cosmetics-elegant",
-    "options": {"num_images": 2, "aspect_ratio": "1:1"},
+    "options": {
+        "language": "pl",
+        "tone": "luxury",
+        "num_images": 2,
+        "fields": ["title", "description", "meta_description", "alt_text"],
+    },
     "items": [
         {
             "external_id": "1042",
@@ -349,9 +354,14 @@ const job = await fetch(`${BASE}/jobs`, {
   headers,
   body: JSON.stringify({
     connection_id: conn.id,
-    kind: "image_generate",
+    kind: "complete_listing",
     preset_slug: "cosmetics-elegant",
-    options: { num_images: 2, aspect_ratio: "1:1" },
+    options: {
+      language: "pl",
+      tone: "luxury",
+      num_images: 2,
+      fields: ["title", "description", "meta_description", "alt_text"],
+    },
     items: products.map((p) => ({
       external_id: String(p.id),
       sku: p.sku,
@@ -381,9 +391,9 @@ type item struct {
 
 payload, _ := json.Marshal(map[string]any{
 	"connection_id":   connID,
-	"kind":            "image_generate",
+	"kind":            "complete_listing",
 	"preset_slug":     "cosmetics-elegant",
-	"options":         map[string]any{"num_images": 2, "aspect_ratio": "1:1"},
+	"options":         map[string]any{"language": "pl", "tone": "luxury"},
 	"items":           []item{{ExternalID: "1042", SKU: "CRM-500-LAV",
 		Context: context{Title: "Krem nawilzajacy", Category: "Pielegnacja"}}},
 	"idempotency_key": "spring-refresh-batch-1",
@@ -440,29 +450,27 @@ If your balance is short, you get `402` **before** anything is charged:
 
 ## Job kinds
 
-::: warning Kinds that do not work at the moment
-Items of kind `upscale`, `description`, `alt_text` and `complete_listing` fail, so do not submit them for now. To enlarge a
-photo, call [`POST /stability/fast-upscale`](/api/image-editing#image-studio-stability-ai-tools); for product texts, use
-the [Chat API](/api/chat-llm).
-:::
-
 | Kind | What it does | Cost per item | Needs `source_image_url` |
 |------|--------------|---------------|--------------------------|
 | `image_generate` | New product photo from the preset and product context | model price per image | no |
-| `image_edit` | Edit an existing photo with a prompt | $0.023663 per image (`/estimate` still quotes $0.04) | yes |
+| `image_edit` | Edit an existing photo with a prompt | $0.023663, one image per item | yes |
 | `bg_remove` | Cut out the background | $0.107181 | yes |
 | `bg_replace` | Replace the background with a colour, image or scene | $0.214362 | yes |
-| `upscale` | Not available at the moment, see the note above | — | yes |
-| `recolor` | Not available: the tool behind it is retired. The item fails and nothing is charged. | — | yes |
+| `upscale` | Increase resolution | $0.160772 | yes |
 | `tryon` | Put the product garment on your model photo (`options.person_image_url`) | $0.064309 per image | yes |
-| `description` | Product copy: title, descriptions, SEO meta. Not available at the moment | — | no |
-| `alt_text` | Accessibility alt text from the image. Not available at the moment | — | yes |
-| `complete_listing` | Images, copy and alt text in one job. Not available at the moment | — | no |
+| `description` | Product copy: title, descriptions, SEO meta | priced by tokens | no |
+| `alt_text` | Accessibility alt text from the image; without one, from the product title | $0.003 plus tokens | no |
+| `complete_listing` | Images, copy and alt text in one job | `image_generate` + `description` + `alt_text` | no |
 | `product_shot` | Studio and lifestyle shots from one product photo | quoted by `/estimate`; not enabled on every account | yes |
 
-Prices are the current list prices; `GET /v1/pricing` is authoritative. For `image_generate`, `model` is any public image model ID, for example `seedream-5-0-260128` ($0.0315), `dola-seedream-5-0-pro-260628` ($0.048) or `gpt-image-2` ($0.211). See the [models catalog](/api/models). `product_shot` removes backgrounds on US servers and requires `options.consent_us_processing`.
+Prices are the current list prices; `GET /v1/pricing` is authoritative. For `image_generate`, `model` is any public image model ID, for example `seedream-5-0-260128` ($0.0315), `dola-seedream-5-0-pro-260628` ($0.048) or `gpt-image-2` ($0.053). See the [models catalog](/api/models). `product_shot` removes backgrounds on US servers and requires `options.consent_us_processing`.
 
-For colourway variants, call [`POST /v1/images/instruct-edit`](/api/image-editing#instruction-edit-extend-and-variations) with `preset: "recolor"` directly.
+Texts are written by `gpt-5.6-luna` at $0.20 per million input tokens and $1.20 per million output tokens, about $0.0013
+for a description. `description` and `complete_listing` need `product_context.title`; an item without it fails and
+nothing is charged.
+
+`recolor` is not available: `/jobs` and `/estimate` answer `422` with `"error": "kind_unavailable"` and nothing is
+charged. For colourway variants, call [`POST /v1/images/instruct-edit`](/api/image-editing#instruction-edit-extend-and-variations) with `preset: "recolor"` directly.
 
 ### Options
 
@@ -476,8 +484,6 @@ For colourway variants, call [`POST /v1/images/instruct-edit`](/api/image-editin
 | `num_images` | 1–4 | image kinds | Images per product; multiplies cost |
 | `output_format` | string | image kinds | `png`, `jpg`, `webp` |
 | `background` | string | `bg_replace` | Hex colour, image URL, or a scene description |
-| `recolor_prompt` | string | `recolor` | Target colour |
-| `target_object` | string | `recolor` | What to recolour, e.g. `the dress` |
 | `prompt` | string | image kinds | Overrides the preset prompt entirely |
 
 ## Track progress
@@ -492,7 +498,7 @@ GET /v1/commerce/jobs
 {
   "id": "3d9a77e2-1c04-4f6b-9a58-7e1b2c4d8f90",
   "status": "processing",
-  "kind": "image_generate",
+  "kind": "complete_listing",
   "total_items": 120,
   "done_items": 47,
   "failed_items": 2,
@@ -517,10 +523,13 @@ Item results carry everything you need to write back:
       "currency": "USD",
       "error_message": null,
       "result": {
-        "image_urls": [
-          "https://s1.fotohub.app/storage/v1/object/public/photos/...",
-          "https://s1.fotohub.app/storage/v1/object/public/photos/..."
-        ]
+        "image_urls": ["https://s1.fotohub.app/storage/v1/object/public/photos/..."],
+        "text": {
+          "title": "Krem nawilżający z lawendą, 50 ml",
+          "description": "...",
+          "meta_description": "...",
+          "alt_text": "Słoiczek kremu nawilżającego z lawendą na marmurze"
+        }
       }
     }
   ]
@@ -619,19 +628,33 @@ curl "https://apis.fotohub.app/v1/commerce/jobs/3d9a77e2/items?status=failed" \
    ┌──────────┬───────────────────────┬──────────┐   retry-failed │
    ▼          ▼                       ▼          ▼                │
 completed  completed_with_errors   failed   cancelled ◀───────────┘
-           (some items failed)   (all failed)
+           (some items failed    (all failed)
+            or came in part)
 ```
 
 `awaiting_credits` is deliberate: rather than charging item by item until the balance dies mid-catalog, the worker parks the batch and cancels the not-yet-started items. Top up, call `retry-failed`, and those items are revived along with the failed ones.
 
 | Operation | Endpoint | Notes |
 |-----------|----------|-------|
-| Retry failed only | `POST /v1/commerce/jobs/{id}/retry-failed` | Returns `{requeued}`. Also revives cancelled siblings of an `awaiting_credits` job. `attempts` is preserved for audit. |
+| Retry failed only | `POST /v1/commerce/jobs/{id}/retry-failed` | Returns `{requeued}`. Also takes items [delivered in part](#items-delivered-in-part) and revives cancelled siblings of an `awaiting_credits` job. `attempts` is preserved for audit. |
 | Cancel | `POST /v1/commerce/jobs/{id}/cancel` | Cancels the job and its pending items. Already-completed items keep their results. |
 
 ::: warning Retry failed, not everything
 Never resubmit a whole batch to recover a few products — you would pay again for the ones that already succeeded. `retry-failed` only requeues what actually needs redoing.
 :::
+
+### Items delivered in part
+
+A `complete_listing` is several purchases: the texts, the images and the alt text. When one of them cannot be made, you
+get what was paid for: the item is `completed` with those parts in `result`, `error_message` names the missing part, and
+the job ends as `completed_with_errors`. The `commerce.item.completed` event carries the same `error_message`.
+
+`retry-failed` then makes only the missing part. The parts you have are not made or charged again, and `cost_usd` of the
+item is the sum of everything it cost. Before the first purchase the wallet is checked for the whole item, so an item
+that your balance cannot cover is not started.
+
+If no answer comes back from an operation that may already have been charged, the item is closed with a message that says
+so and is not sent again by itself. Check your [usage](/api/billing) before you retry it.
 
 ## Preset library
 
@@ -683,7 +706,7 @@ Set `callback_url` on the connection and the bridge posts events as work complet
 
 | Event | When |
 |-------|------|
-| `commerce.item.completed` | An item finished (may batch several items) |
+| `commerce.item.completed` | One item finished. The fields are at the top level: `job_id`, `item_id`, `external_id`, `sku`, `kind`, `result`, `cost_usd`, `error_message` |
 | `commerce.job.completed` | All items resolved |
 | `commerce.job.failed` | The job failed outright |
 | `commerce.job.awaiting_credits` | The batch was parked for lack of funds |
@@ -707,8 +730,7 @@ def callback():
 
     event = request.get_json()
     if event["event"] == "commerce.item.completed":
-        for item in event.get("items", []):
-            store_draft(item["external_id"], item["result"])
+        store_draft(event["external_id"], event["result"])
     return "", 204
 ```
 

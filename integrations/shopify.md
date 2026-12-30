@@ -2,10 +2,6 @@
 
 The [fotohubapp/shopify-app](https://github.com/fotohubapp/shopify-app) repository holds TypeScript source for a Shopify library (`@fotohub/shopify`) and a self-hosted admin app. It is not published to npm and it is not in the Shopify App Store.
 
-::: warning
-Product texts, alt texts and upscaling through the Commerce Bridge are [not available at the moment](/integrations/commerce-bridge#job-kinds).
-:::
-
 ## Installation
 
 Requires Node.js 18+.
@@ -50,7 +46,7 @@ console.log(await res.json()); // cost_per_item_usd, total_cost_usd, balance_usd
 
 ## Known limitations of the library
 
-- Its direct text helpers (such as `generateProductDescription`) request a chat model the API no longer accepts. Use the [Chat API](/api/chat-llm).
+- Its direct text helpers (such as `generateProductDescription`) request a chat model the API no longer accepts. Use bridge jobs of kind `description` or the [Chat API](/api/chat-llm).
 - Its direct video helper has older model IDs. Pass a current one, or use the [Video API](/api/video-generation).
 - The API returns images as objects with `id` and `url`; check what the direct image helpers put in `url` before writing it to a product.
 

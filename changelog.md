@@ -6,6 +6,25 @@ Track new models, features, and improvements to the FOTOhub API.
 
 ## December 2026
 
+### Seedance with a source video <Badge type="info" text="UPDATED" />
+
+- **Price:** on every Seedance 2.0, 2.5 and 2.6 model the seconds of the clips in `reference_videos` count as well as the seconds of the result, together at least 5/3 of the result. A 5-second render at 720p on `seedance-2-0-pro` from a 5-second source costs $0.93267. See [the example](/api/video-generation#extend-an-existing-video).
+- **We measure the clips** before the charge; `reference_video_durations` is only read by the estimate. A clip that is too short, too long, over 200 MB or unreadable is refused and nothing is charged.
+- **`model` can be left out** of `POST /v1/ai/generate/video`: the default is `seedance-2-0-mini`.
+
+### Store jobs <Badge type="info" text="UPDATED" />
+
+- **`upscale`, `description`, `alt_text` and `complete_listing` work again** in the [Commerce Bridge](/integrations/commerce-bridge#job-kinds) and in the store plugins.
+- **A listing that cannot be finished** delivers the parts that were made, and `retry-failed` makes only the missing one. See [items delivered in part](/integrations/commerce-bridge#items-delivered-in-part).
+- **`recolor`** is refused when the job is submitted (`422 kind_unavailable`). Use [`POST /v1/images/instruct-edit`](/api/image-editing#instruction-edit-extend-and-variations) with `preset: "recolor"`.
+
+### One price in every list <Badge type="info" text="UPDATED" />
+
+`GET /v1/models`, `GET /v1/billing/pricing` and `POST /v1/billing/estimate` now show the price that is charged, the same as `GET /v1/pricing`. No charge has changed.
+
+- **[`GET /v1/billing/pricing`](/api/billing#get-v1-billing-pricing)** no longer converts an old catalogue at the exchange rate of the day. Names that are not sold say `available: false`.
+- **[The estimate](/guides/pricing#_1-estimate-before-you-spend)** knows minimums, started blocks, HD voices and the length a video model really renders.
+
 ### Prices, estimates and Hunyuan 3D 3.6 (30 December 2026) <Badge type="info" text="UPDATED" />
 
 **Price list.** The `stability_*` rows of `GET /v1/pricing` now show the price that is charged, and the retired tools are gone from the list. For speech, stems, dubbing and Remove Object Pro a `billing` object says how a request is measured: block size, minimum, rounding and the price above a threshold. What you pay has not changed. See [When a request costs more than one unit](/guides/pricing#when-a-request-costs-more-than-one-unit).
@@ -20,7 +39,7 @@ Track new models, features, and improvements to the FOTOhub API.
 - **Prompt enhancement** costs $0.0025 per request ($0.0001).
 - **Source video on `seedance-2-5`:** the seconds of the source clip are charged as well, so an edit is usually not cheaper than a fresh render: 30 seconds at 720p from a 30-second source cost $8.300160 ($4.152960). See [the example](/api/video-generation#extend-an-existing-video).
 - **UGC Studio:** a render is charged per delivered scene, about $2.35 for 30 seconds at 720p. The former table with flat prices and a batch discount was wrong. See [cost structure](/api/ugc-studio#unit-economics-cost-structure).
-- **Commerce Bridge:** `image_edit` costs $0.023663 ($0.04). `upscale`, `recolor`, `description`, `alt_text` and `complete_listing` are not available at the moment; see [job kinds](/integrations/commerce-bridge#job-kinds).
+- **Commerce Bridge:** `image_edit` costs $0.023663 ($0.04).
 - **When a request costs more than one unit:** [one list](/guides/pricing#when-a-request-costs-more-than-one-unit) of minimums, started blocks and doubled rates.
 - **Retired image tools:** the eight former `/stability/*` tools that answer `410`, each with its [replacement](/api/image-editing#image-studio-stability-ai-tools).
 

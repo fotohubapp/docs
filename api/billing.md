@@ -211,7 +211,7 @@ storage packages.
       "unit": "per image",
       "currency": "USD",
       "models": {
-        "seedream-5-0-260128": { "name": "SeedDream 5.0 Lite (2K-4K)", "price": 0.0506 }
+        "seedream-5-0-260128": { "name": "SeedDream 5.0 Lite (2K-4K)", "price": 0.0315 }
       }
     }
   },
@@ -221,14 +221,18 @@ storage packages.
 }
 ```
 
-::: warning This is a display catalog, not the biller
-`GET /v1/billing/pricing` is a legacy PLN catalog converted to USD at the live
-NBP mid rate on every call, so its `price` figures differ from the actual
-charge (the Seedream image above costs $0.0315, not $0.0506) and move day to day
-with the exchange rate. It is not what `bill_operation` charges against. For the number that will actually be
-charged — quoted directly in USD, per leg, with a `verified` flag — use
-[`GET /v1/pricing`](/api/models#pricing-notes), which is the source of truth.
-:::
+`price` is what the API charges for that name in USD, the same figure as in `GET /v1/pricing` and `GET /v1/models`.
+Some entries say more:
+
+| Field | Meaning |
+|---|---|
+| `price_tiers`, `default_tier` | The price of each size, and the size you pay for when the request names none |
+| `input_price`, `output_price` | Chat models: the two directions. `price` is then the output rate |
+| `unit` | What one `price` buys, when it differs from the unit of the category |
+| `available: false` | Listed for reference, not sold through the API |
+
+For the rule behind a price (minimums, started blocks, doubled rates) read
+[`GET /v1/pricing`](/api/models#pricing-notes).
 
 ::: warning Some entries still carry a `credits` field
 It is a display leftover from before the USD migration and is not consumed by

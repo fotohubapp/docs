@@ -317,8 +317,8 @@ same_face = client.generate_seedance(
 )
 ```
 
-With `reference_videos` on `seedance-2-5` the source is
-[charged as 30 s](/api/video-generation#extend-an-existing-video).
+With `reference_videos` the seconds of the source clips are
+[charged as well](/api/video-generation#extend-an-existing-video).
 
 Other arguments: `aspect_ratio`, `image_url`, `last_frame_url`, `reference_images`,
 `reference_audios`, `output_format`, `negative_prompt`, `seed`, `callback_url`, `smart_ratio`,

@@ -391,7 +391,7 @@ Parameters and limits for `seedance-2-0-mini`:
 - `aspect_ratio`: `16:9`, `9:16`, `1:1`, `4:3`, `3:4`, `21:9` or `adaptive`
 - `image_url` for image to video, `last_frame_url` to pin the final frame
 - `generate_audio` for a native soundtrack
-- `reference_images` up to 9, `reference_videos` up to 3, `reference_audios` up to 3
+- `reference_images` up to 9, `reference_videos` up to 3, `reference_audios` up to 3. The seconds of the videos [count towards the price](/api/video-generation#extend-an-existing-video)
 - `asset_ids` for pre registered faces, see the next step
 - `callback_url`, an https endpoint we POST once the job reaches a terminal state, with the same body as the poll response. Retried after 1, 2 and 4 seconds on a non 2xx response, then dropped
 - `negative_prompt` and `seed` are recorded on the job

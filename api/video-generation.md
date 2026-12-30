@@ -75,7 +75,7 @@ console.log(video.video_url);
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `prompt` | string | **Yes** | — | Subject, action, style, camera movement, lighting. |
-| `model` | string | **Yes** | — | See [Model Pricing](#model-pricing). Send it: the server default is a switched-off model. |
+| `model` | string | No | `seedance-2-0-mini` | See [Model Pricing](#model-pricing) |
 | `duration` | integer | No | `5` | Seconds. Allowed range depends on the model, see [below](#duration-is-snapped-before-it-is-billed). |
 | `resolution` | string | No | `720p` | One of the model's resolutions. Hailuo models take `768p` or `1080p`, so set it for them. |
 | `aspect_ratio` | string | No | `16:9` | `16:9`, `9:16`, `1:1` (Seedance also `4:3`, `3:4`, `21:9`, `adaptive`). |
@@ -329,7 +329,7 @@ These are accepted in addition to the [standard parameters](#request-parameters)
 | `image_url` | string | First frame (image-to-video). |
 | `last_frame_url` | string | Final frame. With `image_url` this becomes a first+last frame interpolation. |
 | `reference_images` | array | Up to 30. URLs, or `{"mimeType": "...", "base64": "..."}` objects. |
-| `reference_videos` | array | Up to 10. Attaching one switches the request to reference / editing / extension mode. |
+| `reference_videos` | array | Up to 10. Attaching one switches the request to reference / editing / extension mode, and its seconds [count towards the price](#extend-an-existing-video). |
 | `reference_audios` | array | Up to 10. Requires at least one image or video reference. |
 | `asset_ids` | array | Pre-registered `asset://` portrait IDs — see [face consistency](#face-consistency-asset-ids). |
 | `output_format` | string | `"mp4"` (default) or `"mov"`. |
@@ -511,21 +511,40 @@ curl -X POST "https://apis.fotohub.app/v1/ai/generate/video" \
 ```
 
 ::: warning The source clip is charged as well
-With a video reference the rate drops from $0.0107 to **$0.0064 per 1000 tokens**, but the seconds
-of the source clips count as well: `tokens = floor(tokens_per_frame × (24 × (source + output seconds) + 1))`.
+With a source video the rate per token is lower, but the seconds of the source clips count as well as the seconds of
+the result: `tokens = floor(tokens_per_frame × (24 × (source + result seconds) + 1))`. This holds for every Seedance
+2.0, 2.5 and 2.6 model. Source and result together count as at least 5/3 of the result, rounded up to a whole second,
+so a very short source does not make a render cheaper.
 
-| 10-second result at 720p | Tokens | Cost |
-|---|---:|---:|
-| No source video | 216 900 | $2.320830 |
-| With a source video, counted as 30 s | 864 900 | $5.535360 |
+| 720p | No source | Source as long as the result | Longest source |
+|---|---:|---:|---:|
+| `seedance-2-0-pro`, 5 s | $0.7623 | $0.93267 | 15 s: $1.86147 |
+| `seedance-2-5`, 10 s | $2.32083 | $2.77056 | 30 s: $5.53536 |
 
-All source clips together count as 30 seconds, so an edit on this model usually costs more than a fresh render. Image and audio references do not change the price.
-`billing.breakdown` shows `video_input` and the `input_video_seconds` that were charged.
+| Per 1000 tokens with a source video | 480p, 720p | 1080p | 4K |
+|---|---:|---:|---:|
+| `seedance-2-0-mini` | $0.0021 | — | — |
+| `seedance-2-0-fast` | $0.0033 | — | — |
+| `seedance-2-0-pro` | $0.0043 | $0.0047 | $0.0024 |
+| `seedance-2-5` | $0.0064 | — | — |
+| `seedance-2-6` | $0.0070 (720p) | $0.0077 | $0.0032 |
 
-`seedance-2-6` counts the source in the same way, at $0.0070 (720p), $0.0077 (1080p) or $0.0032 (4K) per 1000 tokens;
-the source counts as at least 4 seconds, and source and result together as at least 9. On `seedance-2-0-pro` ($0.0043)
-and `seedance-2-0-fast` ($0.0033) only the seconds of the result count, so a video reference makes the render cheaper.
-`seedance-2-0-mini` costs the same with or without one.
+We download and measure the clips before the wallet is charged. Each clip is 2 to 15 seconds long on the 2.0 models, 2
+to 30 on 2.5 and 2.6, and all clips of a request together stay within the same limit; a file can have 200 MB. A clip
+outside these limits, or one we cannot read, is refused before any charge (`detail.charged` is `false`):
+
+| Status | `detail.code` | Reason |
+|---|---|---|
+| 400 | `invalid_duration` | A clip, or all of them together, is too short or too long |
+| 400 | `source_video_unreadable` | Not a video, or its length cannot be read. Send MP4 or MOV |
+| 413 | `file_too_large` | Over 200 MB |
+| 422 | `source_video_timeout` | The download takes too long |
+| 503 | `temporarily_unavailable` | Try again shortly |
+
+`billing.breakdown` shows `video_input` and the `input_video_seconds` that were charged. For an
+[estimate](/api/billing#post-v1-billing-estimate) send `has_video_input: true` and `reference_video_durations`, the
+length of each clip in seconds; without the lengths the longest source is quoted. Image and audio references do not
+change the price.
 :::
 
 ### Face consistency (asset IDs)

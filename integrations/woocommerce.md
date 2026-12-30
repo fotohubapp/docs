@@ -2,10 +2,6 @@
 
 The WooCommerce side of the FOTOhub AI plugin turns your catalog into batch AI work: pick products with real filters, choose an operation and a preset, see the cost before you commit, and review every result as a draft before it touches the store.
 
-::: warning
-Product texts, alt texts and upscaling through the Commerce Bridge are [not available at the moment](/integrations/commerce-bridge#job-kinds).
-:::
-
 Bulk work does not run in your WordPress process. Batches are submitted to the [FOTOhub commerce bridge](/integrations/commerce-bridge), which paces the work, retries per item and posts signed callbacks back to your site.
 
 | | |
@@ -81,11 +77,11 @@ Nine operations, from `Fotohub_Commerce::get_operations()`. `needs_image` marks 
 | `image_edit` | Edit existing images | yes |
 | `bg_remove` | Remove background | yes |
 | `bg_replace` | Replace background | yes |
-| `upscale` | Upscale images ([not available at the moment](/integrations/commerce-bridge#job-kinds)) | yes |
-| `recolor` | Recolour product (not available at the moment, items fail without a charge) | yes |
-| `description` | Write descriptions ([not available at the moment](/integrations/commerce-bridge#job-kinds)) | no |
-| `alt_text` | Write image alt text ([not available at the moment](/integrations/commerce-bridge#job-kinds)) | yes |
-| `complete_listing` | Complete listing ([not available at the moment](/integrations/commerce-bridge#job-kinds)) | no |
+| `upscale` | Upscale images | yes |
+| `recolor` | Recolour product (not available: the job is refused and nothing is charged) | yes |
+| `description` | Write descriptions | no |
+| `alt_text` | Write image alt text | yes |
+| `complete_listing` | Complete listing | no |
 
 `Fotohub_Bridge::IMAGE_KINDS` covers the six image kinds; `TEXT_KINDS` covers `description`, `alt_text` and `complete_listing`. `complete_listing` gets both option groups because it produces images and copy in one pass.
 

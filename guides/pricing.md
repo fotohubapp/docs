@@ -66,7 +66,7 @@ a whole started block:
 | `POST /v1/ai/transcribe` | Per started minute |
 | `POST /v1/video/remove-object` | $0.803859 per started 5 seconds of the window |
 | `POST /v1/upscale/pro/video` | Per started 10 seconds of the span |
-| `seedance-2-5` or `seedance-2-6` with `reference_videos` | The seconds of the source clips count as well as the seconds of the result. The source counts as 30 s. See [the example](/api/video-generation#extend-an-existing-video) |
+| A Seedance 2.0, 2.5 or 2.6 model with `reference_videos` | The seconds of the source clips count as well as the seconds of the result, together at least 5/3 of the result. We measure the clips. See [the example](/api/video-generation#extend-an-existing-video) |
 | `POST /v1/ai/tryon` | Per delivered image |
 
 Speech models of ElevenLabs and MiniMax are not in `GET /v1/pricing`; their rates are in
@@ -156,7 +156,8 @@ seconds is $3.09 there, and a 5-second test is $0.52.
 
 Native audio is included at both resolutions. With a **source video** the rate is $0.0064
 per 1K instead of $0.0107, but the seconds of the source count too: that same
-30-second 720p clip is $8.30 as an edit of a 30-second source. See
+30-second 720p clip is $8.30 as an edit of a 30-second source. The 2.0 and 2.6
+models count a source in the same way. See
 [the example](/api/video-generation#extend-an-existing-video).
 :::
 
@@ -404,9 +405,12 @@ Pass the fields the meter needs: `duration` for a per-second model,
 image. An operation that omits them comes back unpriced with a reason instead of
 a guess.
 
-For speech send the price key as `model` (`grok-tts`, not `grok`) with `characters`. The estimate counts whole
-blocks of 1,000 characters, so it can be higher than the charge. It does not know the doubled cases in
-[When a request costs more than one unit](#when-a-request-costs-more-than-one-unit).
+`model` can be the name you send to the endpoint (`grok`) or the name in the price list (`grok-tts`). The estimate
+follows the rules in [When a request costs more than one unit](#when-a-request-costs-more-than-one-unit): speech is
+counted in proportion to `characters` with the 1,000-character minimum, an HD voice (`voice` or `tier: "hd"`) at twice
+the rate, long stems and long music by `duration` in seconds, dubbing by `segments`. Without the size, the smallest
+request is quoted. A video length that the model cannot render is quoted at the length you will be charged for; the
+line then has `duration` and `duration_requested`.
 
 ### 2. Draft cheap, finish expensive
 

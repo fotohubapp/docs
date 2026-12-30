@@ -134,8 +134,8 @@ console.log(video.video_url);
 Options: `prompt`, `model`, `duration`, `resolution`, `aspect_ratio`, `generate_audio` (default
 `false`), `image_url`, `last_frame_url`, `reference_images`, `reference_videos`,
 `reference_audios`, `asset_ids`, `output_format`, `negative_prompt`, `seed`, `callback_url`,
-`smart_ratio`, `smart_duration`, `pollInterval`, `maxWait` (default 30 minutes). With `reference_videos` on
-`seedance-2-5` the source is [charged as 30 s](/api/video-generation#extend-an-existing-video). A failed job throws
+`smart_ratio`, `smart_duration`, `pollInterval`, `maxWait` (default 30 minutes). With `reference_videos` the
+seconds of the source clips are [charged as well](/api/video-generation#extend-an-existing-video). A failed job throws
 `JobFailedError` and is refunded; `JobTimeoutError` means polling gave up while the job may still
 finish.
 

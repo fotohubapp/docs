@@ -2,10 +2,6 @@
 
 Bulk AI product photography and descriptions for BigCommerce stores, built on the V3 Catalog API and the FOTOhub Commerce Bridge.
 
-::: warning
-Product texts, alt texts and upscaling through the Commerce Bridge are [not available at the moment](/integrations/commerce-bridge#job-kinds).
-:::
-
 ::: info What it does
 - **Bulk product photos** — filter your catalog, pick a preset, run one job
 - **AI descriptions** in 6 tones and 3 languages, including SEO page title and meta description
@@ -160,7 +156,7 @@ const result = await waitForJob(handle, {
 });
 ```
 
-Available job kinds: `image_generate`, `image_edit`, `bg_remove`, `bg_replace`. `upscale`, `description`, `alt_text`, `complete_listing` and `recolor` are still accepted, but [not available at the moment](/integrations/commerce-bridge#job-kinds): their items fail. Costs and options are documented in the [Commerce Bridge reference](/integrations/commerce-bridge#job-kinds).
+Available job kinds: `image_generate`, `image_edit`, `bg_remove`, `bg_replace`, `upscale`, `description`, `alt_text`, `complete_listing`. `recolor` is not available: a job of this kind is refused and nothing is charged. Costs and options are documented in the [Commerce Bridge reference](/integrations/commerce-bridge#job-kinds).
 
 ## Scheduled jobs
 
