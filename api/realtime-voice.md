@@ -32,7 +32,7 @@ Your server holds the FOTOhub API key. The browser only ever holds a session sec
 │                      │                    │            │           │
 │   client_secret      │   2. 200 OK        │            ▼           │
 │   websocket_url     ◀┼────────────────────┤   ┌─────────────────┐  │
-│   subprotocols       │  (never the        │   │ $0.050 billed  │  │
+│   subprotocols       │  (never the        │   │ $0.267953 billed  │  │
 │   session            │   API key)         │   └─────────────────┘  │
 └──────────┬───────────┘                    └───────────┬────────────┘
            │                                            │
@@ -75,7 +75,7 @@ const FOTOHUB_KEY = process.env.FOTOHUB_API_KEY;   // fh_live_...
 const AGENT_ID = process.env.FOTOHUB_VOICE_AGENT_ID;
 
 app.post("/api/voice/token", async (req, res) => {
-  // Your own auth first — this endpoint costs $0.050 per session start.
+  // Your own auth first — this endpoint costs $0.267953 per session start.
   if (!req.user) return res.status(401).json({ error: "unauthorized" });
 
   const upstream = await fetch(
@@ -122,7 +122,7 @@ HEADERS = {
 
 
 def mint_session(agent_id: str) -> dict:
-    """Mint a browser session for a stored agent. Costs $0.050 USD per session."""
+    """Mint a browser session for a stored agent. Costs $0.267953 USD per session."""
     resp = requests.post(
         f"{BASE}/v1/voice/agents/{agent_id}/sessions",
         headers=HEADERS,
@@ -174,7 +174,7 @@ if __name__ == "__main__":
 ```
 
 ```bash [cURL]
-# Mint a session for a stored agent ($0.050 USD)
+# Mint a session for a stored agent ($0.267953 USD)
 curl -X POST "https://apis.fotohub.app/v1/voice/agents/AGENT_ID/sessions" \
   -H "Authorization: Bearer fh_live_your_api_key"
 
@@ -580,7 +580,7 @@ document.getElementById('talk').addEventListener('click', async () => {
 
 Function calling is what turns a talking model into something useful — it can check an order, book a slot, or read your database mid-sentence.
 
-1. **Declare** the tool on the agent (or in the ad-hoc session body) as `{name, description, parameters}`, where `parameters` is a JSON Schema object. See [Tools](/api/voice-agents#tools) for the naming rules.
+1. **Declare** the tool on the agent (or in the ad-hoc session body) as `{name, description, parameters}`, where `parameters` is a JSON Schema object. See [Tools](/api/voice-agents#create-agent) for the naming rules.
 2. **Advertise** it on the socket in `session.update` as `{ type: "function", name, description, parameters }`.
 3. **Receive** `response.function_call_arguments.done` with `call_id`, `name` and `arguments`. Note that `arguments` is a **JSON string**, not an object — parse it, and tolerate a parse failure rather than throwing inside the socket handler.
 4. **Return** the result and ask for the follow-up:
@@ -607,17 +607,10 @@ For long-running tools, return a placeholder immediately (`{"status": "checking"
 
 ## Latency and quality
 
-| Stage | Typical |
-|-------|---------|
-| Token mint (your server → FOTOhub) | 200–600 ms, once per conversation |
-| WebSocket open + `session.updated` | 300–800 ms |
-| Caller stops speaking → first audio out | **~1.4 s** |
-| Tool call round trip | your handler's latency, plus ~400 ms |
+Things that help:
 
-Things that measurably help:
-
-- **Pre-mint on intent, not on page load.** Mint when the user reaches for the mic, so the socket is opening while permission is granted. Do not mint on render — that charges $0.050 for a session nobody used.
-- **Keep `instructions` short and imperative.** "Keep replies under two sentences" measurably shortens time-to-first-word, because the model commits sooner.
+- **Pre-mint on intent, not on page load.** Mint when the user reaches for the mic, so the socket is opening while permission is granted. Do not mint on render — that charges $0.267953 for a session nobody used.
+- **Keep `instructions` short and imperative.** "Keep replies under two sentences" shortens time-to-first-word, because the model commits sooner.
 - **Enable `echoCancellation`.** Without it the assistant's own voice re-enters the mic and VAD interrupts the assistant mid-sentence, on repeat.
 - **Handle barge-in.** It is the difference between a demo and a product.
 
@@ -628,7 +621,7 @@ Things that measurably help:
 The client secret is valid for about **600 seconds** and cannot be renewed. Plan for the boundary rather than discovering it in production:
 
 - Track `expires_at` from the token response and refresh **before** it lapses, not after the socket dies.
-- Refreshing means minting a new session — another **$0.050**. Conversations longer than ten minutes cost $0.050 per session started.
+- Refreshing means minting a new session — another **$0.267953**. Conversations longer than ten minutes cost $0.267953 per session started.
 - The new session starts with no history. If continuity matters, keep the transcript client-side (from the transcript events) and replay a summary as the first `conversation.item.create` on the new socket.
 - If the socket closes unexpectedly, stop the mic and tear down the `AudioContext` before reconnecting. Reusing a half-closed graph produces silent capture that no amount of retrying fixes.
 

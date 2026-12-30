@@ -6,7 +6,7 @@ The Commerce Bridge orchestrates bulk catalog work for every FOTOhub e-commerce 
 - **Queue and fan-out** — one job covers up to 500 products, dispatched at a rate your store's API can absorb
 - **Per-item retries** — a rate-limited or failed product retries independently; one bad SKU never sinks the batch
 - **Cost preflight** — know the USD cost before a job starts, and get a `402` instead of a half-finished run
-- **Preset library** — 63 server-side presets, updated without shipping a plugin release
+- **Preset library** — server-side presets, updated without shipping a plugin release
 - **Signed callbacks** — HMAC-verified webhooks per item and per job
 :::
 
@@ -208,11 +208,11 @@ est = requests.post(f"{BASE}/estimate", headers=HEADERS, json={
     "options": {"num_images": 2},
 }).json()
 
-if not est["sufficient"]:
+if not (est["sufficient"] and est["priced"]):
     raise SystemExit(
-        f"Need ${est['total_usd']} USD, have ${est['available_usd']} USD"
+        f"Need ${est['total_cost_usd']} USD, have ${est['balance_usd']} USD"
     )
-print(f"${est['total_usd']} USD for 120 products")
+print(f"${est['total_cost_usd']} USD for 120 products")
 ```
 
 ```typescript [TypeScript]
@@ -227,9 +227,9 @@ const est = await fetch(`${BASE}/estimate`, {
   }),
 }).then((r) => r.json());
 
-if (!est.sufficient) {
+if (!(est.sufficient && est.priced)) {
   throw new Error(
-    `Need $${est.total_usd} USD, have $${est.available_usd} USD`,
+    `Need $${est.total_cost_usd} USD, have $${est.balance_usd} USD`,
   );
 }
 ```
@@ -252,12 +252,13 @@ resp, _ := http.DefaultClient.Do(req)
 defer resp.Body.Close()
 
 var est struct {
-	TotalUSD         float64 `json:"total_usd"`
-	AvailableUSD     float64 `json:"available_usd"`
+	TotalUSD         float64 `json:"total_cost_usd"`
+	AvailableUSD     float64 `json:"balance_usd"`
 	Sufficient       bool    `json:"sufficient"`
+	Priced           bool    `json:"priced"`
 }
 json.NewDecoder(resp.Body).Decode(&est)
-if !est.Sufficient {
+if !est.Sufficient || !est.Priced {
 	fmt.Printf("need $%.4f, have $%.2f USD\n", est.TotalUSD, est.AvailableUSD)
 }
 ```
@@ -273,12 +274,17 @@ curl -X POST https://apis.fotohub.app/v1/commerce/estimate \
 
 ```json
 {
-  "cost_per_item_usd": 0.1260,
-  "total_usd": 15.1200,
-  "available_usd": 75.0000,
-  "sufficient": true
+  "cost_per_item_usd": 0.063,
+  "total_cost_usd": 7.56,
+  "balance_usd": 75.0,
+  "currency": "USD",
+  "sufficient": true,
+  "priced": true
 }
 ```
+
+`priced: false` means that the kind or model has no price. `sufficient` is then `true` for any balance above zero, so
+start a job only when both are `true`.
 
 ## Submit a job
 
@@ -315,15 +321,10 @@ The bridge builds prompts and descriptions from this. A job with only IDs produc
 ```python [Python]
 job = requests.post(f"{BASE}/jobs", headers=HEADERS, json={
     "connection_id": conn["id"],
-    "kind": "complete_listing",
+    "kind": "image_generate",
     "model": "seedream-5-0-260128",
     "preset_slug": "cosmetics-elegant",
-    "options": {
-        "language": "pl",
-        "tone": "luxury",
-        "num_images": 2,
-        "fields": ["title", "description", "meta_description", "alt_text"],
-    },
+    "options": {"num_images": 2, "aspect_ratio": "1:1"},
     "items": [
         {
             "external_id": "1042",
@@ -339,7 +340,7 @@ job = requests.post(f"{BASE}/jobs", headers=HEADERS, json={
     "idempotency_key": "spring-refresh-2026-07-batch-1",
 }).json()
 
-print(job["job_id"], job["estimated_usd"])
+print(job["job_id"], job["estimated_cost_usd"])
 ```
 
 ```typescript [TypeScript]
@@ -348,14 +349,9 @@ const job = await fetch(`${BASE}/jobs`, {
   headers,
   body: JSON.stringify({
     connection_id: conn.id,
-    kind: "complete_listing",
+    kind: "image_generate",
     preset_slug: "cosmetics-elegant",
-    options: {
-      language: "pl",
-      tone: "luxury",
-      num_images: 2,
-      fields: ["title", "description", "meta_description", "alt_text"],
-    },
+    options: { num_images: 2, aspect_ratio: "1:1" },
     items: products.map((p) => ({
       external_id: String(p.id),
       sku: p.sku,
@@ -385,9 +381,9 @@ type item struct {
 
 payload, _ := json.Marshal(map[string]any{
 	"connection_id":   connID,
-	"kind":            "complete_listing",
+	"kind":            "image_generate",
 	"preset_slug":     "cosmetics-elegant",
-	"options":         map[string]any{"language": "pl", "tone": "luxury"},
+	"options":         map[string]any{"num_images": 2, "aspect_ratio": "1:1"},
 	"items":           []item{{ExternalID: "1042", SKU: "CRM-500-LAV",
 		Context: context{Title: "Krem nawilzajacy", Category: "Pielegnacja"}}},
 	"idempotency_key": "spring-refresh-batch-1",
@@ -427,7 +423,8 @@ curl -X POST https://apis.fotohub.app/v1/commerce/jobs \
   "job_id": "3d9a77e2-1c04-4f6b-9a58-7e1b2c4d8f90",
   "status": "queued",
   "total_items": 1,
-  "estimated_usd": 0.1260
+  "estimated_cost_usd": 0.107181,
+  "currency": "USD"
 }
 ```
 
@@ -436,26 +433,36 @@ If your balance is short, you get `402` **before** anything is charged:
 ```json
 {
   "error": "insufficient_funds",
-  "required_usd": 15.12,
-  "available_usd": 3.50
+  "code": "insufficient_funds",
+  "message": "Insufficient funds: this job needs $7.560000 but the wallet balance is $3.500000. Top up to continue."
 }
 ```
 
 ## Job kinds
 
-| Kind | What it does | Cost per item (USD) | Needs `source_image_url` |
-|------|--------------|------------------|--------------------------|
-| `image_generate` | New product photo from the preset and product context | model cost (2–5.3) | no |
-| `image_edit` | Edit an existing photo with a prompt | model cost | yes |
-| `bg_remove` | Cut out the background | 2 | yes |
-| `bg_replace` | Replace the background with a colour, image or scene | 4 | yes |
-| `upscale` | Increase resolution | 1 | yes |
-| `recolor` | Recolour an object — colourway variants without a reshoot | 3 | yes |
-| `description` | Product copy: title, descriptions, SEO meta | 1 | no |
-| `alt_text` | Accessibility alt text from the image | 1 | yes |
-| `complete_listing` | Images **and** copy **and** alt text in one job | sum of the above | no |
+::: warning Kinds that do not work at the moment
+Items of kind `upscale`, `description`, `alt_text` and `complete_listing` fail, so do not submit them for now. To enlarge a
+photo, call [`POST /stability/fast-upscale`](/api/image-editing#image-studio-stability-ai-tools); for product texts, use
+the [Chat API](/api/chat-llm).
+:::
 
-Image model costs: `seedream-5-0-260128` 2, `dola-seedream-5-0-pro-260628` 3, `gpt-image-2` 2, `nano-banana-pro` 5.3, `nano-banana-fast` 2, `imagen-4-standard` 3, `imagen-4-ultra` 5, `imagen-4-fast` 2. See the [models catalog](/api/models) for capabilities.
+| Kind | What it does | Cost per item | Needs `source_image_url` |
+|------|--------------|---------------|--------------------------|
+| `image_generate` | New product photo from the preset and product context | model price per image | no |
+| `image_edit` | Edit an existing photo with a prompt | $0.023663 per image (`/estimate` still quotes $0.04) | yes |
+| `bg_remove` | Cut out the background | $0.107181 | yes |
+| `bg_replace` | Replace the background with a colour, image or scene | $0.214362 | yes |
+| `upscale` | Not available at the moment, see the note above | — | yes |
+| `recolor` | Not available: the tool behind it is retired. The item fails and nothing is charged. | — | yes |
+| `tryon` | Put the product garment on your model photo (`options.person_image_url`) | $0.064309 per image | yes |
+| `description` | Product copy: title, descriptions, SEO meta. Not available at the moment | — | no |
+| `alt_text` | Accessibility alt text from the image. Not available at the moment | — | yes |
+| `complete_listing` | Images, copy and alt text in one job. Not available at the moment | — | no |
+| `product_shot` | Studio and lifestyle shots from one product photo | quoted by `/estimate`; not enabled on every account | yes |
+
+Prices are the current list prices; `GET /v1/pricing` is authoritative. For `image_generate`, `model` is any public image model ID, for example `seedream-5-0-260128` ($0.0315), `dola-seedream-5-0-pro-260628` ($0.048) or `gpt-image-2` ($0.211). See the [models catalog](/api/models). `product_shot` removes backgrounds on US servers and requires `options.consent_us_processing`.
+
+For colourway variants, call [`POST /v1/images/instruct-edit`](/api/image-editing#instruction-edit-extend-and-variations) with `preset: "recolor"` directly.
 
 ### Options
 
@@ -485,12 +492,13 @@ GET /v1/commerce/jobs
 {
   "id": "3d9a77e2-1c04-4f6b-9a58-7e1b2c4d8f90",
   "status": "processing",
-  "kind": "complete_listing",
+  "kind": "image_generate",
   "total_items": 120,
   "done_items": 47,
   "failed_items": 2,
-  "spent_usd": 5.9220,
-  "estimated_usd": 0.126080
+  "spent_usd": 2.961,
+  "estimated_cost_usd": 7.56,
+  "currency": "USD"
 }
 ```
 
@@ -505,16 +513,14 @@ Item results carry everything you need to write back:
       "sku": "CRM-500-LAV",
       "status": "completed",
       "attempts": 1,
-      "usd_charged": 0.1260,
+      "cost_usd": 0.063,
+      "currency": "USD",
       "error_message": null,
       "result": {
-        "image_urls": ["https://s1.fotohub.app/storage/v1/object/public/photos/..."],
-        "text": {
-          "title": "Krem nawilżający z lawendą, 50 ml",
-          "description": "...",
-          "meta_description": "...",
-          "alt_text": "Słoiczek kremu nawilżającego z lawendą na marmurze"
-        }
+        "image_urls": [
+          "https://s1.fotohub.app/storage/v1/object/public/photos/...",
+          "https://s1.fotohub.app/storage/v1/object/public/photos/..."
+        ]
       }
     }
   ]
@@ -532,7 +538,7 @@ while True:
 
     if job["status"] in ("completed", "completed_with_errors", "failed", "cancelled"):
         break
-    if job["status"] == "awaiting_funds":
+    if job["status"] == "awaiting_credits":
         print("job paused — top up, then call retry-failed")
         break
     time.sleep(5)
@@ -553,7 +559,7 @@ async function waitForJob(jobId: string) {
     onProgress(job.done_items, job.total_items, job.failed_items);
 
     if (terminal.includes(job.status)) return job;
-    if (job.status === "awaiting_funds") return job;
+    if (job.status === "awaiting_credits") return job;
     await new Promise((r) => setTimeout(r, 5000));
   }
 }
@@ -606,7 +612,7 @@ curl "https://apis.fotohub.app/v1/commerce/jobs/3d9a77e2/items?status=failed" \
                       ▼
                 ┌────────────┐        wallet funds run out
                 │ processing │──────────────────────────▶┌──────────────────┐
-                └─────┬──────┘                           │ awaiting_funds │
+                └─────┬──────┘                           │ awaiting_credits │
                       │                                  └────────┬─────────┘
    all items resolved │                                  top up,  │
                       ▼                                  then     │
@@ -616,11 +622,11 @@ completed  completed_with_errors   failed   cancelled ◀───────�
            (some items failed)   (all failed)
 ```
 
-`awaiting_funds` is deliberate: rather than charging item by item until the balance dies mid-catalog, the worker parks the batch and cancels the not-yet-started items. Top up, call `retry-failed`, and those items are revived along with the failed ones.
+`awaiting_credits` is deliberate: rather than charging item by item until the balance dies mid-catalog, the worker parks the batch and cancels the not-yet-started items. Top up, call `retry-failed`, and those items are revived along with the failed ones.
 
 | Operation | Endpoint | Notes |
 |-----------|----------|-------|
-| Retry failed only | `POST /v1/commerce/jobs/{id}/retry-failed` | Returns `{requeued}`. Also revives cancelled siblings of an `awaiting_funds` job. `attempts` is preserved for audit. |
+| Retry failed only | `POST /v1/commerce/jobs/{id}/retry-failed` | Returns `{requeued}`. Also revives cancelled siblings of an `awaiting_credits` job. `attempts` is preserved for audit. |
 | Cancel | `POST /v1/commerce/jobs/{id}/cancel` | Cancels the job and its pending items. Already-completed items keep their results. |
 
 ::: warning Retry failed, not everything
@@ -636,15 +642,17 @@ POST /v1/commerce/presets
 
 Presets compose along orthogonal axes rather than being a flat list of prompt strings, so a merchant can recombine looks instead of picking one canned result. Every preset ships with a Polish name (`name_pl`) alongside the English one.
 
-| Category | Count | Purpose |
-|----------|-------|---------|
-| `bundle` | 8 | One-click starting points per vertical — references a background, lighting and composition plus a prompt template |
-| `background` | 14 | Surface or backdrop |
-| `scene` | 12 | Context and setting, including seasonal |
-| `lighting` | 8 | Light quality and direction |
-| `composition` | 9 | Angle and framing |
-| `channel` | 6 | Marketplace and social output profiles |
-| `description_tone` | 6 | Brand voice for copy, with per-language system prompts |
+| Category | Purpose |
+|----------|---------|
+| `bundle` | One-click starting points per vertical: a background, lighting and composition plus a prompt template |
+| `background` | Surface or backdrop |
+| `scene` | Context and setting, including seasonal |
+| `lighting` | Light quality and direction |
+| `composition` | Angle and framing |
+| `channel` | Marketplace and social output profiles |
+| `description_tone` | Brand voice for copy |
+
+The live list is `GET /v1/commerce/presets`; it can also include `vertical` and `product_shot` presets. The system slugs:
 
 **Bundles:** `fashion-studio`, `electronics-clean`, `food-appetizing`, `jewelry-luxury`, `furniture-lifestyle`, `cosmetics-elegant`, `sports-dynamic`, `toys-playful`
 
@@ -678,7 +686,7 @@ Set `callback_url` on the connection and the bridge posts events as work complet
 | `commerce.item.completed` | An item finished (may batch several items) |
 | `commerce.job.completed` | All items resolved |
 | `commerce.job.failed` | The job failed outright |
-| `commerce.job.awaiting_funds` | The batch was parked for lack of funds |
+| `commerce.job.awaiting_credits` | The batch was parked for lack of funds |
 
 Each request carries `X-FotoHub-Signature`: the HMAC-SHA256 of the **raw** request body, hex-encoded, keyed by your `callback_secret`. Compute it over the bytes you received, before any JSON parsing or re-serialisation.
 
@@ -795,7 +803,7 @@ Pass `idempotency_key` on submit. Replaying the same key for the same connection
 |--------|---------|-----------|
 | `400` | Malformed body or item count outside 1–500 | Fix the request |
 | `401` | Missing, invalid or revoked API key | Re-check the key in the console |
-| `402` | Insufficient wallet balance (`required_usd`, `available_usd` included) | Top up, then resubmit |
+| `402` | Insufficient wallet balance | Top up, then resubmit |
 | `404` | Job or connection not found, or not yours | Verify the ID belongs to this key |
 | `409` | Operation invalid for the current state, e.g. retrying a cancelled job | Create a new job |
 | `429` | Too many requests | Back off, honour `Retry-After` |
@@ -804,8 +812,8 @@ Pass `idempotency_key` on submit. Replaying the same key for the same connection
 ```json
 {
   "error": "insufficient_funds",
-  "required_usd": 15.12,
-  "available_usd": 3.50
+  "code": "insufficient_funds",
+  "message": "Insufficient funds: this job needs $7.560000 but the wallet balance is $3.500000. Top up to continue."
 }
 ```
 
@@ -826,8 +834,8 @@ def run_batch(connection_id, products, preset="fashion-studio"):
     est = requests.post(f"{BASE}/estimate", headers=HEADERS, json={
         "kind": "image_generate", "num_items": len(products),
     }).json()
-    if not est["sufficient"]:
-        raise RuntimeError(f"need ${est['total_usd']} USD")
+    if not (est["sufficient"] and est["priced"]):
+        raise RuntimeError(f"need ${est['total_cost_usd']} USD")
 
     job = requests.post(f"{BASE}/jobs", headers=HEADERS, json={
         "connection_id": connection_id,
@@ -847,7 +855,7 @@ def run_batch(connection_id, products, preset="fashion-studio"):
 
     while True:
         state = requests.get(f"{BASE}/jobs/{job['job_id']}", headers=HEADERS).json()
-        if state["status"] in TERMINAL or state["status"] == "awaiting_funds":
+        if state["status"] in TERMINAL or state["status"] == "awaiting_credits":
             break
         time.sleep(5)
 
@@ -877,7 +885,7 @@ export async function runBatch(connectionId: string, products: Product[]) {
     kind: "image_generate",
     num_items: products.length,
   });
-  if (!est.sufficient) throw new Error(`need $${est.total_usd} USD`);
+  if (!(est.sufficient && est.priced)) throw new Error(`need $${est.total_cost_usd} USD`);
 
   const { job_id } = await post("/jobs", {
     connection_id: connectionId,
@@ -895,7 +903,7 @@ export async function runBatch(connectionId: string, products: Product[]) {
   do {
     await new Promise((r) => setTimeout(r, 5000));
     state = await get(`/jobs/${job_id}`);
-  } while (!TERMINAL.includes(state.status) && state.status !== "awaiting_funds");
+  } while (!TERMINAL.includes(state.status) && state.status !== "awaiting_credits");
 
   const { items } = await get(`/jobs/${job_id}/items?status=completed&limit=500`);
   for (const item of items) await saveDraft(item.external_id, item.result);

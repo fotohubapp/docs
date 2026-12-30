@@ -2,10 +2,6 @@
 
 Receive real-time HTTP notifications when async operations complete -- video generation, music generation, batch processing, and more. Instead of polling for job status, register a URL and receive notifications the moment a result is ready.
 
-::: info Availability
-Webhooks are available on **Startup** tier and above. Free and Developer plans can poll job status via the `/v1/jobs/:id` endpoint instead.
-:::
-
 ## Use Cases
 
 - **Async generation pipelines** -- Get notified when video or music generation completes, then download and process the result automatically.
@@ -33,7 +29,7 @@ curl https://apis.fotohub.app/v1/console/webhooks/events
 
 `POST /v1/console/webhooks` rejects any event that is not in this catalog with `400` (`Invalid events: ... See GET /v1/console/webhooks/events for the catalog.`), and so does `PATCH` when it *adds* such a name. A `PATCH` on a webhook that already stores a retired name keeps that name, so an old row can still be edited. Only events that something actually delivers are subscribable, so a subscription is never accepted and then silently never called.
 
-Catalog version `2026-12-19` -- 53 subscribable events:
+Catalog version `2026-12-19` :
 
 | Event | Category | Description |
 |-------|----------|-------------|
@@ -124,6 +120,7 @@ The wallet, per-request billing and top-ups moved to USD on 2026-08-05.
 ## Event Payload Examples
 
 All webhook deliveries use the same envelope: `{ "event", "timestamp", "data", "attempt" }`.
+Some events (compute `job.*` events, for example) also carry an `event_id`, and test deliveries carry `"test": true`.
 `event` is the event type, `timestamp` is an ISO-8601 string, `attempt` is the
 1-based delivery attempt, and `data` carries the event-specific fields.
 
@@ -143,7 +140,7 @@ generation has neither:
   "attempt": 1,
   "data": {
     "type": "video",
-    "model": "veo-2.0-generate-001",
+    "model": "seedance-2-0-mini",
     "duration": 5,
     "cost_usd": 0.45
   }
@@ -165,7 +162,7 @@ any charge:
   "attempt": 1,
   "data": {
     "type": "video",
-    "model": "veo-2.0-generate-001",
+    "model": "seedance-2-0-mini",
     "error": "The prompt was rejected by the safety filter.",
     "refunded": true
   }
@@ -185,7 +182,7 @@ that preceded it:
   "attempt": 1,
   "data": {
     "type": "video",
-    "model": "veo-2.0-generate-001",
+    "model": "seedance-2-0-mini",
     "cost_usd": 0.45,
     "job_id": "vj_xyz"
   }
@@ -230,7 +227,7 @@ charge was returned:
   "timestamp": "2026-07-17T10:45:00Z",
   "attempt": 1,
   "data": {
-    "operation": "generate_video:kling-v3",
+    "operation": "generate_video:seedance-2-0-mini",
     "amount_usd": 1.47,
     "balance_usd": 8.53,
     "currency": "USD"
@@ -248,7 +245,7 @@ The `402` case, fired the moment a request is refused for lack of funds:
   "timestamp": "2026-07-17T10:46:00Z",
   "attempt": 1,
   "data": {
-    "operation": "generate_video:kling-v3",
+    "operation": "generate_video:seedance-2-0-mini",
     "required_usd": 1.47,
     "balance_usd": 0.02
   }
@@ -263,7 +260,7 @@ The `402` case, fired the moment a request is refused for lack of funds:
   "timestamp": "2026-07-17T10:47:00Z",
   "attempt": 1,
   "data": {
-    "operation": "generate_video:kling-v3",
+    "operation": "generate_video:seedance-2-0-mini",
     "amount_usd": 1.47,
     "reason": "generation_failed"
   }
@@ -281,16 +278,16 @@ balance -- always FOTOhub's error, not the customer's:
   "timestamp": "2026-07-17T10:48:00Z",
   "attempt": 1,
   "data": {
-    "operation": "generate_video:kling-v3",
+    "operation": "generate_video:seedance-2-0-mini",
     "unfunded_usd": 0.31
   }
 }
 ```
 
 ::: tip Idempotency
-The envelope has no delivery id. Deduplicate on the event-specific identifier in
-`data` (`job_id` where present) combined with `event` and `timestamp`, and check
-`attempt > 1` to spot a retry of a request you may already have processed.
+When the event has an `event_id` (also sent as the `X-FotoHub-Delivery` header),
+deduplicate on it. Otherwise combine `event` with the identifier in `data` (`job_id`
+where present); `timestamp` changes on each retry, so check `attempt > 1` as well.
 :::
 
 ## Security: Signature Verification
@@ -303,6 +300,8 @@ Every webhook delivery includes an `X-FotoHub-Signature` header containing an HM
 |--------|-------------|
 | `X-FotoHub-Signature` | HMAC-SHA256 hex digest of the raw request body. **No `sha256=` prefix.** |
 | `X-FotoHub-Event` | The event type (e.g., `generation.completed`) |
+| `X-FotoHub-Delivery` | The event id, only for events that have one |
+| `X-FotoHub-Test` | `1` on test deliveries |
 
 The signature is computed over the raw body only — the timestamp is inside the
 JSON payload, not concatenated into the signed string. Compare against a plain
@@ -488,7 +487,7 @@ endpoint silently loses events instead of accumulating a backlog.
 
 - **Respond quickly** -- Return a 200 status within 5 seconds. Process the event asynchronously after acknowledging receipt.
 - **Use a queue** -- For heavy processing, push events to a message queue (Redis, SQS, RabbitMQ) and process them separately.
-- **Handle duplicates** -- Retries repeat the whole delivery, so your endpoint may see the same event more than once. There is no event id to key on: build your own from `event` + `timestamp` + a subject id inside `data`, and treat `attempt > 1` as a possible repeat.
+- **Handle duplicates** -- Retries repeat the whole delivery, so your endpoint may see the same event more than once. Key on `event_id` when present, otherwise on `event` plus a subject id inside `data`, and treat `attempt > 1` as a possible repeat.
 - **HTTPS only** -- Webhook URLs must use HTTPS. Plain HTTP is rejected.
 - **No private IPs** -- URLs cannot point to localhost, 10.x, 172.16-31.x, or 192.168.x ranges.
 
@@ -943,7 +942,9 @@ import { FotoHub } from "fotohub";
 const client = new FotoHub({ apiKey: "fh_live_your_api_key" });
 
 const result = await client.testWebhook("wh_abc123");
-console.log(`Fired: ${result.success} - ${result.message}`);
+// The 1.10.0 types do not list `message`; the API returns it.
+const { message } = result as unknown as { message: string };
+console.log(`Fired: ${result.success} - ${message}`);
 ```
 
 ```go [Go]
@@ -1056,7 +1057,9 @@ import { FotoHub } from "fotohub";
 
 const client = new FotoHub({ apiKey: "fh_live_your_api_key" });
 
-const logs = await client.getWebhookLogs("wh_abc123");
+// The 1.10.0 types use other field names than the API returns.
+type Log = { event: string; success: boolean; response_status: number; response_body?: string; attempted_at: string };
+const logs = (await client.getWebhookLogs("wh_abc123")) as unknown as Log[];
 for (const log of logs.slice(0, 10)) {
   const status = log.success ? "OK" : "FAILED";
   console.log(`[${status}] ${log.event} -> HTTP ${log.response_status} at ${log.attempted_at}`);
@@ -1142,8 +1145,7 @@ curl https://apis.fotohub.app/v1/console/webhooks/wh_abc123/logs \
 ```
 
 The columns are `event` / `response_status` / `attempted_at` — not
-`event_type` / `status_code` / `created_at`. There is no `response_time_ms`
-and no `event_id`.
+`event_type` / `status_code` / `created_at`. There is no `response_time_ms` column.
 
 ## Webhook Handler Examples
 
@@ -1184,8 +1186,7 @@ def verify_signature(payload: bytes, signature: str) -> bool:
 def is_duplicate(dedup_key: str) -> bool:
     """Check if we already processed this event (idempotency).
 
-    FOTOhub sends no delivery/event id, so build the key yourself from the
-    envelope: event + timestamp + whatever identifies the subject.
+    Use event_id when present, otherwise event + whatever identifies the subject.
     """
     key = f"webhook:processed:{dedup_key}"
     if r.exists(key):
@@ -1312,7 +1313,7 @@ app.post("/webhook/fotohub", async (req, res) => {
   // 2. Parse event
   const event: WebhookEvent = JSON.parse(req.body.toString());
 
-  // 3. Idempotency check -- no delivery id is sent, so derive a key
+  // 3. Idempotency check
   const dedupKey = `${event.event}:${event.timestamp}:${event.data.job_id ?? ""}`;
   if (await isDuplicate(dedupKey)) {
     return res.status(200).json({ received: true, duplicate: true });
@@ -1436,7 +1437,7 @@ func webhookHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 4. Idempotency check -- no delivery id is sent, so derive a key
+	// 4. Idempotency check
 	dedupKey := fmt.Sprintf("%s:%s:%v", event.Event, event.Timestamp, event.Data["job_id"])
 	if isDuplicate(dedupKey) {
 		w.Header().Set("Content-Type", "application/json")
@@ -1476,7 +1477,7 @@ func main() {
 # Test your webhook handler locally with a simulated delivery
 
 # 1. Generate a test signature
-PAYLOAD='{"event":"generation.completed","timestamp":"2026-07-17T12:00:00Z","attempt":1,"data":{"type":"video","model":"veo-2.0-generate-001","duration":5,"cost_usd":0.45}}'
+PAYLOAD='{"event":"generation.completed","timestamp":"2026-07-17T12:00:00Z","attempt":1,"data":{"type":"video","model":"seedance-2-0-mini","duration":5,"cost_usd":0.45}}'
 SECRET="your_webhook_secret_here"
 SIGNATURE="$(echo -n "$PAYLOAD" | openssl dgst -sha256 -hmac "$SECRET" | awk '{print $2}')"
 
@@ -1500,9 +1501,9 @@ curl -X POST http://localhost:3000/webhook/fotohub \
 |---------|----------|
 | Signature mismatch | Ensure you verify against the raw request body bytes, not a parsed/re-serialized JSON string. |
 | Timeout errors | Return 200 immediately and process asynchronously. Do not perform heavy work before responding. |
-| Webhook disabled | Check delivery logs for the error pattern. Fix your endpoint, then re-enable in the console. |
+| No deliveries | Check that the webhook is `active` and read its delivery logs. FOTOhub never disables a webhook by itself. |
 | Missing events | Verify the webhook subscribes to the correct event types. Check the `events` array against `GET /v1/console/webhooks/events`. |
-| Duplicate events | There is no event `id`. Dedupe on `event` + `timestamp` + a subject id from `data`, and treat `attempt > 1` as a retry of something you may already have. |
+| Duplicate events | Dedupe on `event_id` when present, otherwise on `event` plus a subject id from `data`; treat `attempt > 1` as a retry. |
 | Wrong event format | Use `express.raw()` or `request.data` to get raw bytes before parsing. |
 
 ### Delivery Log Analysis
@@ -1530,7 +1531,8 @@ import { FotoHub } from "fotohub";
 const client = new FotoHub({ apiKey: "fh_live_your_api_key" });
 
 // The endpoint has no filters -- fetch the last 50 and filter locally
-const logs = await client.getWebhookLogs("wh_abc123");
+type Log = { event: string; success: boolean; response_status: number; response_body?: string; attempted_at: string };
+const logs = (await client.getWebhookLogs("wh_abc123")) as unknown as Log[];
 for (const log of logs.filter((l) => !l.success)) {
   console.log(`[FAILED] ${log.event} at ${log.attempted_at}`);
   console.log(`  HTTP ${log.response_status}`);
@@ -1645,12 +1647,10 @@ Pass the resulting array as `events` when you create the webhook. Anything that 
 | Constraint | Value |
 |------------|-------|
 | Maximum webhooks per account | 10 |
-| Request timeout | Not enforced by the delivery worker -- there is no server-side cutoff on how long it waits for your response. Respond within a few seconds anyway (see [Best Practices](#best-practices-for-reliability) above); a slow endpoint delays the next retry attempt and looks identical to a hung one from the console. |
+| Request timeout | 10 seconds per attempt |
 | Maximum attempts | 3 (initial + 2 retries, at 1s then 2s) |
 | Auto-disable | None -- see [Failures Never Disable Your Webhook](#failures-never-disable-your-webhook) above. There is no failure counter and no threshold. |
-| Minimum plan | Startup |
 | URL scheme | HTTPS only |
-| Payload size | Not enforced by the delivery worker -- a generation's `data` payload is normally well under a few KB. |
 | Custom headers per webhook | 10 |
 | Event types per webhook | Unlimited, from the [Available Events](#available-events) allow-list above |
 

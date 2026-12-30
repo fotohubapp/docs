@@ -4,9 +4,8 @@ Extract structured information from images using AI-powered analysis. Detect obj
 
 | | |
 |---|---|
-| **Features** | 6 analysis types: labels, faces, nsfw, ocr, colors, objects |
-| **Cost** | $0.003 per analysis ($0.0161 from the wallet once credits are exhausted) |
-| **Latency** | 2-8 seconds depending on features selected |
+| **Features** | labels, objects, faces, nsfw, ocr, colors, landmarks, logos |
+| **Cost** | $0.003 per analysis, from your USD wallet |
 
 ---
 
@@ -19,21 +18,17 @@ POST /v1/ai/analyze/image
 ```
 
 **Authentication:** API Key (Bearer token)  
-**Billing:** $0.003 per request (flat rate regardless of features selected)
+**Billing:** $0.003 per request, however many features you select
 
 ### Request Body Parameters
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `image_url` | string | Yes | -- | URL of the image to analyze. Must be publicly accessible or a FOTOhub storage URL. Supports JPEG, PNG, WebP, and GIF (first frame). Maximum file size: 20MB. |
-| `features` | string[] | No | `["labels", "objects"]` | Array of analysis features to run. Options: `"labels"`, `"objects"`, `"faces"`, `"nsfw"`, `"ocr"`, `"colors"`, `"landmarks"`, `"logos"`. `"text"` is an alias for `"ocr"` and `"safe_search"` for `"nsfw"`. Multiple features can be combined in a single request. An unrecognised name returns `400` — it is not ignored. |
-| `language` | string | No | `"en"` | Language hint passed to the provider. It biases OCR toward the expected script; label names are always returned in English. Send `"auto"` to omit the hint entirely. |
-| `max_labels` | integer | No | `50` | Maximum number of labels to return when using the labels feature. Range: 1-50. Labels are returned in descending confidence order. |
-| `min_confidence` | number | No | `0` | Minimum confidence threshold (0.0-1.0), applied to `labels`, `objects` and `faces`. `nsfw` and `ocr` carry no numeric score, so the threshold does not apply to them. Default `0` returns everything the provider found. |
-
-::: tip Fixed Cost
-Image analysis costs a flat **$0.003** per request ($0.0161 billed from your USD wallet once included credits are exhausted), regardless of how many features you select. Requesting every feature in a single call is therefore cheaper than making one call per feature.
-:::
+| `image_url` | string | Yes | | Public `https` URL of the image (JPEG, PNG, WebP, GIF first frame) |
+| `features` | string[] | No | `["labels", "objects"]` | `labels`, `objects`, `faces`, `nsfw`, `ocr`, `colors`, `landmarks`, `logos`. `text` means `ocr`, `safe_search` means `nsfw`. An unknown name is a `400` |
+| `language` | string | No | `"en"` | Language hint for OCR |
+| `max_labels` | integer | No | `50` | Maximum number of labels (1-50) |
+| `min_confidence` | number | No | `0` | Threshold 0.0-1.0 for `labels`, `objects`, `faces` |
 
 ---
 
@@ -55,14 +50,9 @@ objects.
 
 ```json
 {
-  "usd_charged": 0.003,
-    "balance_usd": 49.997,
-  "billing": {
-    "method": "wallet",
-    "usd_charged": 0.003,
-    "balance_usd": 49.997,
-    "usd_charged": 0
-  },
+  "cost_usd": 0.003,
+  "currency": "USD",
+  "billing": { "method": "wallet", "cost_usd": 0.003, "balance_usd": 49.997, "currency": "USD" },
   "image_url": "https://s1.fotohub.app/storage/v1/object/public/uploads/photo.jpg",
   "features_analyzed": ["labels", "faces", "nsfw", "ocr", "colors", "objects"],
   "auto_tags": ["outdoor", "mountain", "landscape", "person", "backpack"],
@@ -201,7 +191,7 @@ import requests
 response = requests.post(
     "https://apis.fotohub.app/v1/ai/analyze/image",
     headers={
-        "Authorization": "Bearer fh_live_your_api_key",
+        "Authorization": "Bearer YOUR_API_KEY",
         "Content-Type": "application/json"
     },
     json={
@@ -214,7 +204,7 @@ response = requests.post(
 )
 
 data = response.json()
-print(f"USD charged: {data['billing']['usd_charged']}")
+print(f"USD charged: {data['cost_usd']}")
 
 # Access labels
 for label in data["labels"]:
@@ -239,7 +229,7 @@ for color in data["colors"]["dominant"]:
 const response = await fetch("https://apis.fotohub.app/v1/ai/analyze/image", {
   method: "POST",
   headers: {
-    "Authorization": "Bearer fh_live_your_api_key",
+    "Authorization": "Bearer YOUR_API_KEY",
     "Content-Type": "application/json"
   },
   body: JSON.stringify({
@@ -252,7 +242,7 @@ const response = await fetch("https://apis.fotohub.app/v1/ai/analyze/image", {
 });
 
 const data = await response.json();
-console.log(`USD charged: ${data.usd_charged}`);
+console.log(`USD charged: ${data.cost_usd}`);
 
 // Access labels
 for (const label of data.labels) {
@@ -279,7 +269,7 @@ for (const color of data.colors.dominant) {
 
 ```bash [cURL]
 curl -X POST "https://apis.fotohub.app/v1/ai/analyze/image" \
-  -H "Authorization: Bearer fh_live_your_api_key" \
+  -H "Authorization: Bearer YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "image_url": "https://s1.fotohub.app/storage/v1/object/public/uploads/photo.jpg",
@@ -304,7 +294,7 @@ def check_content_safety(image_url: str) -> bool:
     response = requests.post(
         "https://apis.fotohub.app/v1/ai/analyze/image",
         headers={
-            "Authorization": "Bearer fh_live_your_api_key",
+            "Authorization": "Bearer YOUR_API_KEY",
             "Content-Type": "application/json"
         },
         json={
@@ -328,7 +318,7 @@ async function checkContentSafety(imageUrl: string): Promise<boolean> {
   const response = await fetch("https://apis.fotohub.app/v1/ai/analyze/image", {
     method: "POST",
     headers: {
-      "Authorization": "Bearer fh_live_your_api_key",
+      "Authorization": "Bearer YOUR_API_KEY",
       "Content-Type": "application/json"
     },
     body: JSON.stringify({
@@ -349,7 +339,7 @@ console.log(isSafe ? "Image approved" : "Image rejected");
 ```bash [cURL]
 # Quick NSFW check - minimal request
 curl -X POST "https://apis.fotohub.app/v1/ai/analyze/image" \
-  -H "Authorization: Bearer fh_live_your_api_key" \
+  -H "Authorization: Bearer YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "image_url": "https://example.com/user-upload.jpg",
@@ -369,7 +359,7 @@ import requests
 response = requests.post(
     "https://apis.fotohub.app/v1/ai/analyze/image",
     headers={
-        "Authorization": "Bearer fh_live_your_api_key",
+        "Authorization": "Bearer YOUR_API_KEY",
         "Content-Type": "application/json"
     },
     json={
@@ -394,7 +384,7 @@ for block in data["ocr"]["blocks"]:
 const response = await fetch("https://apis.fotohub.app/v1/ai/analyze/image", {
   method: "POST",
   headers: {
-    "Authorization": "Bearer fh_live_your_api_key",
+    "Authorization": "Bearer YOUR_API_KEY",
     "Content-Type": "application/json"
   },
   body: JSON.stringify({
@@ -417,7 +407,7 @@ for (const block of data.ocr.blocks) {
 
 ```bash [cURL]
 curl -X POST "https://apis.fotohub.app/v1/ai/analyze/image" \
-  -H "Authorization: Bearer fh_live_your_api_key" \
+  -H "Authorization: Bearer YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "image_url": "https://example.com/receipt.jpg",
@@ -431,7 +421,7 @@ curl -X POST "https://apis.fotohub.app/v1/ai/analyze/image" \
 
 ## Prompt Enhancement
 
-Enhance short or vague image generation prompts into detailed, high-quality descriptions. The AI expands your prompt with relevant details about composition, lighting, style, and technical aspects to produce better generation results.
+Turn a short image prompt into a detailed one.
 
 ### Endpoint
 
@@ -439,34 +429,21 @@ Enhance short or vague image generation prompts into detailed, high-quality desc
 POST /v1/ai/enhance-prompt
 ```
 
-**Authentication:** API Key (Bearer token)  
-**Billing:** $0.003 per request
+**Billing:** $0.0025 per request
 
-### Request Body Parameters
-
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| `prompt` | string | Yes | -- | The original prompt to enhance. Can be a few words or a sentence. The AI will expand it with relevant creative details while preserving your intent. |
-| `style` | string | No | -- | Optional style direction to guide enhancement. Examples: `"photorealistic"`, `"cinematic"`, `"anime"`, `"oil-painting"`, `"3d-render"`, `"watercolor"`, `"minimalist"`, `"fantasy-art"`. When omitted, the AI infers the best style from context. |
-| `target_model` | string | No | -- | Optional model ID that the enhanced prompt will be used with. The AI optimizes the prompt structure for the target model's strengths (e.g., more detailed for FLUX, more structured for Imagen). |
-| `length` | string | No | `"medium"` | Target length of the enhanced prompt. `"short"` (1-2 sentences), `"medium"` (3-4 sentences), `"long"` (5-8 sentences with extensive detail). |
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `prompt` | string | required | The prompt to expand |
+| `style` | string | `photographic` | A style direction such as `cinematic` or `artistic` |
 
 ### Response
 
 ```json
 {
-  "usd_charged": 0.003,
-    "balance_usd": 49.997,
-  "billing": {
-    "method": "wallet",
-    "usd_charged": 0.003,
-    "balance_usd": 49.997,
-    "usd_charged": 0,
-  },
-  "original_prompt": "a cat on a roof",
-  "enhanced_prompt": "A sleek tabby cat perched on the edge of a terracotta rooftop at golden hour, silhouetted against a warm sunset sky with streaks of orange and purple. The cat gazes into the distance with alert, luminous eyes. Shallow depth of field with the background city skyline softly blurred. Shot from a low angle, cinematic composition with natural warm lighting.",
-  "style_applied": "cinematic",
-  "enhancements_added": ["composition", "lighting", "atmosphere", "camera_angle", "depth_of_field"]
+  "cost_usd": 0.0025,
+  "currency": "USD",
+  "billing": { "method": "wallet", "cost_usd": 0.0025, "balance_usd": 49.99, "currency": "USD" },
+  "enhanced_prompt": "A tabby cat on a terracotta roof at golden hour, warm side light, shallow depth of field"
 }
 ```
 
@@ -475,96 +452,22 @@ POST /v1/ai/enhance-prompt
 ::: code-group
 
 ```python [Python]
-import requests
+from fotohub import FotoHub
 
-# Enhance a simple prompt before generation
-response = requests.post(
-    "https://apis.fotohub.app/v1/ai/enhance-prompt",
-    headers={
-        "Authorization": "Bearer fh_live_your_api_key",
-        "Content-Type": "application/json"
-    },
-    json={
-        "prompt": "a cat on a roof",
-        "style": "cinematic",
-        "length": "medium"
-    }
-)
+client = FotoHub(api_key="YOUR_API_KEY")
 
-data = response.json()
-enhanced = data["enhanced_prompt"]
-print(f"Enhanced: {enhanced}")
-
-# Now use the enhanced prompt for image generation
-gen_response = requests.post(
-    "https://apis.fotohub.app/v1/ai/generate/image",
-    headers={
-        "Authorization": "Bearer fh_live_your_api_key",
-        "Content-Type": "application/json"
-    },
-    json={
-        "prompt": enhanced,
-        "model": "imagen-4-standard",
-        "aspect_ratio": "16:9"
-    }
-)
-
-gen_data = gen_response.json()
-print(f"Image: {gen_data['images'][0]}")
-```
-
-```typescript [TypeScript]
-// Enhance a simple prompt before generation
-const enhanceResponse = await fetch("https://apis.fotohub.app/v1/ai/enhance-prompt", {
-  method: "POST",
-  headers: {
-    "Authorization": "Bearer fh_live_your_api_key",
-    "Content-Type": "application/json"
-  },
-  body: JSON.stringify({
-    prompt: "a cat on a roof",
-    style: "cinematic",
-    length: "medium"
-  })
-});
-
-const enhanceData = await enhanceResponse.json();
-const enhanced = enhanceData.enhanced_prompt;
-console.log(`Enhanced: ${enhanced}`);
-
-// Now use the enhanced prompt for image generation
-const genResponse = await fetch("https://apis.fotohub.app/v1/ai/generate/image", {
-  method: "POST",
-  headers: {
-    "Authorization": "Bearer fh_live_your_api_key",
-    "Content-Type": "application/json"
-  },
-  body: JSON.stringify({
-    prompt: enhanced,
-    model: "imagen-4-standard",
-    aspect_ratio: "16:9"
-  })
-});
-
-const genData = await genResponse.json();
-console.log(`Image: ${genData.images[0]}`);
+enhanced = client.enhance_prompt("a cat on a roof", style="cinematic")
+image = client.generate_image(prompt=enhanced, model="seedream-5-0-260128")
+print(image["images"][0]["url"])
 ```
 
 ```bash [cURL]
 curl -X POST "https://apis.fotohub.app/v1/ai/enhance-prompt" \
-  -H "Authorization: Bearer fh_live_your_api_key" \
+  -H "Authorization: Bearer $FOTOHUB_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{
-    "prompt": "a cat on a roof",
-    "style": "cinematic",
-    "length": "medium"
-  }'
+  -d '{"prompt": "a cat on a roof", "style": "cinematic"}'
 ```
 
-:::
-
-::: tip Combine with Generation
-For a streamlined workflow, you can skip the separate enhance call and pass `enhance_prompt: true` directly in your image generation request. The API will automatically enhance the prompt before generating. This adds 1 extra credit to the generation cost.
 :::
 
 ---
@@ -585,17 +488,14 @@ recognised feature name. Nothing is charged: validation runs before billing.
 
 ### 402 — Insufficient Funds
 
-Credits are exhausted and the wallet cannot cover the charge.
+The wallet cannot cover the charge. Nothing runs.
 
 ### 424 — Analysis Failed
 
 The image could not be analysed — most often because `image_url` is not
-publicly reachable, is not a supported image type, or exceeds the 20 MB limit.
-The credit is refunded automatically and the body says so:
+publicly reachable or is not a supported image type.
+The charge is refunded automatically.
 
-```json
-{ "detail": "Google Vision API Error: Image not found or forbidden (no credits were charged for this request)" }
-```
 
 ### 429 — Rate Limit Exceeded
 
@@ -639,13 +539,10 @@ Use the `faces` feature to detect face positions before cropping or resizing ima
 
 ## Pricing
 
-| Operation | Credits | Wallet price |
-|-----------|---------|--------------|
-| Image analysis (any combination of features) | 1 | $0.0161 |
-| Prompt enhancement | 1 | $0.0001 |
-
-The wallet price applies only once your included credits are exhausted; while credits cover the
-request, `billing.usd_charged` is `0`.
+| Operation | USD |
+|-----------|----:|
+| Image analysis (any combination of features) | 0.003 |
+| Prompt enhancement | 0.0025 |
 
 ::: tip Batch Analysis
 For analysing multiple images, send them as separate parallel requests rather than sequentially — but stay under 60 requests per minute, or the 61st gets a `429`. There is no idempotency-key support on this endpoint, so a blind retry of a request that already succeeded is charged again; retry only on `4xx`/`5xx`, where a failed analysis is refunded automatically.

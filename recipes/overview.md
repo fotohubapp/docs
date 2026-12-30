@@ -1,95 +1,24 @@
 # Multimodal Automation Recipes & Production Blueprints
 
-End-to-end production blueprints combining multiple FOTOhub neural engines, physical simulation, document intelligence, and cloud compute into automated creative pipelines, enterprise batch processors, and generative workflows.
-
-Every recipe unifies multi-modal perception, computer vision tracking, audio synthesis, 3D mesh reconstruction, and LLM reasoning into reproducible, fault-tolerant pipelines backed by FOTOhub's distributed GPU clusters and air-gapped Firecracker compute microVMs.
+Recipes that combine several FOTOhub API calls into one pipeline. Paid calls are billed to your account: see [Billing](/api/billing) and [`GET /v1/pricing`](https://apis.fotohub.app/v1/pricing).
 
 ---
 
 ## Executive Recipe Matrix
 
-Explore all 11 production blueprints across media automation, creative brand studios, enterprise 3D, and e-commerce pipelines. All operations bill against your **prepaid USD wallet balance** (`wallet.available_usd`) at transparent 1:1 pass-through rates with zero synthetic credits or currency conversions.
-
-| # | Blueprint | Category | Complexity | Pipeline Modalities | Typical Runtime | Unit Cost (USD) | Target Output Deliverables |
-|:--|:---|:---|:---:|:---|:---:|:---:|:---|
-| **01** | **[Video to Viral Shorts](./video-to-shorts.md)** | Media & Video | ⭐⭐⭐⭐ Advanced | Video → Audio → Text → Video | 45s – 180s | **$0.15 – $0.25** / short | 9:16 Shorts with dynamic karaoke captions, active speaker tracking, B-roll & -14 LUFS |
-| **02** | **[Podcast to Viral Clips](./podcast-to-clips.md)** | Media & Video | ⭐⭐⭐⭐ Advanced | Video → Audio → Text → Video | 60s – 120s | **$0.75** / job ($0.15 / clip) | Multi-speaker stacked/pip 9:16 shorts with automated multicam switching & -14 LUFS mastering |
-| **03** | **[Automated UGC Video Ads](./ugc-video-campaigns.md)** | Media & Video | ⭐⭐⭐⭐ Advanced | URL / SKU → Script → Video | 30s – 90s | **$1.75** / 30s ad | High-converting 9:16 vertical TikTok/Reels UGC ads with synthetic creators & B-roll |
-| **04** | **[Video Sound Design & Foley](./video-sound-design.md)** | Media & Video | ⭐⭐⭐ Medium | Video → Foley + Music → Mix | 10s – 35s | **$0.22** / 15s sequence | Multi-track audio stem mastering with sidechain auto-ducking (-16dB) & action-synced SFX |
-| **05** | **[Multilingual Lip-Sync Dubbing](./lip-sync-dubbing.md)** | Media & Video | ⭐⭐⭐⭐ Advanced | Video + Audio → Audio → Video | 20s – 60s / min | **$0.04 – $0.12** / min | Multilingual video with phoneme-accurate lip motion, cloned voice & preserved background audio |
-| **06** | **[Virtual Try-On Fashion Studio](./virtual-tryon-fashion.md)** | Brand & Creative | ⭐⭐⭐⭐ Advanced | Model + Garment → Image | 8s – 20s / look | **$0.0350** / look | Photorealistic apparel draping with realistic cloth physics, luxury backgrounds & 4K upscaling |
-| **07** | **[Brand DNA & Virtual Influencers](./brand-dna-virtual-influencers.md)** | Brand & Creative | ⭐⭐⭐⭐ Advanced | Face Embeddings → Image | 6s – 18s / img | **$0.0315 – $0.1340** / img | Zero-drift virtual brand ambassadors with facial biometrics & automated compliance verification |
-| **08** | **[Automated Social Publisher](./social-auto-publisher.md)** | Brand & Creative | ⭐⭐⭐ Medium | Master Asset → Multi-Platform | 4s – 12s / bundle | **$0.0083** / campaign | Scheduled publishing to TikTok, IG Reels, YouTube Shorts & X with localized AI copy & analytics |
-| **09** | **[2D Photo to AR 3D Assets](./image-to-3d.md)** | Enterprise & Commerce | ⭐⭐⭐⭐⭐ Enterprise | 2D Photo → 3D Mesh → AR | 3s (Lite) – 150s (Pro) | **$0.020 – $0.180** / model | PBR `.glb` & Apple AR Quick Look `.usdz` |
-| **10** | **[E-Commerce Catalog Automation](./ecommerce-catalog-automation.md)** | Enterprise & Commerce | ⭐⭐⭐⭐ Advanced | SKU Photo + CSV → Listing | 2.5s – 5.5s / SKU | **$0.0315 – $0.1340** / img | Multi-angle studio packshots, WCAG 2.2 alt-text, multilingual copy & Shopify/WooCommerce sync |
-| **11** | **[Document & Invoice Intelligence](./document-intelligence-pipeline.md)** | Enterprise & Commerce | ⭐⭐⭐⭐⭐ Enterprise | PDF / Scans → JSON → ERP | 1.2s – 2.5s / page | **$0.0105 – $0.0155** / page | Air-gapped OCR, Pydantic schema validation, mathematical ledger audit & SAP/ERP export |
-
----
-
-## Distributed Hardware Architecture & Cluster Topologies
-
-Every FOTOhub blueprint maps each sub-task to specialized compute infrastructure optimized for the required compute profile, maximizing throughput and eliminating memory bottlenecks:
-
-```mermaid
-flowchart TD
-    Client["Client App / SDK / Webhook"] --> API["FOTOhub API Gateway (apis.fotohub.app)"]
-    API --> Preflight["Wallet Balance & Quota Gate (wallet.available_usd)"]
-    Preflight --> Router{"Workload Affinity Dispatcher"}
-
-    subgraph "FOTOhub GPU Infrastructure"
-        Router -->|"Speech, audio, lip-sync, 3D"| GPUW["Dedicated GPU workers"]
-        Router -->|"Hardware video encoding"| NVENC["GPU render workers"]
-    end
-
-    subgraph "Air-Gapped Sandboxes & Compute"
-        Router -->|"Code Execution & Math Audit"| Firecracker["Agent Compute (isolated microVMs)"]
-        Router -->|"On-Demand GPU Clusters"| ComputeEngine["Compute Engine (on-demand / spot GPU instances)"]
-    end
-
-    subgraph "Storage & Zero-Egress Delivery"
-        GPUW & NVENC & Firecracker --> S3Cache["FOTOhub storage"]
-        S3Cache --> Destinations["BYOB Router (/v1/destinations)"]
-        Destinations --> ExternalS3["Customer AWS S3 / Cloudflare R2 / GCS"]
-        Destinations --> SocialPublish["Social Studio (TikTok / IG / YouTube API)"]
-    end
-```
-
-### Workload Classes
-
-You never address the underlying workers directly — every request goes through
-`apis.fotohub.app` and the gateway routes it. The table is here so you can
-reason about why some operations are slower or pricier than others, not as a
-set of endpoints.
-
-| Workload Class | Typical Workloads |
-|:---|:---|
-| **Speech & shorts analysis** | Transcription and diarization, face tracking, clip ranking |
-| **Audio & Foley** | Video-to-audio SFX, music |
-| **Lip-sync & faces** | Fast and HD lip-sync |
-| **3D** | Mesh post-processing, format conversion, reconstruction and PBR texture baking |
-| **Video composition** | Hardware-encoded compositing, subtitle burn-in, audio muxing |
-| **Agent sandboxes** | Math audits, data normalization, untrusted Python scripts in isolated microVMs |
-| **Compute Fleet** | Dedicated customer GPU rentals, ComfyUI, vLLM clusters |
-
----
-
-## Architectural Guarantees & Production Economics
-
-### 1. Pure USD Wallet Billing (Zero Synthetic Credits)
-FOTOhub eliminates proprietary token packs, arbitrary credit tiers, and exchange rate markups. 
-- **Metered in Real Currency**: Every recipe operation logs a cryptographically verifiable entry in `billing_transactions` denominated in USD (`currency: 'USD'`).
-- **Sub-Cent Precision**: Costs are computed with 6 decimal places (`$0.000001`), ensuring multi-thousand batch jobs have zero rounding drift.
-- **Fail-Safe Automatic Refunds**: If an upstream GPU process encounters an out-of-memory (CUDA OOM) condition or socket timeout, the pipeline immediately triggers `paywall.refund_and_raise()`, restoring 100% of the funds to `user_balance.available_usd`.
-
-### 2. Bring Your Own Bucket (BYOB) & Direct Streaming
-Eliminate secondary download hops and expensive egress bandwidth fees:
-- Configure external destinations once via `/v1/destinations` (AWS S3, Cloudflare R2, Google Cloud Storage, Supabase Storage).
-- Output files stream directly from the inference cluster to your merchant bucket using presigned multi-part uploads.
-- Zero egress fees charged by FOTOhub when writing directly to your Cloudflare R2 or regional S3 storage.
-
-### 3. Cryptographic Verification & Idempotency
-- **Idempotency Keys**: All state-mutating requests accept an `idempotency_key` (UUIDv4). Duplicate network retries within a 24-hour window replay the cached job ID without re-billing your wallet.
-- **HMAC-SHA256 Webhooks**: Every webhook callback includes the `X-FotoHub-Signature` header calculated using your secret token over the raw request payload. Always verify before dispatching downstream database mutations.
+| # | Recipe | What it does |
+|:--|:---|:---|
+| 01 | [Video to Viral Shorts](./video-to-shorts.md) | Long video to vertical clips with captions |
+| 02 | [Podcast to Viral Clips](./podcast-to-clips.md) | Podcast episodes to vertical clips |
+| 03 | [Automated UGC Video Ads](./ugc-video-campaigns.md) | Product page to short video ads |
+| 04 | [Video Sound Design & Foley](./video-sound-design.md) | Sound effects and music for a video |
+| 05 | [Multilingual Lip-Sync Dubbing](./lip-sync-dubbing.md) | Revoice a video and match the lips |
+| 06 | [Virtual Try-On Fashion Studio](./virtual-tryon-fashion.md) | Put a garment on a model photo |
+| 07 | [Brand DNA & Virtual Influencers](./brand-dna-virtual-influencers.md) | A consistent brand face across images |
+| 08 | [Automated Social Publisher](./social-auto-publisher.md) | Write captions and schedule posts |
+| 09 | [2D Photo to AR 3D Assets](./image-to-3d.md) | One photo to a GLB or USDZ model |
+| 10 | [E-Commerce Catalog Automation](./ecommerce-catalog-automation.md) | Product photos and copy for a catalogue |
+| 11 | [Document & Invoice Intelligence](./document-intelligence-pipeline.md) | Invoice images to JSON |
 
 ---
 
@@ -341,16 +270,16 @@ Explore the detailed blueprints below for end-to-end code implementations, param
 ### Media & Video Automation
 - **[Video to Viral Shorts](./video-to-shorts.md)** — Transform webinars, interviews, and long-form streams into vertical shorts with dynamic captions.
 - **[Podcast to Viral Shorts Studio](./podcast-to-clips.md)** — Ingest 60-min podcast episodes, track multi-speaker dialogue in 9:16 stacked/pip layouts, and normalize to -14 LUFS.
-- **[Automated UGC Video Ads](./ugc-video-campaigns.md)** — Ingest product URLs, generate 3 viral hooks, cast AI UGC actors, synthesize Gemini/Azure voice, and render multi-scene ads.
+- **[Automated UGC Video Ads](./ugc-video-campaigns.md)** — Ingest product URLs, generate 3 viral hooks, cast AI UGC actors, synthesize a voice-over, and render multi-scene ads.
 - **[Video Sound Design & Foley](./video-sound-design.md)** — Detect visual kinetic cues, synthesize Foley effects, generate music, and apply sidechain ducking.
 - **[Multilingual Lip-Sync Dubbing](./lip-sync-dubbing.md)** — Revoice actors across languages while matching exact mouth phonemes.
 
 ### Brand & Creative Studio
 - **[Virtual Try-On Fashion Studio](./virtual-tryon-fashion.md)** — High-fidelity apparel draping with realistic folds, luxury studio backgrounds, and 4K super-resolution.
-- **[Brand DNA & Virtual Influencers](./brand-dna-virtual-influencers.md)** — Zero-drift synthetic brand ambassadors, multi-angle perspectives, and automated guideline compliance audits.
-- **[Automated Social Publisher](./social-auto-publisher.md)** — Multi-channel automated social scheduling and publishing to TikTok, IG Reels, YouTube Shorts, and X with AI copy and engagement tracking.
+- **[Brand DNA & Virtual Influencers](./brand-dna-virtual-influencers.md)** — A consistent brand face across images.
+- **[Automated Social Publisher](./social-auto-publisher.md)** — Schedule posts to your connected accounts with AI captions and read the analytics.
 
 ### Enterprise & E-Commerce
 - **[2D Photo to AR 3D Assets](./image-to-3d.md)** — Convert a single photo into a textured 3D mesh, exported as `.glb` or Apple AR Quick Look `.usdz`.
 - **[E-Commerce Catalog Automation](./ecommerce-catalog-automation.md)** — Ingest CSVs, strip backgrounds, generate multi-angle studio scenes, and sync with Shopify/WooCommerce.
-- **[Document & Invoice Intelligence](./document-intelligence-pipeline.md)** — Ingest invoices, extract multi-column tables, validate math in Firecracker microVMs, and export to ERPs.
+- **[Document & Invoice Intelligence](./document-intelligence-pipeline.md)** — Read invoice images, extract fields as JSON and check the totals.

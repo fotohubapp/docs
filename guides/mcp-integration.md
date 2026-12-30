@@ -10,7 +10,7 @@ MCP (Model Context Protocol) is an open standard that lets AI assistants call ex
 
 ## Prerequisites
 
-- FOTOhub API key from [fotohub.app/settings/api](https://fotohub.app/settings/api)
+- FOTOhub API key from [fotohub.app/console](https://fotohub.app/console)
 - An MCP-compatible client (Claude Desktop, VS Code, Cursor, or any MCP SDK)
 
 ---
@@ -19,7 +19,7 @@ MCP (Model Context Protocol) is an open standard that lets AI assistants call ex
 
 ### Step 1: Get Your API Key
 
-1. Go to [fotohub.app/settings/api](https://fotohub.app/settings/api)
+1. Go to [fotohub.app/console](https://fotohub.app/console)
 2. Click **Create API Key**
 3. Name it (e.g., "MCP - Claude Desktop")
 4. Copy the key (starts with `fh_live_`)
@@ -114,7 +114,7 @@ Add to Cursor's MCP settings (Settings → MCP Servers → Add):
 
 Once connected, your AI assistant can use these tools:
 
-This is a small sample — FOTOhub's MCP server exposes 57 active tools across image, editing, video, audio, 3D, UGC studio, chat, pricing, storage, and utility. Full catalog with parameters: [MCP API Reference](/api/mcp).
+This is a small sample — FOTOhub's MCP server exposes tools across image, editing, video, audio, 3D, UGC studio, chat, pricing, storage, and utility. Full catalog with parameters: [MCP API Reference](/api/mcp).
 
 | Tool | Description | Example prompt |
 |------|-------------|----------------|
@@ -365,7 +365,7 @@ Never commit API keys to version control. Use environment variables or a secrets
 
 ### "Tool not found" Error
 
-- Verify your API key is valid at [fotohub.app/settings/api](https://fotohub.app/settings/api)
+- Verify your API key is valid at [fotohub.app/console](https://fotohub.app/console)
 - Ensure the MCP server URL is exactly `https://apis.fotohub.app/mcp/`
 - Restart your client application after config changes
 

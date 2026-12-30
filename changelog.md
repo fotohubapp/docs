@@ -6,6 +6,41 @@ Track new models, features, and improvements to the FOTOhub API.
 
 ## December 2026
 
+### Prices, estimates and Hunyuan 3D 3.6 (30 December 2026) <Badge type="info" text="UPDATED" />
+
+**Price list.** The `stability_*` rows of `GET /v1/pricing` now show the price that is charged, and the retired tools are gone from the list. For speech, stems, dubbing and Remove Object Pro a `billing` object says how a request is measured: block size, minimum, rounding and the price above a threshold. What you pay has not changed. See [When a request costs more than one unit](/guides/pricing#when-a-request-costs-more-than-one-unit).
+
+**Cost estimates.** `sufficient` in `POST /v1/billing/estimate` is `true` only when every operation has a price and your balance covers the total. A batch with an operation that has no price used to answer `true` for any balance above zero; it now answers `false` when the priced operations alone cost more than the balance, and `null` (not known) when they fit. `null` already meant that the balance could not be read. No field was added or removed. See [the three values](/api/billing#post-v1-billing-estimate).
+
+**`hunyuan-3d-3.6`** joins `hunyuan-3d-3.1` at the same prices: $0.846154, geometry only $0.384615, texture for your own mesh $0.461538. On `POST /v1/ai/generate/3d/hunyuan` send `"version": "3.6"`; without it 3.1 runs. Any `face_count` from 3,000 to 1,500,000, up to 8 views, PBR materials and, for textures, `keep_uv`. See [Hunyuan 3D](/api/3d-generation#hunyuan-3d-3-1).
+
+**Prices corrected in these pages.** They showed a figure (in brackets) that was not the one charged:
+
+- **Speech:** ElevenLabs multilingual, v3, v4 and MiniMax 2.8 HD cost $0.120083 per 1,000 characters (the [models](/api/models#text-to-speech-tts) page said $0.10), the ElevenLabs flash and turbo models $0.060783 ($0.050617), MiniMax 2.8 Turbo $0.072643 ($0.060494). Every speech request is charged as at least 1,000 characters. HD voices of `azure-voice` cost $0.03, and its default voices are HD.
+- **Prompt enhancement** costs $0.0025 per request ($0.0001).
+- **Source video on `seedance-2-5`:** the seconds of the source clip are charged as well, so an edit is usually not cheaper than a fresh render: 30 seconds at 720p from a 30-second source cost $8.300160 ($4.152960). See [the example](/api/video-generation#extend-an-existing-video).
+- **UGC Studio:** a render is charged per delivered scene, about $2.35 for 30 seconds at 720p. The former table with flat prices and a batch discount was wrong. See [cost structure](/api/ugc-studio#unit-economics-cost-structure).
+- **Commerce Bridge:** `image_edit` costs $0.023663 ($0.04). `upscale`, `recolor`, `description`, `alt_text` and `complete_listing` are not available at the moment; see [job kinds](/integrations/commerce-bridge#job-kinds).
+- **When a request costs more than one unit:** [one list](/guides/pricing#when-a-request-costs-more-than-one-unit) of minimums, started blocks and doubled rates.
+- **Retired image tools:** the eight former `/stability/*` tools that answer `410`, each with its [replacement](/api/image-editing#image-studio-stability-ai-tools).
+
+### Documentation checked against the live API <Badge type="tip" text="NEW" />
+
+- **Models:** every id in these pages was compared with the API. Models that are switched off are gone from tables and examples. The live list is [`GET /v1/models`](https://apis.fotohub.app/v1/models); it is the only place that says how many models there are.
+- **SDKs:** the [TypeScript](/sdk/typescript) page describes the version on npm (1.10.0) and the [Python](/sdk/python) page the version on PyPI (1.14.3). [PHP](/sdk/php) and [Go](/sdk/go) show plain HTTPS calls, because there is no package for them.
+- **n8n and Zapier:** the pages use the built-in HTTP and webhook steps. See [n8n](/integrations/n8n).
+- **For tools and assistants:** [openapi.json](https://docs.fotohub.app/openapi.json), [llms.txt](https://docs.fotohub.app/llms.txt) and [llms-full.txt](https://docs.fotohub.app/llms-full.txt).
+- **Removed:** endpoints that never existed, among them the FH Claw page and the face routes of the brand recipe.
+
+### Producer models in the API <Badge type="tip" text="NEW" />
+
+- Google, Kling AI, MiniMax, PixVerse, Hunyuan, Sand AI, Vega, Midjourney, Mureka and ElevenLabs models for images, video, avatar, lip sync, motion control, music and sound effects. See [Producer models](/api/models#producer-models) and their [prices](/guides/pricing#producer-models).
+
+### Seedream 5.5 and Seedance 2.6 <Badge type="tip" text="NEW" />
+
+- **`dola-seedream-5-5-261028`** (aliases `seedream-5-5`, `seedream-5.5`): $0.02 (1K/1.5K), $0.035 (2K, default) or $0.079 (3K/4K) per image, plus $0.008 per reference image, up to 10.
+- **`seedance-2-6`**: 720p, 1080p and 4K video, 4-30 s; 5 seconds cost $1.2636 / $3.1104 / $5.0544.
+
 ### Delivery to your bucket: retries, refunds, unique keys, SDK `output` <Badge type="tip" text="NEW" />
 
 - **Failed delivery is reported and refunded.** A generation sent to your bucket is retried (up to 4 attempts). If it still fails, `delivery.status` becomes `failed` with an `error_code`, the generation charge is refunded through that generation's normal refund (`refunded: true`), a new `delivery.failed` webhook is sent, and the file stays at its result URL. New endpoint `GET /v1/deliveries/{id}` returns the final status; `delivery` also gains `id`, `job_id`, `error_code`, `error`, `refunded` and `attempts`. See [When delivery fails](/guides/bucket-delivery#when-delivery-fails).
@@ -323,7 +358,7 @@ that takes an existing video as input.
 Note: 2.5 is not a superset of `seedance-2-0-pro`. It reaches 30 seconds but stops at
 720p; 2.0 Pro reaches 4K but stops at 15 seconds. Pick per shot.
 
-See the [Seedance 2.5 reference](/api/video-generation#seedance-2-5-long-clips-video-editing)
+See the [Seedance 2.5 reference](/api/video-generation#seedance-2-5-—-long-clips-video-editing)
 for the full parameter set, the task types that lock `aspect_ratio`/`duration`, and
 editing examples. SDK support: `client.generate_seedance()` / `client.generateSeedance()`
 handles submit + poll transparently.

@@ -102,7 +102,7 @@ async function copyCmd(item) {
 // ─── Quickstart block ───
 /*
  * The first screen of an API reference should contain a request and the reply
- * it actually produces. Everything in this block was executed against
+ * it actually produces. The call in this block was executed against
  * production on 2026-09-18 with a real key: the response pane is the trimmed
  * body that came back, not a plausible-looking invention, down to the
  * `cost_usd` and the `usage.resolution` the run reported.
@@ -154,10 +154,11 @@ const client = new FotoHub({ apiKey: "fh_live_..." });
 const result = await client.generateImage({
   model: "seedream-5-0-260128",
   prompt: "a single green apple on a white studio backdrop",
-  aspectRatio: "1:1",
+  aspect_ratio: "1:1",
 });
 
-console.log(result.images[0].url);`
+const [image] = result.images as unknown as { url: string }[];
+console.log(image.url);`
   }
 ]
 const activeTab = ref('curl')
@@ -194,7 +195,7 @@ const quickResponse = `{
 const quickSteps = [
   { n: '01', title: 'Get a key', body: 'Create one in Console \u2192 Keys and top up the prepaid wallet. Keys look like <code>fh_live_\u2026</code> and are shown once.', link: '/api/authentication', linkText: 'Authentication' },
   { n: '02', title: 'Pick a model', body: '<code>GET /v1/models</code> is public \u2014 no key needed. It answers the live catalogue with per-request USD rates, so you can price a run before you make it.', link: '/api/models', linkText: 'Model catalogue' },
-  { n: '03', title: 'Handle the two shapes', body: 'Image, chat and speech return the result on the same request. Video, 3D and IDA Q return a <code>job_id</code> you poll. Nothing else differs.', link: '/api/surface-map', linkText: 'API surface map' }
+  { n: '03', title: 'Handle the two shapes', body: 'Chat, speech and models such as Seedream answer on the same request. Video and several image, music and 3D models return a <code>job_id</code> you poll.', link: '/api/surface-map', linkText: 'API surface map' }
 ]
 
 // ─── Static data ───
@@ -202,19 +203,19 @@ const products = [
   {
     icon: `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>`,
     title: 'API Platform',
-    description: 'One REST API over 100+ models — images, video, audio, chat, 3D — with the billing, storage and job handling already done.',
+    description: 'One REST API for images, video, audio, chat and 3D, with the billing, storage and job handling already done.',
     link: '/api/getting-started'
   },
   {
     icon: `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>`,
     title: 'MCP Server',
-    description: '57 tools in ChatGPT, Claude, Cursor and any MCP client. Published in the ChatGPT app directory and the official MCP registry.',
+    description: 'FOTOhub tools in ChatGPT, Claude, Cursor and any MCP client. Sign in with your account or use an API key.',
     link: '/integrations/mcp'
   },
   {
     icon: `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m8 6 4-4 4 4"/><path d="M12 2v10.3"/><path d="M4 13.4A2 2 0 0 0 3 15v1a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-1a2 2 0 0 0-1-1.7"/><path d="M21 21H3"/><path d="M15 21v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/></svg>`,
     title: 'SDKs & Tools',
-    description: 'Python, TypeScript, PHP SDKs with streaming, auto-retry, and full type safety.',
+    description: 'Typed Python and TypeScript SDKs with automatic retries, and a CLI. Any other language works over plain HTTPS.',
     link: '/sdk/python'
   }
 ]
@@ -223,91 +224,91 @@ const features = [
   {
     icon: `<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>`,
     title: 'Image Generation',
-    description: '25+ models — Seedream 5.0, FLUX.2, Grok Imagine, WAN 2.6, Gemini. Text-to-image, img2img, inpainting, upscaling. From 0.7 cr/image.',
+    description: 'Seedream, FLUX.2, GPT Image, Nano Banana, Kling Image, Midjourney and more. Text to image, reference images, editing and upscaling. Priced in USD per image.',
     link: '/api/image-generation',
     accent: '#7c3aed'
   },
   {
     icon: `<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>`,
     title: 'Video Generation',
-    description: '15+ models — Seedance 2.0, Veo 3.1, Sora 2 Pro, Hailuo, WAN 2.6, Grok Video. Text-to-video, image-to-video, up to 60s.',
+    description: 'Seedance, Veo 3.1, Kling 4.0, Hailuo H3, PixVerse, Grok Imagine and more. Text to video and image to video, priced per second.',
     link: '/api/video-generation',
     accent: '#e11d48'
   },
   {
     icon: `<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`,
     title: 'Music & Audio',
-    description: 'Music generation, SFX, 30+ TTS voices, speech-to-text, translation, dubbing. MiniMax, IDA Music, Stable Audio.',
+    description: 'Music, sound effects, speech with IDA Voice, transcription, stem separation and mastering.',
     link: '/api/music-audio',
     accent: '#f59e0b'
   },
   {
     icon: `<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`,
     title: 'Chat / LLM',
-    description: '35+ models, OpenAI-compatible. Claude 4.6, GPT-5.1, DeepSeek V3.2/R1, Grok 4.1, Qwen3, Devstral 2. Streaming, tool use, vision.',
+    description: 'OpenAI-compatible chat completions with GPT-6 and GPT-5 models. Streaming and tool calls, billed per token.',
     link: '/api/chat-llm',
     accent: '#059669'
   },
   {
     icon: `<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 4.5v9L12 21l-9-4.5v-9L12 3z"/><path d="M12 12l9-4.5"/><path d="M12 12v9"/><path d="M12 12L3 7.5"/></svg>`,
     title: '3D Generation',
-    description: 'Image-to-3D & text-to-3D. TripoSR, SF3D, Hunyuan3D, TRELLIS. GLB/OBJ/STL/USDZ export. PBR materials.',
+    description: 'Image to 3D and text to 3D. Textured GLB models ready for the web and AR.',
     link: '/api/3d-generation',
     accent: '#0891b2'
   },
   {
     icon: `<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>`,
     title: 'Gabriel AI Orchestrator',
-    description: 'Natural language routing. Intent classification, model selection, prompt enhancement, workflow orchestration. Free tier.',
+    description: 'Describe what you need in plain language. Gabriel reads the intent, suggests a model and improves the prompt.',
     link: '/api/gabriel-ai',
     accent: '#7c3aed'
   },
   {
     icon: `<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>`,
-    title: 'IDA Q 1.0',
-    description: 'FOTOhub proprietary image model. Best-in-class text rendering, native multilingual prompts, top-5 worldwide benchmark. 0.10 PLN/image.',
+    title: 'IDA Q Image 2',
+    description: 'FOTOhub image model with precise text rendering, layout control, brand palettes and transparent backgrounds.',
     link: '/api/ida-q',
     accent: '#06b6d4'
   },
   {
     icon: `<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>`,
     title: 'Agent Workflows',
-    description: 'Visual DAG editor for AI pipelines. 8 node types, event streaming, scheduled triggers, Temporal orchestration.',
+    description: 'Build AI pipelines step by step, start them from the API, follow each run through an event stream and put them on a schedule.',
     link: '/api/agents',
     accent: '#2563eb'
   },
   {
     icon: `<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>`,
     title: 'Cloud GPU',
-    description: 'On-demand A10G, A100, H100. Per-hour billing, spot pricing (60% off), SSH access, custom images.',
+    description: 'On-demand GPU and CPU instances with SSH access and per-hour billing.',
     link: '/api/cloud-computing',
     accent: '#4f46e5'
   },
   {
     icon: `<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8V6Z"/></svg>`,
     title: 'S3 Storage',
-    description: 'Enterprise object storage — presigned URLs, multipart, CDN, lifecycle, versioning, encryption. 60+ endpoints.',
+    description: 'S3-compatible object storage. Presigned URLs, multipart uploads and your usual S3 tools.',
     link: '/api/storage',
     accent: '#0d9488'
   },
   {
     icon: `<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>`,
     title: 'Usage Analytics',
-    description: 'Real-time monitoring, cost breakdown by model/endpoint/key, daily trends, anomaly detection.',
+    description: 'Requests, errors and spend by model, endpoint and key, with daily trends.',
     link: '/api/usage-analytics',
     accent: '#d97706'
   },
   {
     icon: `<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>`,
     title: 'Billing Engine',
-    description: 'Dual billing — credits (predictable) or tokens (precise). Wallet, auto-topup, hard limits per project, buster packs.',
+    description: 'Prepaid wallet in USD. Estimate a batch before you run it and set a hard spending limit.',
     link: '/api/billing',
     accent: '#dc2626'
   },
   {
     icon: `<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>`,
     title: 'Webhooks',
-    description: 'Real-time HTTP events — generation, credits, billing. HMAC-SHA256 signed, 3x retry, exponential backoff.',
+    description: 'Signed HTTP events when a generation finishes or fails, with automatic retries.',
     link: '/api/webhooks',
     accent: '#1d4ed8'
   }
@@ -318,7 +319,7 @@ const features = [
  * capability grid, so nothing on the page said which parts of the platform are
  * FOTOhub's own. They now carry a marker in the grid as well as the lead cells.
  */
-const FLAGSHIP = ['Gabriel AI Orchestrator', 'IDA Q 1.0']
+const FLAGSHIP = ['Gabriel AI Orchestrator', 'IDA Q Image 2']
 
 /*
  * Card imagery: each of these five is one photograph of the thing the card is
@@ -356,26 +357,18 @@ const guides = [
 ]
 
 /*
- * Platform figures.
+ * Platform facts, not figures.
  *
- * Every number here is read off a live endpoint, not off a slide. The counts
- * come from `GET https://apis.fotohub.app/v1/models` (public, no key needed)
- * and `GET https://apis.fotohub.app/mcp/health`, both checked 2026-09-18.
- *
- * What used to sit here was "200+ AI models", "21 providers", "99.9% Uptime
- * SLA" and "<200ms API latency". The catalogue answers 106 models from 19
- * providers, and no uptime SLA is contracted and no latency budget is measured
- * or published — the same two claims were removed from the marketing site for
- * exactly that reason. Docs are the one surface a developer is entitled to
- * treat as literal, so the row now carries only things they can re-check
- * themselves with curl.
+ * Counts of models, providers and tools used to sit here. They change with every
+ * catalogue update, so the page contradicted `GET /v1/models` within weeks. The
+ * live list is the only place that states how many models there are.
  */
 const stats = [
-  { value: '106', label: 'Models in the catalogue' },
-  { value: '19', label: 'Upstream providers' },
-  { value: '57', label: 'MCP tools' },
-  { value: '4', label: 'Run on our own GPUs' },
-  { value: '1', label: 'API key for all of it' }
+  { value: '1', label: 'API key for all of it' },
+  { value: 'USD', label: 'Prices per call' },
+  { value: 'REST', label: 'JSON over HTTPS' },
+  { value: 'SSE', label: 'Streaming chat' },
+  { value: 'MCP', label: 'For AI assistants' }
 ]
 
 const resources = [
@@ -401,9 +394,9 @@ const tickerWords = features.map(f => f.title)
           <h1 class="hero-title">Build with the full power of generative AI</h1>
           <p class="hero-subtitle">Images, video, music, 3D, chat and agents behind one API key, one SDK and one bill.</p>
           <ul class="hero-points">
-            <li><span class="hero-point-check">✓</span>100+ models from 19 providers — one key, one SDK, one bill</li>
+            <li><span class="hero-point-check">✓</span><a href="/api/models">Every model in the live catalogue</a>: one key, one SDK, one bill</li>
             <li><span class="hero-point-check">✓</span>Chain image &rarr; video &rarr; audio in just a few lines</li>
-            <li><span class="hero-point-check">✓</span>Typed Python &amp; TypeScript SDKs — streaming and auto-retry built in</li>
+            <li><span class="hero-point-check">✓</span>Typed Python &amp; TypeScript SDKs with automatic retries</li>
           </ul>
         </div>
 
@@ -505,7 +498,7 @@ const tickerWords = features.map(f => f.title)
         </a>
         <a href="/api/ida-q" class="prop-cell prop-cell--cyan" :class="{ 'is-visible': revealed.has('prop') }">
           <span class="prop-badge"><span class="prop-dot"></span>Proprietary Model</span>
-          <span class="prop-name">IDA Q 1.0</span>
+          <span class="prop-name">IDA Q Image 2</span>
           <span class="prop-desc">Precision text rendering, in-house image generation</span>
           <span class="prop-arrow">&rarr;</span>
         </a>
@@ -585,7 +578,7 @@ const tickerWords = features.map(f => f.title)
         <div class="featured-content">
           <span class="featured-label">Featured</span>
           <h3 class="featured-title">Gabriel AI Orchestrator</h3>
-          <p class="featured-desc">Natural language routing across the whole catalogue. Intent classification, prompt enhancement, auto-failover. Just describe what you need — Gabriel picks the best model and optimizes your prompt automatically.</p>
+          <p class="featured-desc">Natural language routing across the whole catalogue. Intent classification, prompt enhancement. Just describe what you need — Gabriel picks the best model and optimizes your prompt automatically.</p>
           <a href="/api/gabriel-ai" class="featured-link">Read the Gabriel AI guide &rarr;</a>
         </div>
         <div class="featured-visual" style="background-image: url(https://static.fotohub.app/images/docs/gabriel-orchestrator.png)">

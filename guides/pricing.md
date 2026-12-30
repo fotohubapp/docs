@@ -22,7 +22,8 @@ Three things follow from that, and they surprise people coming from the web app:
   cannot spend money you have not already deposited.
 - **Prices are the provider's own rate, 1:1.** The margin multiplier is `1.0`
   today, and every response that quotes a price also returns
-  `provider_cost_usd` beside it so you can check that yourself.
+  `provider_cost_usd` beside it so you can check that yourself. The exception is
+  the [producer models](#producer-models), priced at the FOTOhub rate.
 
 Prices are held to 6 decimal places, so a single cheap request can legitimately
 cost $0.000398.
@@ -47,81 +48,81 @@ provider's own price list or invoice; `false` means it is our recorded copy of
 their published rate and has not been reconciled against an invoice.
 `GET /v1/pricing/audit` lists which models are in which bucket.
 
-::: warning `/v1/pricing` is the authoritative source
-`GET /v1/models` also returns a `request_price` field per model, but that figure
-can lag behind what you are actually billed — treat `GET /v1/pricing` as the source
-of truth and `/v1/models` as a catalog listing only, not a price quote.
-:::
+`GET /v1/models` shows the same default price as `request_price`, with the per-size grid in
+`price_tiers_usd`.
+
+### When a request costs more than one unit
+
+The rate alone is not always the price of a request. These requests are charged for more than one unit, or for
+a whole started block:
+
+| Request | What is charged |
+|---------|-----------------|
+| Speech billed per character (every model except GPT Audio 1.5, which is billed per token) | At least 1,000 characters per request, proportional above that. 40 characters with `grok` cost $0.015, 1,500 cost $0.0225 |
+| `azure-voice` with an HD voice | Double the `tts-azure` rate: $0.03 per 1,000 characters. Every default voice is HD |
+| `POST /v1/audio/stems`, track over 120 s | Double: $0.214362 |
+| `POST /v1/audio/dub` | $0.107181 per started 20 segments: 21 segments cost $0.214362 |
+| `POST /v1/ai/generate/music` with `fotohub-music`, over 180 s | Double: $0.214362 |
+| `POST /v1/ai/transcribe` | Per started minute |
+| `POST /v1/video/remove-object` | $0.803859 per started 5 seconds of the window |
+| `POST /v1/upscale/pro/video` | Per started 10 seconds of the span |
+| `seedance-2-5` or `seedance-2-6` with `reference_videos` | The seconds of the source clips count as well as the seconds of the result. The source counts as 30 s. See [the example](/api/video-generation#extend-an-existing-video) |
+| `POST /v1/ai/tryon` | Per delivered image |
+
+Speech models of ElevenLabs and MiniMax are not in `GET /v1/pricing`; their rates are in
+[Text-to-Speech](/api/music-audio#text-to-speech). The five `/stability/*` tools are listed there as
+`stability_<tool>` at the price they are charged, and in `GET /stability/tools`.
+
+A program can read these rules from `GET /v1/pricing` as well. The `output` leg of `grok-tts`, `tts-ida-voice`,
+`tts-polly`, `tts-azure`, `audio_stems`, `audio_dub` and `fh-vremove-v2` has a `billing` object:
+
+| Field | Meaning |
+|-------|---------|
+| `measured_by` | What is counted: `characters`, `seconds` or `segments` |
+| `block_size`, `minimum_blocks`, `rounding` | The price is per block of this size, with at least this many blocks; `up` charges every started block, `none` charges in proportion |
+| `threshold`, `above_threshold_price_usd` | One price up to the threshold, this price above it |
+
+For `tts-azure`, `variants_usd` has the price of each voice tier (`std`, `hd`).
 
 ## Image Generation Costs
 
-Charged per delivered image. Models marked with a range charge per resolution —
-pass `image_size` and you are billed that tier, not the highest one.
+Charged per delivered image. Models with several columns are priced by size.
 
 | Model | 1K | 2K | 4K |
 |-------|---:|---:|---:|
-| `flux-2-klein-4b` | $0.015005 | $0.015005 | $0.015005 |
+| `mai-image-2.7-flash` | $0.01024 | $0.01024 | $0.01024 |
 | `grok-imagine-image` | $0.02 | $0.02 | $0.02 |
-| `minimax-image-01` | $0.03 | $0.03 | $0.03 |
+| `mai-image-2.5-flash` | $0.022 | $0.022 | $0.022 |
+| `seedream-4-0-250828` | $0.03 | $0.03 | $0.03 |
 | `flux-2-pro` | $0.03 | $0.075 | $0.255 |
 | `seedream-5-0-260128` | $0.0315 | $0.0315 | $0.0315 |
-| `gemini-3.1-flash-lite-image` | $0.0336 | $0.0336 | $0.0336 |
-| `gemini-2.5-flash-image` | $0.039 | $0.039 | $0.039 |
+| `dola-seedream-5-5-261028` | $0.02 | $0.035 | $0.079 |
+| `mai-image-2.7` | $0.034816 | $0.034816 | $0.034816 |
+| `seedream-4-5-251128` | $0.036 | $0.036 | $0.036 |
 | `flux-1.1-pro` | $0.04 | $0.04 | $0.04 |
 | `flux-kontext-pro` | $0.04 | $0.04 | $0.04 |
 | `grok-imagine-image-pro` | $0.05 | $0.07 | $0.07 |
-| `gemini-3.1-flash-image` | $0.067 | $0.101 | $0.151 |
-| `imagen-4-standard` | $0.080386 | $0.080386 | $0.080386 |
-| `gemini-3-pro-image` | $0.134 | $0.134 | $0.24 |
-| `imagen-4-ultra` | $0.160772 | $0.160772 | $0.160772 |
+| `gpt-image-2` | $0.006 | $0.053 | $0.211 |
 
-::: tip BEST VALUE
-**`seedream-5-0-260128`** at $0.0315 delivers premium quality for a third of what
-the Imagen tier costs. Use it as your default.
+GPT Image 2.5 and 2.6 are priced by `quality` (`low` / `medium` / `high`, default `high`):
+`gpt-image-2.5-*` $0.015644 / $0.023663 / $0.067124, `gpt-image-2.6-*` $0.033062 / $0.051812 / $0.061082.
+`dola-seedream-5-0-pro-260628` is $0.045 at 1K and $0.09 above it, plus $0.003 input.
+`ida-q-image-2` is $0.08 to $0.70; see [IDA Q](/api/ida-q#pricing).
 
-If you are rendering at 1K, **`flux-2-pro`** is $0.03 — but check the tier column
-before scaling up: the same model is $0.255 at 4K, an 8.5x step.
+`dola-seedream-5-5-261028` (Seedream 5.5, aliases `seedream-5-5`, `seedream-5.5`)
+adds **$0.008 per reference image**, up to 10. It also accepts `1.5K` ($0.02) and
+`3K` ($0.079); a request that names no size renders and bills 2K.
+
+::: tip
+`seedream-5-0-260128` at $0.0315 is the default used in these docs. `flux-2-pro` costs
+$0.255 at 4K against $0.03 at 1K, so check the column before scaling up.
 :::
 
 ## Video Generation Costs
 
-Most video models are metered **per second of output**, so the price of a clip is
-`rate × duration`. Durations are snapped to what the provider will actually
-render before you are billed, so you pay for the clip you receive.
-
-| Model | ID | $/second | 5s clip | Provider |
-|-------|-----|---------:|--------:|----------|
-| Hailuo O2 | `hailuo-o2` | $0.017 | $0.085 | MiniMax |
-| Wan 2.2 Plus | `wan2.2-t2v-plus` | $0.02 | $0.10 | Alibaba |
-| Kling v2.5 Turbo | `kling-v2-5-turbo` | $0.026 | $0.13 | Kuaishou |
-| Veo 3.1 Lite | `veo-3.1-lite-generate-001` | $0.03 | $0.15 | Google |
-| Kling v2.6 | `kling-v2-6` | $0.038 | $0.19 | Kuaishou |
-| Hailuo 2.3 | `hailuo-2.3` | $0.047 | $0.235 | MiniMax |
-| Veo 3.1 Fast | `veo-3.1-fast-generate-001` | $0.08 | $0.40 | Google |
-| Kling V3 (`mode: "standard"`, 720p) | `kling-v3`, `kling-v3-omni` | $0.084 | $0.42 | Kuaishou |
-| Gemini Omni Flash | `gemini-omni-flash` | $0.1014 | $0.507 | Google |
-| Kling V3 (`mode: "pro"`, 1080p) | `kling-v3`, `kling-v3-omni` | $0.112 | $0.56 | Kuaishou |
-| OpenAI Sora 2 | `sora-2` | $0.13 | $0.65 | OpenAI |
-| Grok Video 1.5 | `grok-imagine-video-1.5` | $0.14 | $0.70 | xAI |
-| **Google Veo 3.1** | `veo-3.1-generate-001` | **$0.20** | $1.00 | Google |
-| OpenAI Sora 2 Pro | `sora-2-pro` | $0.70 (1080p only) | $3.50 | OpenAI |
-
-`sora-2-pro` renders 1080p only, so it is always billed its 1080p rate ($0.70/s),
-whatever `resolution` you send; the response reports `"resolution": "1080p"`.
-
-Kling V3 is priced by `mode`, not `resolution`: `standard` renders 720p, `pro` renders
-1080p, and `duration` snaps to 5 or 10 seconds. See
-[Kling V3: mode and price](/api/video-generation#kling-v3-mode-and-price).
-
-See the [full catalog](/api/models#video-generation-models) for every variant, or
-`GET /v1/pricing?model=<id>` for one.
-
-::: tip BEST VALUE
-**`hailuo-o2`** / **`wan2.2-t2v-plus`** are the lowest cost per second with solid
-quality for social content. Step up to **`veo-3.1-generate-001`** for cinematic
-output with native audio, or **`gemini-omni-flash`** for automatic native audio at
-half the per-second rate.
-:::
+Producer video models are metered **per second of output** (see
+[Producer video models](#producer-video-models)), so a clip costs `rate × duration`.
+`grok-imagine-video-1.5` is $0.14 per second. The Seedance family is billed per output token.
 
 ### Seedance: priced per output token
 
@@ -135,30 +136,148 @@ tokens_per_frame = frame pixel count / 1024
 
 | Model | $/1K tokens | 5s @ 480p | 5s @ 720p | 5s @ 1080p |
 |-------|------------:|----------:|----------:|-----------:|
-| `seedance-1-5-pro-251215` | $0.0012 | $0.060766 | $0.13068 | $0.29403 |
+| `seedance-1-0-pro-fast-251015` | $0.001 | | | |
 | `seedance-2-0-mini` | $0.0035 | $0.177233 | $0.38115 | — |
 | `seedance-2-0-fast` | $0.0056 | $0.283573 | $0.60984 | — |
 | `seedance-2-0-pro` | $0.007 (480p/720p) · $0.0077 (1080p) · $0.004 (4K) | $0.354466 | $0.7623 | $1.886693 |
 | `seedance-2-5` | $0.0107 | $0.518276 | $1.16523 | — |
+| `seedance-2-6` | $0.0117 (720p) · $0.0128 (1080p) · $0.0052 (4K) | — | $1.2636 | $3.1104 |
 
-`seedance-1-5-pro-251215` charges $0.0024 per 1K when you ask for generated audio
-— double the video rate, so a 5-second 720p clip with audio is $0.26136. Every
-other Seedance tier includes audio at no extra cost.
-
-Only `seedance-2-0-pro` reaches 4K ($3.9204 for 5 seconds). You do not have to do
+`seedance-2-0-pro` and `seedance-2-6` reach 4K ($3.9204 and $5.0544 for 5
+seconds). `seedance-2-6` renders 720p, 1080p and 4K (no 480p), 4 to 30 seconds. You do not have to do
 this arithmetic yourself:
 `GET /v1/pricing?model=seedance-2-5` returns `token_formula` and worked
 `examples`, and `POST /v1/billing/estimate` prices a specific duration.
 
 ::: info Long clips
-`seedance-2-5` is the only model that reaches 30 seconds in a single request —
+`seedance-2-5` renders up to 30 seconds in a single request —
 648 900 output tokens, **$6.94** at 720p. Draft at 480p first: the same 30
 seconds is $3.09 there, and a 5-second test is $0.52.
 
-Native audio is included at both resolutions. Attaching a **source video** makes
-the render *cheaper*, not dearer — input frames bill at $0.0064 per 1K instead of
-$0.0107, so that same 30-second 720p clip is $4.15 as an edit.
+Native audio is included at both resolutions. With a **source video** the rate is $0.0064
+per 1K instead of $0.0107, but the seconds of the source count too: that same
+30-second 720p clip is $8.30 as an edit of a 30-second source. See
+[the example](/api/video-generation#extend-an-existing-video).
 :::
+
+## Producer models
+
+These models are billed to the wallet like every other API request, at the same rate as in the FOTOhub app,
+converted to US dollars. They are not provider-rate 1:1 and `/v1/pricing` returns no `provider_cost_usd` for them.
+A request is rounded up to the next $0.000001. For IDs, endpoints and limits see the
+[models catalog](/api/models#producer-models).
+
+### Producer image models
+
+<!-- producer-image:start -->
+| Model ID | Name | Producer | USD per image | Surcharges and variants |
+|---|---|---|---|---|
+| `nano-banana-4.0` | Nano Banana 4.0 | Google | 1K $0.050405 · 2K $0.07116 · 4K $0.146768 | +$0.002965 per reference image |
+| `nano-banana-3.6` | Nano Banana 3.6 | Google | 1K $0.050405 · 2K $0.07116 · 4K $0.146768 | +$0.002965 per reference image |
+| `nano-banana-3.1` | Nano Banana 3.1 | Google | 1K $0.081538 · 2K $0.121565 · 4K $0.182348 | — |
+| `nano-banana-3.1-lite` | Nano Banana 3.1 Lite | Google | 1K $0.04151 · 2K $0.048923 · 4K $0.0593 | — |
+| `nano-banana-3.0` | Nano Banana 3.0 | Google | 1K $0.163075 · 2K $0.163075 · 4K $0.289088 | — |
+| `nano-banana-2.5` | Nano Banana 2.5 | Google | 1K $0.04744 · 2K $0.04744 · 4K $0.04744 | — |
+| `kling-image-4.0` | Kling Image 4.0 | Kling AI | 2K $0.07709 · 4K $0.114153 | +$0.004448 per reference image |
+| `kling-image-4.0-long` | Kling Image 4.0 Long | Kling AI | length `short` (default): 1K $0.283158 · 2K $0.339493 · 4K $0.407688 | length `medium`: 1K $0.564833 · 2K $0.659713 · 4K $0.791655; length `long`: 1K $0.94287 · 2K $1.036268 · 4K $1.242335; skill `webpage`: 1K $0.659713 · 2K $0.716048 · 4K $0.85985 |
+| `kling-image-3.0` | Kling Image 3.0 | Kling AI | 1K $0.034098 · 2K $0.034098 · 4K $0.068195 | — |
+| `kling-image-3.0-omni` | Kling Image 3.0 Omni | Kling AI | 1K $0.034098 · 2K $0.034098 · 4K $0.068195 | — |
+| `hunyuan-image-3.5` | Hunyuan Image 3.5 | Hunyuan | 1K $0.02965 · 2K $0.038545 · 4K $0.051888 | transparent: 1K $0.044475 · 2K $0.057818 · 4K $0.07709 |
+| `hunyuan-world-panorama` | Hunyuan World 360 Panorama | Hunyuan | 1K $0.92508 | — |
+| `vega-image-2.0-pro` | Vega Image 2.0 Pro | Vega | 1K $0.01186 · 2K $0.026685 · 4K $0.034098 | +$0.014825 per reference image; quality `low`: 1K $0.00593 · 2K $0.01186 · 4K $0.014825; quality `high`: 1K $0.045958 · 2K $0.102293 · 4K $0.128978; quality `xhigh`: 1K $0.081538 · 2K $0.182348 · 4K $0.228305; quality `max`: 1K $0.180865 · 2K $0.40917 · 4K $0.514428 |
+| `vega-image-1.5-pro` | Vega Image 1.5 Pro | Vega | 1K $0.081538 · 2K $0.180865 · 4K $0.228305 | +$0.019273 per reference image |
+| `midjourney-v8.2` | Midjourney v8.2 | Midjourney | 1K $0.120083 | one request returns 4 images |
+| `midjourney-niji-7` | Midjourney niji 7 | Midjourney | 1K $0.120083 | one request returns 4 images |
+<!-- producer-image:end -->
+
+### Producer video models
+
+Audio is included in the per-second rate where the model produces it.
+
+<!-- producer-video:start -->
+| Model ID | Name | Producer | USD per second | Length | Example |
+|---|---|---|---|---|---|
+| `veo-3.1` | Veo 3.1 | Google | 720p $0.240165 · 1080p $0.240165 | 4/6/8 s | 6 s at 720p: $1.44099 |
+| `veo-3.1-fast` | Veo 3.1 Fast | Google | 720p $0.096363 · 1080p $0.120083 | 4/6/8 s | 6 s at 720p: $0.578175 |
+| `veo-omni-1.2-flash` | Veo Omni 1.2 Flash | Google | 360p $0.084503 · 720p $0.084503 · 1080p $0.126013 | 3-15 s | 5 s at 720p: $0.422513 |
+| `kling-4.5-preview` | Kling 4.5 Preview | Kling AI | 480p $0.080055 · 720p $0.120083 · 1080p $0.2965 | 3-45 s | 5 s at 720p: $0.600413 |
+| `kling-4.0` | Kling 4.0 | Kling AI | 720p $0.18976 · 1080p $0.283158 | 3-30 s | 5 s at 720p: $0.9488 |
+| `kling-4.0-omni` | Kling 4.0 Omni | Kling AI | 720p $0.18976 · 1080p $0.283158 | 3-30 s | 5 s at 720p: $0.9488 |
+| `kling-4.0-flash` | Kling 4.0 Flash | Kling AI | 720p $0.114153 · 1080p $0.152698 | 3-20 s | 5 s at 720p: $0.570763 |
+| `kling-3.0` | Kling 3.0 | Kling AI | 720p $0.102293 · 1080p $0.134908 | 3-15 s | 5 s at 720p: $0.511463 |
+| `kling-3.0-turbo` | Kling 3.0 Turbo | Kling AI | 720p $0.134908 · 1080p $0.169005 | 3-15 s | 5 s at 720p: $0.674538 |
+| `kling-3.0-omni` | Kling 3.0 Omni | Kling AI | 720p $0.102293 · 1080p $0.134908 | 3-15 s | 5 s at 720p: $0.511463 |
+| `kling-o1` | Kling O1 | Kling AI | 720p $0.102293 · 1080p $0.134908 | 3-15 s | 5 s at 720p: $0.511463 |
+| `hailuo-h3` | Hailuo H3 | MiniMax | 768p $0.096363 · 1080p $0.120083 | 4-15 s | 5 s at 768p: $0.481813 |
+| `hailuo-h3-max` | Hailuo H3 Max | MiniMax | 480p $0.060783 · 768p $0.096363 · 1080p $0.120083 | 5-15 s | 5 s at 480p: $0.303913 |
+| `hailuo-h3-highspeed` | Hailuo H3 Highspeed | MiniMax | 480p $0.048923 · 768p $0.072643 · 1080p $0.108223 | 4-15 s | 5 s at 480p: $0.244613 |
+| `hailuo-h3-lite` | Hailuo H3 Lite | MiniMax | 480p $0.031133 · 768p $0.048923 · 1080p $0.072643 | 4-15 s | 5 s at 480p: $0.155663 |
+| `pixverse-v6-max` | PixVerse V6 Max | PixVerse | 720p $0.0593 · 1080p $0.1186 | 1-15 s | 5 s at 720p: $0.2965 |
+| `pixverse-v7` | PixVerse V7 | PixVerse | 480p $0.044475 · 720p $0.085985 · 1080p $0.17197 | 3-30 s | 5 s at 720p: $0.429925 |
+| `magi-2.0` | MAGI 2.0 | Sand AI | 1080p $0.096363 | 4-30 s | 5 s at 1080p: $0.481813 |
+| `vega-1.5-lite` | Vega 1.5 Lite | Vega | 480p $0.054853 · 720p $0.108223 · 1080p $0.216445 | 2-30 s | 5 s at 720p: $0.541113 |
+<!-- producer-video:end -->
+
+### Avatar, lip sync and motion control
+
+Billed on the length of the audio or video you send, measured by us.
+
+<!-- producer-scene:start -->
+| Model ID | Name | Producer | USD per second | Length | Example |
+|---|---|---|---|---|---|
+| `kling-avatar` | Kling Avatar | Kling AI | 1080p $0.134908 | 2-300 s | 5 s at 1080p: $0.674538 |
+| `kling-lipsync` | Kling Lip Sync | Kling AI | $0.00593 | 1-60 s, billed in 5 s blocks | 5 s: $0.02965 |
+| `kling-motion-3.0` | Kling 3.0 Motion Control | Kling AI | 1080p $0.203103 | 1-30 s | 5 s at 1080p: $1.015513 |
+| `kling-motion-2.6` | Kling 2.6 Motion Control | Kling AI | 1080p $0.134908 | 1-30 s | 5 s at 1080p: $0.674538 |
+| `hailuo-h3-regen` | Hailuo H3 Regenerate | MiniMax | 2k $0.060783 | 5-15 s | 5 s at 2k: $0.303913 |
+<!-- producer-scene:end -->
+
+### Producer music models
+
+One price per request, except `elevenlabs-music-2.5`: it is billed per second and the total is rounded up
+to the next $0.001483 (also the minimum). The table shows the exact charge of every length.
+
+<!-- producer-music:start -->
+| Model ID | Name | Producer | USD |
+|---|---|---|---|
+| `lyria-3` | Lyria 3 | Google | $0.048923 per request |
+| `lyria-3-pro` | Lyria 3 Pro | Google | $0.096363 per request |
+| `minimax-music-3.0` | MiniMax Music 3.0 | MiniMax | $0.180865 per request |
+| `minimax-music-2.6` | MiniMax Music 2.6 | MiniMax | $0.180865 per request |
+| `mureka-song-9.5` | Mureka 9.5 Song | Mureka | $0.180865 per request |
+| `mureka-easy-song-9.5` | Mureka 9.5 Easy Song | Mureka | $0.600413 per request |
+| `mureka-instrumental-9.5` | Mureka 9.5 Instrumental | Mureka | $0.180865 per request |
+| `elevenlabs-music-2.5` | ElevenLabs Music | ElevenLabs | 15 s $0.050405 · 30 s $0.099328 · 60 s $0.198655 · 120 s $0.39731 · 180 s $0.594483 |
+<!-- producer-music:end -->
+
+### Producer sound effects
+
+`kling-sfx` has one price per request. `elevenlabs-sfx-v3` is billed per second of `duration`.
+The total of a request is rounded up to the next $0.001483, which is also the minimum charge.
+
+<!-- producer-sfx:start -->
+| Model ID | Name | Producer | USD |
+|---|---|---|---|
+| `kling-sfx` | Kling Sound Effects | Kling AI | $0.042993 per request |
+| `elevenlabs-sfx-v3` | ElevenLabs Sound Effects | ElevenLabs | $0.002402 per second, the total rounded up (1 s $0.002965, 5 s $0.013343, 10 s $0.025203, 30 s $0.072643); `duration` 1-30 |
+<!-- producer-sfx:end -->
+
+Exact charge of `elevenlabs-sfx-v3` by length:
+
+<!-- producer-seconds:elevenlabs-sfx-v3:start -->
+| Length | USD | Length | USD | Length | USD |
+|---|---|---|---|---|---|
+| 1 s | $0.002965 | 11 s | $0.026685 | 21 s | $0.051888 |
+| 2 s | $0.00593 | 12 s | $0.02965 | 22 s | $0.05337 |
+| 3 s | $0.007413 | 13 s | $0.032615 | 23 s | $0.056335 |
+| 4 s | $0.010378 | 14 s | $0.034098 | 24 s | $0.057818 |
+| 5 s | $0.013343 | 15 s | $0.037063 | 25 s | $0.060783 |
+| 6 s | $0.014825 | 16 s | $0.038545 | 26 s | $0.063748 |
+| 7 s | $0.01779 | 17 s | $0.04151 | 27 s | $0.06523 |
+| 8 s | $0.019273 | 18 s | $0.044475 | 28 s | $0.068195 |
+| 9 s | $0.022238 | 19 s | $0.045958 | 29 s | $0.069678 |
+| 10 s | $0.025203 | 20 s | $0.048923 | 30 s | $0.072643 |
+<!-- producer-seconds:elevenlabs-sfx-v3:end -->
 
 ## Chat / LLM Costs
 
@@ -191,8 +310,7 @@ and the accrual is deducted from the same wallet:
 | Per GB-hour | $0.00003356 |
 
 Holding 100 GB for a full month costs $2.45. Every storage class prices at the
-Standard rate, because managed buckets live on the same S3-compatible storage in
-the EU whatever the class or region label says. Bring-your-own-bucket
+Standard rate. Bring-your-own-bucket
 destinations are billed by your own storage provider, not by FOTOhub.
 
 **S3 Enterprise buckets bought in `wallet` mode take a prepayment** at purchase
@@ -264,50 +382,50 @@ types are refunded by support instead) and the file stays at its result URL. See
 ### 1. Estimate before you spend
 
 `POST /v1/billing/estimate` prices a batch from the same rate table and the same
-quote builders that bill it, so the estimate cannot disagree with the charge:
+quote builders that bill it:
 
 ```python
 estimate = client.estimate_cost([
     {"type": "generate_image", "model": "seedream-5-0-260128", "count": 100},
-    {"type": "generate_video", "model": "veo-3.1-generate-001", "duration": 8, "count": 20},
+    {"type": "generate_video", "model": "seedance-2-0-mini", "duration": 5, "count": 20},
     {"type": "chat", "model": "gpt-5.6-luna",
      "input_tokens": 400_000, "output_tokens": 100_000},
 ])
-print(f"${estimate['total_usd']} — affordable: {estimate['sufficient']}")
-# $36.1213 — affordable: True
-# ($3.7513 for the images + $32.00 for 20 x 8s of Veo 3.1 + $0.37 of chat)
+print(f"${estimate['total_usd']} affordable: {estimate['sufficient']}")
 ```
 
 Read **`sufficient`** rather than comparing numbers yourself: it is the server's
-own answer, and it degrades honestly when part of the batch has no published rate
-(`priced: false`, `amount_usd: null` — never a misleading `0`).
+own answer. It is `null` (not known) when part of the batch has no published rate
+(`priced: false`, `amount_usd: null` — never a misleading `0`) and the rest fits, or when the
+balance could not be read; see [the three values](/api/billing#post-v1-billing-estimate).
 
 Pass the fields the meter needs: `duration` for a per-second model,
 `input_tokens`/`output_tokens` for chat, `image_size` for a resolution-stepped
 image. An operation that omits them comes back unpriced with a reason instead of
 a guess.
 
+For speech send the price key as `model` (`grok-tts`, not `grok`) with `characters`. The estimate counts whole
+blocks of 1,000 characters, so it can be higher than the charge. It does not know the doubled cases in
+[When a request costs more than one unit](#when-a-request-costs-more-than-one-unit).
+
 ### 2. Draft cheap, finish expensive
 
-The spread within a family is large enough that previews should not use the final
-model:
+Previews do not need the final model or size:
 
 ```python
-# Preview: $0.02/s
-preview = client.generate_video(prompt="...", model="wan2.2-t2v-plus")
+# Preview: the cheapest Seedance tier
+preview = client.generate_seedance(prompt="A paper boat on a river", model="seedance-2-0-mini")
 
-# Final: cinematic quality with native audio, $0.20/s
-final = client.generate_video(prompt="...", model="veo-3.1-generate-001")
+# Final
+final = client.generate_seedance(prompt="A paper boat on a river", model="seedance-2-5")
 ```
 
-Ten 5-second previews cost $1.00 on Wan, the price of a single 5-second Veo 3.1
-clip. The same applies within Seedance: draft at 480p, deliver at 720p.
+The same applies within one model: draft at 480p, deliver at 720p.
 
 ### 3. Send the resolution you actually want
 
-Twelve image models price per resolution, and omitting the field
-bills the **top** tier. A 1K `flux-2-pro` render is $0.03 with `image_size` set
-and $0.255 without it.
+Several image models price by size. Send `image_size` explicitly; the price of each size is in the
+tables above. A 4K `flux-2-pro` render costs 8.5 times a 1K one.
 
 ### 4. Use Gabriel AI for model selection
 

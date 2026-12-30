@@ -2,7 +2,7 @@
 
 Build robust, real-time event-driven integrations that react to FOTOhub events without polling.
 
-All webhook deliveries include an `X-FotoHub-Signature` header computed as an HMAC-SHA256 hex digest of the raw request payload.
+All webhook deliveries include an `X-FotoHub-Signature` header: the HMAC-SHA256 hex digest of the raw request body, with no prefix. The secret is returned once, when you create the webhook. Events and management endpoints are in the [Webhooks reference](/api/webhooks).
 
 ---
 
@@ -11,8 +11,8 @@ All webhook deliveries include an `X-FotoHub-Signature` header computed as an HM
 ```mermaid
 flowchart TD
     A["FotoHub Engine Event"] --> B["Sign Payload (HMAC-SHA256(raw_bytes, secret))"]
-    B --> C["POST to Partner Endpoint (Header: X-FotoHub-Signature)"]
-    C --> D["Partner Gateway"]
+    B --> C["POST to your endpoint (Header: X-FotoHub-Signature)"]
+    C --> D["Your server"]
     D --> E{"1. Check Signature (Constant-Time Compare)"}
     E -->|"Invalid"| F["Reject: 401 Unauthorized"]
     E -->|"Valid"| G{"2. Replay Defense (abs(now - timestamp) < 300s)"}
@@ -36,7 +36,7 @@ from fastapi import FastAPI, Request, HTTPException, status
 from pydantic import BaseModel
 
 app = FastAPI()
-WEBHOOK_SECRET = "whsec_your_secret_from_console"
+WEBHOOK_SECRET = "your_webhook_secret"
 MAX_SKEW_SECONDS = 300  # 5-minute replay defense window
 
 class WebhookPayload(BaseModel):
@@ -97,7 +97,7 @@ import express, { Request, Response } from "express";
 import crypto from "crypto";
 
 const app = express();
-const WEBHOOK_SECRET = "whsec_your_secret_from_console";
+const WEBHOOK_SECRET = "your_webhook_secret";
 const MAX_SKEW_SECONDS = 300;
 
 // IMPORTANT: capture raw body Buffer for HMAC verification
@@ -180,8 +180,12 @@ export async function POST(req: NextRequest) {
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
 
-  // Timing safe equality
-  if (calculatedHex !== signature) {
+  // Compare without leaking timing
+  let diff = calculatedHex.length ^ signature.length;
+  for (let i = 0; i < calculatedHex.length; i++) {
+    diff |= calculatedHex.charCodeAt(i) ^ signature.charCodeAt(i);
+  }
+  if (diff !== 0) {
     return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
   }
 
@@ -211,7 +215,7 @@ import (
 	"time"
 )
 
-const webhookSecret = "whsec_your_secret_from_console"
+const webhookSecret = "your_webhook_secret"
 const maxSkewSeconds = 300.0
 
 type WebhookEnvelope struct {
@@ -266,7 +270,7 @@ func main() {
 
 ```bash [cURL]
 # Test webhook endpoint locally with generated HMAC-SHA256 signature
-SECRET="whsec_your_secret_from_console"
+SECRET="your_webhook_secret"
 PAYLOAD='{"event":"generation.completed","timestamp":"'$(date -u +"%Y-%m-%dT%H:%M:%SZ")'","attempt":1,"data":{"job_id":"job_123"}}'
 
 SIGNATURE=$(echo -n "$PAYLOAD" | openssl dgst -sha256 -hmac "$SECRET" | sed 's/^.* //')
@@ -319,22 +323,21 @@ ON CONFLICT (event_id) DO NOTHING;
 
 ## Retry Schedules & Delivery Guarantees
 
-FOTOhub delivers webhooks with automatic exponential backoff:
+An attempt fails on any non-2xx answer (4xx and 3xx included), a connection error or a timeout of 10 seconds. There are three attempts:
 
-| Attempt | Backoff Delay | Cumulative Time | Outcome on Failure |
-|:---|:---|:---|:---|
-| **Attempt 1** | Immediate | 0s | Retry if 5xx or connection timeout |
-| **Attempt 2** | 1 second | +1s | Retry if 5xx or connection timeout |
-| **Attempt 3** | 4 seconds | +5s | Marked as failed in delivery log |
+| Attempt | Delay before it |
+|:---|:---|
+| 1 | none |
+| 2 | 1 second |
+| 3 | 2 seconds |
 
-> [!IMPORTANT]
-> **HTTP 4xx Non-Retry Policy**: If your endpoint returns an HTTP 4xx status code (e.g. 401 Unauthorized or 400 Bad Request), delivery fails immediately and will **not** be retried. Only 5xx server errors and network timeouts trigger retries.
+After the third failure the event is dropped. It is not queued for later.
 
-### Querying Dead-Letter Logs
+### Querying Delivery Logs
 
-If an endpoint is unreachable during a generation, you can query delivery logs via the API to inspect response codes and payload contents. This returns the last 50 attempts (no server-side filtering — filter on the `success` field client-side):
+The API keeps the last 50 attempts per webhook (no server-side filtering, filter on `success` yourself):
 
 ```bash
-curl -X GET "https://apis.fotohub.app/v1/console/webhooks/wh_98a12bc/logs" \
+curl "https://apis.fotohub.app/v1/console/webhooks/WEBHOOK_ID/logs" \
   -H "Authorization: Bearer $FOTOHUB_API_KEY"
 ```

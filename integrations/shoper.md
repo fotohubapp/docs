@@ -40,13 +40,13 @@ npm run build
 npm start
 ```
 
-Panel otwiera się pod adresem z `PUBLIC_URL` (domyślnie `http://localhost:3000`).
+Panel nasłuchuje domyślnie na `http://127.0.0.1:8811`; `PUBLIC_URL` to publiczny adres HTTPS używany w webhooku.
 
 ### Docker
 
 ```bash
 docker build -t fotohub-shoper .
-docker run -d --env-file .env -p 3000:3000 \
+docker run -d --env-file .env -p 8811:8811 \
   -v fotohub-data:/app/data fotohub-shoper
 ```
 
@@ -64,7 +64,7 @@ Wolumen jest istotny: w `DATA_DIR` trzymane są wersje robocze i stan zadań, wi
 | `FOTOHUB_CONFIG_SECRET` | tak | Klucz do szyfrowania danych logowania na dysku |
 | `DATA_DIR` | nie | Katalog na dane lokalne, domyślnie `./data` |
 | `PUBLIC_URL` | nie | Publiczny adres aplikacji, używany w adresie webhooka |
-| `HOST` / `PORT` | nie | Adres nasłuchu, domyślnie `127.0.0.1:3000` |
+| `HOST` / `PORT` | nie | Adres nasłuchu, domyślnie `127.0.0.1:8811` |
 
 \* Podaj albo `SHOPER_LOGIN` z `SHOPER_PASSWORD`, albo `SHOPER_ACCESS_TOKEN`.
 
@@ -75,7 +75,7 @@ Dane logowania do sklepu i klucz API są szyfrowane tym sekretem. Jeśli go zgub
 ## Połączenie sklepu
 
 1. Otwórz panel aplikacji
-2. Wpisz klucz FOTOhub — **Sprawdź klucz** pokaże aktualny stan kredytów
+2. Wpisz klucz FOTOhub — **Sprawdź klucz** pokaże aktualne saldo
 3. Uzupełnij adres sklepu i dane webapi
 4. **Połącz** — aplikacja rejestruje połączenie w Commerce Bridge i zapisuje sekret webhooka
 
@@ -106,7 +106,7 @@ Tabela produktów pobiera dane z Shoper i pozwala filtrować:
 
 ## Kosztorys przed uruchomieniem
 
-Zanim zadanie wystartuje, panel pokazuje wyliczenie: *„N produktów × M zdjęć = X kredytów, masz Y"*. Przy niewystarczających środkach przycisk jest zablokowany z linkiem do doładowania. Dzięki temu zadanie nie umiera w połowie katalogu.
+Zanim zadanie wystartuje, panel pokazuje wyliczenie: *„N produktów × M zdjęć = X USD, masz Y USD"*. Przy niewystarczających środkach przycisk jest zablokowany z linkiem do doładowania. Dzięki temu zadanie nie umiera w połowie katalogu.
 
 ## Wersje robocze
 
@@ -141,7 +141,7 @@ Panel korzysta z tych endpointów. Przydają się, jeśli chcesz zautomatyzować
 |----------|------|
 | `GET /api/status` | Stan aplikacji i token CSRF |
 | `GET /api/settings` | Konfiguracja bez sekretów |
-| `POST /api/validate-key` | Sprawdzenie klucza FOTOhub i stanu kredytów |
+| `POST /api/validate-key` | Sprawdzenie klucza FOTOhub i salda |
 | `POST /api/connect` | Połączenie sklepu |
 | `POST /api/disconnect` | Rozłączenie |
 | `GET /api/health` | Kontrola Shoper i FOTOhub |
@@ -152,7 +152,7 @@ Panel korzysta z tych endpointów. Przydają się, jeśli chcesz zautomatyzować
 | `POST /api/estimate` | Kosztorys |
 | `GET`, `POST /api/jobs` | Lista i tworzenie zadań |
 | `GET /api/drafts` | Wersje robocze, zatwierdzanie i odrzucanie |
-| `GET /api/balance` | Stan kredytów |
+| `GET /api/balance` | Saldo portfela |
 | `POST /api/language` | Przełączenie języka panelu |
 
 Zapytania modyfikujące wymagają nagłówka `X-CSRF-Token` z tokenem pobranym z `/api/status`.
@@ -166,7 +166,7 @@ Zapytania modyfikujące wymagają nagłówka `X-CSRF-Token` z tokenem pobranym z
 - Nazwy produktów są escapowane przed wstawieniem do panelu — nazwa produktu to dane kontrolowane z zewnątrz
 
 ::: danger Nie wystawiaj panelu publicznie bez ochrony
-Aplikacja ma dostęp do Twojego sklepu i kredytów FOTOhub. Domyślnie nasłuchuje na `127.0.0.1`. Jeśli wystawiasz ją publicznie, postaw przed nią HTTPS i uwierzytelnienie.
+Aplikacja ma dostęp do Twojego sklepu i portfela FOTOhub. Domyślnie nasłuchuje na `127.0.0.1`. Jeśli wystawiasz ją publicznie, postaw przed nią HTTPS i uwierzytelnienie.
 :::
 
 ## Zarządzanie z asystenta AI
@@ -195,7 +195,7 @@ Po dodaniu jej do Claude Desktop lub Cursor możesz generować zdjęcia i opisy 
 | Brak produktów na liście | Konto webapi nie ma uprawnień do produktów, albo filtry są zbyt wąskie |
 | Zadanie stoi w kolejce | Sprawdź `/api/health`; przy dużych zadaniach wysyłka jest rozłożona w czasie celowo |
 | Wersje robocze nie znikają po zatwierdzeniu | Zapis do Shoper się nie udał — komunikat błędu jest przy pozycji |
-| `402` brak kredytów | Doładuj konto, potem użyj **Ponów nieudane** |
+| `402` brak środków | Doładuj konto, potem użyj **Ponów nieudane** |
 | Zdjęcie zatwierdzone, ale nie widać go w sklepie | Shoper cache'uje miniatury; odśwież je w panelu sklepu |
 | Utrata danych po restarcie | Brakuje wolumenu na `DATA_DIR` |
 

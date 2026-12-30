@@ -2,6 +2,10 @@
 
 Bulk AI product photography and descriptions for Adobe Commerce and Magento Open Source, built on Magento's native Bulk Operations framework.
 
+::: warning
+Product texts, alt texts and upscaling through the Commerce Bridge are [not available at the moment](/integrations/commerce-bridge#job-kinds).
+:::
+
 ::: info What it does
 - **Bulk product photos** from the product grid — select products, pick a preset, run
 - **AI descriptions** with tone and language control (English, Polish, German)
@@ -23,24 +27,17 @@ The module also works on **Adobe Commerce Cloud** — it uses the same REST and 
 
 ## Installation
 
-### Via Composer (recommended)
+The module is not published on Packagist, so install it from the [GitHub repository](https://github.com/fotohubapp/magento-module) into `app/code/FotoHub/AI`:
 
 ```bash
-composer require fotohub/module-ai
-bin/magento module:enable FotoHub_AI
-bin/magento setup:upgrade
-bin/magento setup:di:compile
-bin/magento cache:flush
-```
-
-### Manual
-
-Copy the module into `app/code/FotoHub/AI`, then:
-
-```bash
+git clone https://github.com/fotohubapp/magento-module.git
+mkdir -p <magento-root>/app/code/FotoHub/AI
+cp -r magento-module/src/app/code/FotoHub/AI/* <magento-root>/app/code/FotoHub/AI/
+cd <magento-root>
 bin/magento module:enable FotoHub_AI
 bin/magento setup:upgrade
 bin/magento setup:di:compile   # required in production mode
+bin/magento setup:static-content:deploy -f
 bin/magento cache:flush
 ```
 
@@ -134,17 +131,19 @@ The estimate is live: it shows *"N products × M images = $X USD, you have $Y US
 
 ### Operations
 
-| Operation | Produces | Cost per product (USD) |
-|-----------|----------|---------------------|
-| Generate image | A new product photo from the preset | 2–5.3 depending on model |
-| Edit image | An edited version of an existing photo | 2–5.3 |
-| Remove background | Transparent cutout | 2 |
-| Replace background | New background: colour, image or scene | 4 |
-| Upscale | Higher resolution | 1 |
-| Recolour | Colourway variant without a reshoot | 3 |
-| Description | Title, descriptions and SEO meta | 1 |
-| Alt text | Accessibility text from the image | 1 |
-| Complete listing | Images, copy and alt text together | sum of the above |
+| Operation | Produces |
+|-----------|----------|
+| Generate image | A new product photo from the preset |
+| Edit image | An edited version of an existing photo |
+| Remove background | Transparent cutout |
+| Replace background | New background: colour, image or scene |
+| Upscale | Not available at the moment |
+| Recolour | Not available at the moment: the tool behind it is retired, items fail without a charge |
+| Description | Title, descriptions and SEO meta. Not available at the moment |
+| Alt text | Accessibility text from the image. Not available at the moment |
+| Complete listing | Images, copy and alt text together. Not available at the moment |
+
+Current per-item prices are in the [bridge job kinds](/integrations/commerce-bridge#job-kinds).
 
 Presets, models and pricing are shared across every FOTOhub integration — see the [Commerce Bridge reference](/integrations/commerce-bridge#preset-library) for the full library and the [models catalog](/api/models) for capabilities.
 

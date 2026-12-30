@@ -172,22 +172,18 @@ reports `latency_ms`, `generation_ms`, `transfer_ms` and `request_id` per reques
 
 ## Per-Model Cost Reference
 
-Use the usage analytics to identify your highest-cost models. Typical unit costs:
+Current prices come from `GET /v1/pricing` and `GET /v1/models`. A few examples:
 
-| Category | Model | Typical Cost |
+| Category | Model | Price |
 |:---|:---|:---|
-| Image Generation | `seedream-5-0-260128` | $0.045/image |
-| Image Generation | `flux-2-pro` | $0.030/image |
-| Image Generation | `gpt-image-1` | $0.040/image |
-| Video Generation | `seedance-2-0-pro` (5s) | $0.240/clip |
-| Video Generation | `kling-v2-1` (5s) | $0.130/clip |
-| Chat | `gpt-5.6-terra` | $0.002/1K tokens in |
-| Audio/Music | `music-minimax` (30s) | $0.015/generation |
-| 3D Generation | `fh-3d-pro` | $0.120/model |
-| Lip-Sync | `musetalk` (5s video) | $0.080/video |
+| Image | `seedream-5-0-260128` | $0.0315 per image |
+| Image | `flux-2-pro` | $0.03 (1K) to $0.255 (4K) per image |
+| Video | `seedance-2-0-pro` | about $0.76 for 5 s at 720p |
+| Chat | `gpt-5.6-terra` | $0.002 per 1K input tokens, $0.012 per 1K output tokens |
+| Music | `minimax-music-3.0` | $0.180865 per track |
 
 ::: tip Cost Optimization
-`topModels` ranks by request count; for spend per model use `by_model` in [`GET /v1/console/overview`](/api/console-api#get-account-overview). Video generation typically dominates due to per-clip pricing. Use shorter clips or reduce `num_images` in batch jobs to reduce spend.
+`topModels` ranks by request count; for spend per model use `by_model` in [`GET /v1/console/overview`](/api/console-api#get-account-overview).
 :::
 
 ---
@@ -232,6 +228,9 @@ API_KEY = os.environ["FOTOHUB_API_KEY"]
 BASE = "https://apis.fotohub.app"
 HEADERS = {"Authorization": f"Bearer {API_KEY}"}
 
+class InsufficientFundsError(Exception):
+    pass
+
 def check_balance_before_job(estimated_cost_usd: float) -> bool:
     """Return True if wallet has enough funds for the operation."""
     balance = httpx.get(f"{BASE}/v1/billing/balance", headers=HEADERS).json()
@@ -240,15 +239,12 @@ def check_balance_before_job(estimated_cost_usd: float) -> bool:
     if available < estimated_cost_usd:
         raise InsufficientFundsError(
             f"Wallet has ${available:.2f} USD but operation costs ~${estimated_cost_usd:.2f} USD. "
-            f"Top up at https://fotohub.app/console/billing"
+            f"Top up at https://fotohub.app/console/wallet"
         )
     return True
 
-class InsufficientFundsError(Exception):
-    pass
-
 # Usage:
-check_balance_before_job(0.75)  # Shorts job costs ~$0.75
+check_balance_before_job(0.75)
 ```
 
 ---

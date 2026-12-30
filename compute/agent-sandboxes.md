@@ -1,280 +1,86 @@
 # Firecracker microVM Sandboxes
 
-FOTOhub runs untrusted, agent-generated Python in high-isolation microVMs booted in
-under **200 milliseconds**.
+Run Python in an isolated sandbox as a step of an agent workflow. The step is the `code.python` node (beta).
 
-Managed by the **Agent Compute Engine**, sandboxes isolate tenant code using hardware-assisted
-Linux KVM virtualization via Firecracker, with an automatic fallback to Docker cgroups v2 when
-Firecracker/KVM isn't available on the host.
-
-:::warning Not a standalone public API
-`POST /sandbox/exec-python` is an **internal** route on the Agent Compute service, gated by
-a proxy secret (`X-Proxy-Secret`) that only other FOTOhub backend services hold — it does not
-accept an `fh_live_*` API key and is not reachable as a customer-facing REST endpoint. You run
-code in a sandbox by adding a `code.python` node to an **Agent Engine workflow**
-(`POST /engine/v1/workflows`); the workflow runtime calls the sandbox on your behalf and bills
-the wall-clock time as part of the workflow run. Earlier drafts of this page described
-`exec-python` (and a nonexistent `exec-bash`) as something you could curl directly — that was
-wrong and has been removed below.
+::: warning Not a standalone public API
+There is no endpoint that executes a snippet directly. You add a `code.python` node to a workflow and run the workflow with the [Agent Engine API](/api/agents). Agents require the **Medium plan or higher**.
 :::
-
----
-
-## Architecture: Firecracker KVM Isolation
-
-Traditional container sandboxes (Docker, LXC) share the host Linux kernel and rely on
-namespaces and cgroups, which leaves them exposed to kernel privilege-escalation and escape
-exploits.
-
-FOTOhub sandboxes run inside genuine hardware microVMs created by the Linux KVM hypervisor.
-Each microVM boots its own lightweight Linux kernel, is provisioned with **2 vCPU / 2048 MiB
-RAM**, and talks to the host exclusively over `virtio-vsock` on guest port **9999** — there is
-no virtual ethernet device inside the guest.
-
-```mermaid
-flowchart TD
-    subgraph Host["Host OS (Agent Compute Engine)"]
-        A["code.python node call (internal, proxy-secret auth)"] --> B["FirecrackerSandbox"]
-        B --> C{"Firecracker/KVM available?"}
-        C -->|"Yes"| D["Boot microVM (2 vCPU / 2048 MiB)"]
-        C -->|"No"| E["Fall back to Docker cgroups v2"]
-        D --> F["Host vsock UDS proxy (guest port 9999)"]
-    end
-
-    subgraph Guest["Firecracker MicroVM (Hardware KVM Guest)"]
-        F --> G["Guest exec_daemon"]
-        G --> H["Wrapped Python: input injected, result captured"]
-    end
-
-    G --> I["Response: {ok, value, stdout, stderr, error, duration_ms}"]
-```
-
-### Process Lifecycle
-
-1. **Boot:** A microVM is booted (or an already-booted one from the warm pool is reused).
-2. **Vsock handshake:** The host waits for the guest's `exec_daemon` to answer a ping over the
-   vsock UDS proxy before sending real work.
-3. **Execution:** The user's code is wrapped (input is JSON-decoded into a module-level `input`
-   global, and the code's `result = ...` assignment is captured via a `__FOTOHUB_RESULT__`
-   stdout sentinel so `print()` output never corrupts the return value).
-4. **Teardown:** The VM is destroyed after the call to prevent any cross-tenant state leakage.
-
----
-
-## Security Boundary Guarantees
-
-:::danger Security Restrictions
-The sandbox intentionally restricts common system capabilities to ensure isolation.
-:::
-
-1. **No virtual ethernet device.** Host-to-guest communication is exclusively `virtio-vsock`;
-   the guest has no `eth0`, which rules out SSRF and intranet probing from inside sandboxed code.
-2. **No inherited environment.** Host environment variables are not exposed to the guest; don't
-   rely on `os.environ` inside sandboxed code.
-3. **Ephemeral by design.** Each execution gets a fresh microVM; nothing persists across calls
-   unless your workflow explicitly passes state back in via `input`.
-
----
 
 ## Running Code: the `code.python` Workflow Node
 
-There is no public `POST /sandbox/exec-python` endpoint. To execute Python, add a
-`code.python` node to an Agent Engine workflow:
-
-```json
-{
-  "type": "code.python",
-  "params": {
-    "code": "import numpy as np\ndata = np.array(input['values'])\nresult = {'mean': float(np.mean(data))}",
-    "timeout_s": 30,
-    "memory_mb": 512
-  }
-}
-```
-
 | Parameter | Type | Default | Notes |
 |:---|:---|:---:|:---|
-| `code` | string | — | Python source. Assign the return value to `result = ...`. |
-| `input` | object | `{}` | The node's incoming data, injected as the global `input` dict. |
-| `timeout_s` | integer | `30` | Server-side hard cap of **120s** regardless of what you request. |
-| `memory_mb` | integer | `512` | Soft ceiling passed to the sandbox; not independently verified per-recipe below. |
+| `code` | string | required | Python source. Assign the return value to `result`. Expressions are not expanded inside it. |
+| `timeout_s` | number | `30` | 1-120 seconds. |
+| `memory_mb` | number | `512` | Requested memory, up to 1024. |
 
-Create/manage the workflow via the real Agent Engine routes:
+The global `input` is a dict with the data the node receives from the previous node.
 
-```bash
-curl -X POST https://apis.fotohub.app/engine/v1/workflows \
-  -H "Authorization: Bearer fh_live_YOUR_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"name": "sandbox-demo", "nodes": [{"type": "code.python", "params": {"code": "result = 1 + 1"}}]}'
+### Create and run a workflow
+
+```python
+import os
+import time
+import requests
+
+API = "https://apis.fotohub.app/engine/v1"
+HEADERS = {"Authorization": f"Bearer {os.environ['FOTOHUB_API_KEY']}"}
+
+code = """
+import numpy as np
+data = np.array([1, 2, 3, 4, 5])
+result = {"mean": float(np.mean(data)), "std": float(np.std(data))}
+"""
+
+wf = requests.post(f"{API}/workflows", headers=HEADERS, json={
+    "name": "sandbox-demo",
+    "spec": {"nodes": [{"id": "py", "type": "code.python", "params": {"code": code, "timeout_s": 30}}], "edges": []},
+})
+wf.raise_for_status()
+workflow_id = wf.json()["id"]
+
+# a new workflow is a draft; an API key can only run an active one
+requests.put(f"{API}/workflows/{workflow_id}", headers=HEADERS, json={"active": True}).raise_for_status()
+
+run = requests.post(f"{API}/runs", headers=HEADERS, json={"workflow_id": workflow_id, "trigger_type": "api"})
+run.raise_for_status()
+run_id = run.json()["run_id"]
+
+while True:
+    body = requests.get(f"{API}/runs/{run_id}", headers=HEADERS).json()
+    if body["run"]["status"] in ("succeeded", "failed", "cancelled", "timed_out"):
+        break
+    time.sleep(2)
+
+for node in body["nodes"]:
+    print(node["node_id"], node["status"], node.get("output"), node.get("error"))
 ```
 
-### Response shape
+The node's output carries `result` under `main`. The API key needs write access and, if it is scoped, the `compute` scope.
 
-The sandbox call itself (internal) returns:
+## Architecture: Firecracker KVM Isolation
 
-```json
-{
-  "ok": true,
-  "value": { "mean": 3.0 },
-  "stdout": "",
-  "stderr": "",
-  "error": null,
-  "duration_ms": 142
-}
-```
+The code runs on a separate host, inside a Firecracker microVM or, where one is not available, a container. It does not run on the Agent Engine server and does not see its environment.
 
-`value` carries whatever you assigned to `result`; there is no separate `memory_mb` field in
-the response — memory pressure shows up as an `ok: false` / OOM error instead.
+## Security Boundary Guarantees
 
----
+- Treat every call as a fresh environment; do not rely on files from an earlier call.
+- Do not put secrets in the code or in the input.
+- Do not rely on network access from inside the sandbox. To call a web service, use the `http.request` node.
 
 ## Resource Limits
 
-- **Timeout:** requests may ask for any `timeout_s`, but the route clamps it to a **120-second
-  hard maximum**; the default if you omit it is 30s.
-- **Memory:** the microVM itself is provisioned with 2048 MiB; the `memory_mb` request
-  parameter (default 512) is a soft ceiling for your own accounting, not a guaranteed hard cap
-  independently verified for every workload shape.
-- **Timeout error example:**
+- Time: 30 seconds by default, 120 at most.
+- Memory: 512 MB requested by default, 1024 MB at most.
 
-```json
-{ "ok": false, "value": null, "error": "TimeoutError: execution exceeded the configured timeout", "duration_ms": 30004 }
-```
-
----
+A failed or timed-out execution makes the node fail with the error message and `stderr`.
 
 ## Billing
 
-Sandbox wall-clock time bills at **$0.0002 per second**, added on
-top of the model-token cost for the workflow step that triggered it — there is no separate,
-standalone "per sandbox call" product or invoice line. A 400ms execution therefore adds about
-**$0.00008** to that step's cost. Billing happens only after the node completes successfully;
-a failed or timed-out execution is not charged.
+Sandbox steps are billed as part of the workflow run. See [Agents](/api/agents) for how runs are charged and how to cap a run with `max_credits` or `usd_cap`.
 
----
+## Libraries
 
-## Example Recipes
+Common data libraries are available (NumPy, pandas, SciPy, scikit-learn, Pillow) along with the standard library. If you depend on another package, check that it imports before building on it.
 
-These are `code` payloads you can drop straight into a `code.python` node's `params.code`.
-The execution environment includes numpy, pandas, scipy, pillow, httpx, scikit-learn, and
-beautifulsoup4.
-
-### 1. Basic Math/Stats with NumPy
-
-```python
-import numpy as np
-data = np.array(input['values'])
-result = {
-    "mean": float(np.mean(data)),
-    "std": float(np.std(data)),
-    "max": float(np.max(data))
-}
-```
-
-### 2. Pandas Data Transformation
-
-```python
-import pandas as pd
-df = pd.DataFrame(input['records'])
-summary = df.groupby('category')['amount'].sum().to_dict()
-result = summary
-```
-
-### 3. Image Processing with PIL/Pillow
-
-:::warning
-Pass images as base64 in `input`, or a signed FOTOhub S3 URL to fetch with `httpx` — the guest
-has no inbound network access to fetch anything else.
-:::
-
-```python
-import base64, io
-from PIL import Image, ImageFilter
-
-image_data = base64.b64decode(input['image_b64'])
-img = Image.open(io.BytesIO(image_data)).filter(ImageFilter.BLUR)
-
-buffered = io.BytesIO()
-img.save(buffered, format="PNG")
-result = {"blurred_image": base64.b64encode(buffered.getvalue()).decode('utf-8')}
-```
-
-### 4. JSON Parsing and Transformation
-
-```python
-import json
-data = json.loads(input['json_string'])
-flat = {}
-for key, value in data.items():
-    if isinstance(value, dict):
-        for k, v in value.items():
-            flat[f"{key}_{k}"] = v
-    else:
-        flat[key] = value
-result = {"flattened": flat}
-```
-
-### 5. HTTP Requests with httpx Inside the Sandbox
-
-```python
-import httpx
-res = httpx.get("https://api.github.com/repos/facebook/react")
-result = {"stars": res.json()["stargazers_count"]} if res.status_code == 200 else {"error": "fetch failed"}
-```
-
-### 6. Scikit-learn Inference
-
-```python
-from sklearn.linear_model import LinearRegression
-import numpy as np
-
-X = np.array(input['X']).reshape(-1, 1)
-y = np.array(input['y'])
-model = LinearRegression().fit(X, y)
-result = {"predictions": model.predict(np.array(input['test_X']).reshape(-1, 1)).tolist()}
-```
-
-### 7. Regex Extraction
-
-```python
-import re
-emails = re.findall(r'[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+', input['text'])
-result = {"emails": emails, "count": len(emails)}
-```
-
-### 8. AST-based Code Linting
-
-```python
-import ast
-try:
-    tree = ast.parse(input['code_to_check'])
-    result = {"valid_syntax": True, "functions": sum(isinstance(n, ast.FunctionDef) for n in ast.walk(tree))}
-except SyntaxError as e:
-    result = {"valid_syntax": False, "error": str(e)}
-```
-
-### 9. CSV to JSON
-
-```python
-import csv, io
-reader = csv.DictReader(io.StringIO(input['csv_data']))
-result = {"data": [row for row in reader]}
-```
-
-### 10. Mathematical Optimization with SciPy
-
-```python
-from scipy.optimize import minimize
-res = minimize(lambda x: (x[0] - 5) ** 2, [0])
-result = {"optimized_x": res.x.tolist()[0], "success": res.success}
-```
-
-### 11. Base64 Encode/Decode
-
-```python
-import base64
-if input['action'] == 'encode':
-    result = {"output": base64.b64encode(input['text'].encode()).decode()}
-elif input['action'] == 'decode':
-    result = {"output": base64.b64decode(input['text'].encode()).decode()}
-```
+More snippets: [Sandbox recipes](/compute/sandbox-recipes).

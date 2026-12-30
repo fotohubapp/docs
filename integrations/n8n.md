@@ -1,117 +1,82 @@
 # n8n Integration
 
-Official FOTOhub community node for [n8n](https://n8n.io) — the open-source workflow automation platform. Automate AI image generation, video creation, 3D model generation, background removal, and more in your n8n workflows.
-
-## Installation
-
-In your n8n instance, go to **Settings → Community Nodes** and install:
-
-```
-n8n-nodes-fotohub
-```
-
-Or install via CLI:
-
-```bash
-cd ~/.n8n
-npm install n8n-nodes-fotohub
-```
-
-Then restart your n8n instance.
+Use [n8n](https://n8n.io) with FOTOhub through the built-in **HTTP Request** and **Webhook** nodes. There is no FOTOhub community node on npm, so do not try to install one from **Settings → Community nodes**.
 
 ## Authentication
 
-1. In n8n, go to **Credentials → New Credential**
-2. Search for "FOTOhub API"
-3. Enter your API key (get one at [fotohub.app/console](https://fotohub.app/console))
-4. Save
+Create an API key at [fotohub.app/console](https://fotohub.app/console). In n8n create a credential of type **Header Auth**:
 
-## Available Nodes
+| Field | Value |
+|-------|-------|
+| Name | `Authorization` |
+| Value | `Bearer fh_live_your_api_key` |
 
-### FOTOhub (Action Node)
+In every HTTP Request node set **Authentication** to **Generic Credential Type**, **Generic Auth Type** to **Header Auth**, and pick this credential.
 
-The main action node with the following resources and operations:
+## Generate an image
 
-| Resource | Operations |
-|----------|-----------|
-| **Image** | Generate, Remove Background, Upscale, Edit |
-| **Video** | Generate |
-| **3D Model** | Image to 3D, Text to 3D |
-| **Music** | Generate |
-| **Speech** | Generate, Transcribe |
-| **Chat** | Complete |
-| **Analysis** | Analyze |
+| HTTP Request setting | Value |
+|----------------------|-------|
+| Method | `POST` |
+| URL | `https://apis.fotohub.app/v1/ai/generate/image` |
+| Send Body | on |
+| Body Content Type | JSON |
+| Specify Body | Using JSON |
+| Options → Timeout | `180000` |
 
-### FOTOhub Trigger
+Body (switch the field to **Expression**):
 
-Webhook-based trigger node that fires on FOTOhub events:
+```json
+{{ JSON.stringify({ model: "seedream-5-0-260128", prompt: $json.prompt }) }}
+```
 
-| Event | Description |
-|-------|-------------|
-| `generation.completed` | An AI generation job completed successfully |
-| `generation.failed` | A generation job failed |
-| `billing.insufficient_funds` | A request was refused because the wallet balance was too low |
-| `billing.unfunded` | A settled operation cost more than the hold and the balance |
-| `billing.charged` | A wallet charge was settled |
-| `images.batch.completed` | A batch image job completed |
+The response has `images[0].url` and `cost_usd`. In the next node use <span v-pre>`{{ $json.images[0].url }}`</span>. The link is signed and expires, so download the file or store it right away.
 
-The authoritative list is `GET /v1/console/webhooks/events`.
+## Remove a background
 
-::: warning There are no media-specific events
-Video and 3D completions arrive as `generation.completed` — inspect the payload
-to tell them apart. `video.ready` and `3d.ready` do **not** exist; subscribing to
-either returns `400 Invalid events`.
-:::
+Same settings, URL `https://apis.fotohub.app/v1/images/remove-background`, body:
 
-## Example Workflows
+```json
+{{ JSON.stringify({ image_url: $json.image_url, output_format: "png" }) }}
+```
 
-### Product Photo Pipeline
+The result is in `output_url`.
 
-Automate product photography for e-commerce:
+## Asynchronous jobs (video)
 
-1. **Trigger**: New product added in Shopify
-2. **FOTOhub**: Remove background from product photo
-3. **FOTOhub**: Generate lifestyle background ("product on marble countertop")
-4. **FOTOhub**: Upscale to 4K
-5. **Shopify**: Update product with new images
+1. **HTTP Request**: `POST https://apis.fotohub.app/v1/ai/generate/video` with body <span v-pre>`{{ JSON.stringify({ model: "seedance-2-0-mini", prompt: $json.prompt }) }}`</span>. The answer holds `job_id` and `status`.
+2. **Wait**: 10 seconds.
+3. **HTTP Request**: <span v-pre>`GET https://apis.fotohub.app/v1/ai/generate/video/{{ $('Submit video').item.json.job_id }}`</span> (replace `Submit video` with the name of your first node).
+4. **Switch** on <span v-pre>`{{ $json.status }}`</span>: `completed` continues with <span v-pre>`{{ $json.video_url }}`</span>, `failed` goes to your error branch, anything else loops back to **Wait**.
 
-### AI Content Generation
+See [Video Generation](/api/video-generation) for parameters.
 
-Generate social media assets:
+## Webhook trigger
 
-1. **Schedule Trigger**: Every Monday at 9am
-2. **FOTOhub (Chat)**: Generate image prompt from product description
-3. **FOTOhub (Image)**: Generate image from prompt
-4. **FOTOhub (Video)**: Create 5s product animation
-5. **Slack**: Post to #marketing channel
+1. Add a **Webhook** node: method `POST`, **Options → Raw Body** on. Copy its production URL (it must be public HTTPS).
+2. Register it once, with a key that has write access:
 
-### 3D Product Catalog
+```bash
+curl -X POST https://apis.fotohub.app/v1/console/webhooks \
+  -H "Authorization: Bearer $FOTOHUB_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "n8n", "url": "https://your-n8n.example.com/webhook/fotohub", "events": ["generation.completed", "generation.failed"]}'
+```
 
-Convert product photos to 3D models:
+3. Save the `secret` from the answer (shown once) as the environment variable `FOTOHUB_WEBHOOK_SECRET` on your n8n server, and allow the crypto module with `NODE_FUNCTION_ALLOW_BUILTIN=crypto`.
+4. After the Webhook node add a **Code** node that checks the signature:
 
-1. **Trigger**: New file in Google Drive folder
-2. **FOTOhub (Image)**: Remove background
-3. **FOTOhub (3D)**: Convert to 3D model (GLB format)
-4. **Google Drive**: Save 3D file
-5. **FOTOhub Trigger**: Wait for `generation.completed`
-6. **Slack**: Notify team
+```javascript
+const crypto = require("crypto");
+const raw = await this.helpers.getBinaryDataBuffer(0, "data");
+const expected = crypto.createHmac("sha256", $env.FOTOHUB_WEBHOOK_SECRET).update(raw).digest("hex");
+const got = $input.first().json.headers["x-fotohub-signature"];
+if (got !== expected) throw new Error("Invalid FOTOhub signature");
+return [{ json: JSON.parse(raw.toString("utf8")) }];
+```
 
-## Configuration
+If your n8n instance blocks `$env` in Code nodes, set `N8N_BLOCK_ENV_ACCESS_IN_NODE=false`. Event names and payloads are in [Webhooks](/api/webhooks).
 
-### Rate Limits
+## Errors
 
-The node respects your FOTOhub tier's rate limits. If you hit a limit, n8n will show a 429 error. Use the **Wait** node between FOTOhub operations if processing many items.
-
-### Timeouts
-
-Video and 3D generation can take 30-60 seconds. The node uses a 120-second timeout by default. For very long operations, combine with the FOTOhub Trigger node.
-
-## Pricing
-
-Using FOTOhub through n8n bills directly against your prepaid USD wallet balance at transparent 1:1 pass-through rates. See [Billing & Pricing](/api/billing) for exact model pricing.
-
-## Support
-
-- FOTOhub docs: [docs.fotohub.app](https://docs.fotohub.app)
-- n8n docs: [docs.n8n.io](https://docs.n8n.io)
-- Issues: [github.com/fotohubapp/n8n-nodes-fotohub](https://github.com/fotohubapp/n8n-nodes-fotohub/issues)
+A `402` means the prepaid wallet is too low, `429` means slow down (turn on **Retry On Fail**). See [Errors](/api/errors).

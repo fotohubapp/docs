@@ -93,11 +93,11 @@ Choose your integration type:
 
 After selecting a use case, you can optionally provide a brief describing your specific needs. The AI analyzes your requirements and generates:
 
-- **Recommended APIs** — which endpoints to use, with credit costs and rate limits
+- **Recommended APIs** — which endpoints to use
 - **Architecture suggestions** — how to structure your integration
 - **SDK code snippets** — ready-to-use code in Python and TypeScript
 - **Webhook events** — which events to subscribe to
-- **Estimated monthly credits** — cost projection based on expected volume
+- **Cost estimate** — a projection; the authoritative prices are `GET /v1/pricing`
 - **Suggested plan** — which subscription tier fits your usage
 
 ### Step 3: Sandbox Testing
@@ -129,17 +129,7 @@ Create your app with the configured settings. The wizard:
 
 Each app can have multiple API keys. Keys are scoped to the app's permissions.
 
-**Create a key:**
-```typescript
-// Via the Integrations Hub UI or programmatically:
-POST /v1/auth/keys
-{
-  "name": "Production v2",
-  "keyType": "live",
-  "rateLimitPerMinute": 120,
-  "projectId": "your-app-id"
-}
-```
+Create and revoke keys in the app's **API Keys** tab or in the [console](https://fotohub.app/console). Key creation needs a signed-in session, so an API key cannot mint another key.
 
 **Key lifecycle:**
 - Keys are shown once at creation — store securely
@@ -166,30 +156,27 @@ Receive real-time notifications when events occur in your app.
 - `billing.insufficient_funds` — A request was refused for lack of funds
 - `billing.unfunded` — A settled operation cost more than the hold and the balance
 
-The full list (53 events) is served by `GET /v1/console/webhooks/events`; creating a webhook with any other name returns `400`.
+The full list is served by `GET /v1/console/webhooks/events`; creating a webhook with any other name returns `400`.
 
 **Testing webhooks:**
 Use the **Test** button to send a synthetic event to your endpoint. Verify your signature verification logic works before going live.
 
 ### API Scopes
 
-Apps have granular permission scopes that restrict what API keys can access:
+Keys can be restricted with scopes. The API enforces them by path:
 
 | Scope | Allows |
 |-------|--------|
-| `images:generate` | Image generation (all models) |
-| `images:edit` | Image editing (upscale, remove-bg, inpaint) |
-| `video:generate` | Video generation (all models) |
-| `audio:generate` | Music, SFX, and TTS generation |
-| `audio:transcribe` | Speech-to-text transcription |
-| `agents:run` | Execute agent workflows |
-| `agents:manage` | Create/edit/delete workflows |
-| `storage:read` | Read from S3 buckets |
-| `storage:write` | Write to S3 buckets |
-| `social:publish` | Publish to social platforms |
-| `social:analytics` | Read social media analytics |
-| `webhooks:manage` | Create/modify webhooks |
-| `billing:read` | View billing and credit balance |
+| `images` | Image and 3D generation, image editing |
+| `video` | Video generation and editing |
+| `audio` | Music, sound effects, speech, transcription |
+| `chat` | Chat completions |
+| `compute` | Agent workflows and compute |
+| `storage` | Read and write your buckets |
+| `catalog:read` | Read model and voice catalogs only |
+| `integrations` | Connected integrations |
+
+Add `:read` to `images`, `video`, `audio`, `chat` or `storage` for read-only access. A key without scopes is unrestricted. Billing, usage, models, console and key listing are never scope-gated. See [Authentication](/api/authentication).
 
 ---
 
@@ -305,7 +292,7 @@ Four key metrics at a glance:
 | **Total Requests** | API calls in the last 30 days |
 | **Avg Latency** | Mean response time across all endpoints |
 | **Error Rate** | Percentage of 4xx/5xx responses |
-| **Credits/Hour** | Average credit consumption rate |
+| **Cost** | Spend over time |
 
 ### Traffic Chart
 
@@ -317,24 +304,7 @@ Visual representation of requests over the last 24 hours:
 
 ### Service Status
 
-Real-time health of all FOTOhub services:
-
-| Service | Typical Latency | What It Covers |
-|---------|-----------------|----------------|
-| API Server | ~45ms | Core API routing, auth |
-| Agent Engine | ~120ms | Workflow orchestration |
-| Image Generation | ~2.1s | All image models |
-| Video Generation | ~45s | Async video jobs |
-| Audio Services | ~1.8s | Music, TTS, STT |
-| Storage (S3) | ~35ms | Object storage operations |
-| Webhooks | ~80ms | Event delivery |
-| Cloud Compute | ~200ms | GPU instance management |
-| Billing Engine | ~50ms | Credit deduction, wallet |
-
-Each service shows:
-- **Status** — operational / degraded / outage
-- **Latency** — current response time
-- **Health check** — green (healthy) / yellow (slow) / red (down)
+The page shows the status and current latency of the platform services.
 
 ---
 
@@ -377,23 +347,17 @@ Connect external services to use in agent workflows and integrations.
 ```python
 from fotohub import FotoHub
 
-client = FotoHub(api_key="fh_live_your_key_here")
+client = FotoHub(api_key="YOUR_API_KEY")
 
-# Generate product images
-result = client.images.generate(
+result = client.generate_image(
     prompt="Professional product photo of wireless headphones, white background, studio lighting",
     model="seedream-5-0-260128",
-    aspect_ratio="1:1",
-    num_images=4
+    num_images=2,
 )
+for image in result["images"]:
+    print(image["url"])
 
-for i, url in enumerate(result.images):
-    print(f"Image {i+1}: {url}")
-
-# Check credit usage
-balance = client.billing.get_balance()
-print(f"Credits remaining: {balance.credits.remaining_period}/{balance.credits.limit_period}")
-print(f"Wallet: ${balance.wallet.balance} {balance.wallet.currency}")
+print(client.get_wallet())
 ```
 
 ### TypeScript: Webhook Handler
@@ -427,8 +391,8 @@ app.post("/webhook", (req, res) => {
 
   switch (event.event) {
     case "generation.completed":
-      console.log(`Generation done: ${event.data.output_url}`);
-      // Process the generated asset
+      // This event carries no output URL: fetch the result the way you submitted it
+      console.log("Generation done", event.data);
       break;
     case "billing.insufficient_funds":
       console.log(`Wallet too low: needs $${event.data.required_usd}, has $${event.data.balance_usd}`);
@@ -468,57 +432,7 @@ print(f"Balance: {resp.json()}")
 
 # Test model catalog
 resp = requests.get(f"{BASE_URL}/v1/models")
-models = resp.json()
-print(f"Available models: {len(models)}")
-```
-
-### TypeScript: App with Rate Limiting
-
-```typescript
-import { FotoHub } from "fotohub";
-
-const client = new FotoHub({ apiKey: process.env.FOTOHUB_API_KEY! });
-
-class RateLimitedClient {
-  private queue: Array<() => Promise<any>> = [];
-  private processing = false;
-  private requestsThisMinute = 0;
-  private readonly maxPerMinute = 60;
-
-  async generate(prompt: string) {
-    return new Promise((resolve, reject) => {
-      this.queue.push(async () => {
-        try {
-          const result = await client.images.generate({
-            prompt,
-            model: "seedream-5-0-260128"
-          });
-          resolve(result);
-        } catch (e) {
-          reject(e);
-        }
-      });
-      this.processQueue();
-    });
-  }
-
-  private async processQueue() {
-    if (this.processing) return;
-    this.processing = true;
-
-    while (this.queue.length > 0) {
-      if (this.requestsThisMinute >= this.maxPerMinute) {
-        await new Promise(r => setTimeout(r, 60_000));
-        this.requestsThisMinute = 0;
-      }
-      const task = this.queue.shift()!;
-      await task();
-      this.requestsThisMinute++;
-    }
-
-    this.processing = false;
-  }
-}
+print(resp.json())
 ```
 
 ---
@@ -538,12 +452,12 @@ class RateLimitedClient {
 - **Cache model responses** — identical prompts produce different results, but model catalogs and pricing can be cached
 - **Use webhooks over polling** — for async operations (video, long music), webhooks are more efficient
 - **Batch where possible** — generate multiple images in one request (`num_images: 4`)
-- **Choose models wisely** — `imagen-3-fast` (1 credit) vs `imagen-4-ultra` (5 credits) for different quality needs
+- **Choose models wisely** — compare prices in `GET /v1/models` before picking one
 
 ### Cost Management
 
-- **Set credit budgets per app** — prevent runaway spending
-- **Monitor credits/hour** — use the Monitoring dashboard to spot anomalies
+- **Set budgets per app** — prevent runaway spending
+- **Monitor spend** — use the Monitoring dashboard to spot anomalies
 - **Subscribe to the `billing.insufficient_funds` webhook** — get alerted when the wallet stops a request
 - **Use the billing estimate endpoint** — calculate costs before committing to batch operations
 
@@ -551,7 +465,7 @@ class RateLimitedClient {
 
 - **Idempotent handlers** — webhook events may be delivered more than once
 - **Graceful degradation** — handle 429 (rate limit) and 503 (service unavailable) with retries
-- **Async for heavy work** — video generation takes 30-60s; use webhooks to get notified
+- **Async for heavy work** — video generation is asynchronous; use webhooks to get notified
 - **Health checks** — poll `/health` to detect outages before your users do
 
 ---
@@ -563,18 +477,18 @@ class RateLimitedClient {
 | Problem | Solution |
 |---------|----------|
 | 401 Unauthorized | Check API key format (`fh_live_...`), ensure key is active |
-| 402 Payment Required | Credits depleted — top up via billing or upgrade plan |
+| 402 Payment Required | Wallet balance too low — top up |
 | 403 Forbidden | Key lacks required scope for this endpoint |
 | 429 Too Many Requests | Rate limit hit — reduce frequency or upgrade plan |
 | 500 Server Error | Transient — retry with exponential backoff |
-| Webhook not received | Check URL is HTTPS, publicly accessible, returns 200 within 5s |
+| Webhook not received | Check URL is HTTPS, publicly accessible, returns 2xx within 10s |
 
 ### Debug Checklist
 
 1. **Verify key works:** `GET /v1/billing/balance` with your key
 2. **Check scopes:** Does your app have the required scope for this API?
 3. **Check rate limits:** Are you exceeding your plan's requests/minute?
-4. **Check credits:** Do you have enough credits for this operation?
+4. **Check the wallet:** is the balance high enough for this operation?
 5. **Check model availability:** `GET /v1/models` to see active models
 6. **Check webhook logs:** View delivery logs in app detail → Webhooks tab
 

@@ -1,19 +1,30 @@
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitepress'
+import { mcpPagesCheck } from '../scripts/check-mcp.mjs'
+import { writeLlms } from '../scripts/llms.mjs'
 
 export default defineConfig({
   title: 'FOTOhub Docs',
   description: 'API Reference, SDKs, and Guides for the FOTOhub AI Platform',
   lang: 'en-US',
   cleanUrls: true,
+  srcExclude: ['README.md'],
   lastUpdated: true,
+
+  buildEnd(site) {
+    writeLlms(site.srcDir, site.outDir, site.userConfig.themeConfig.sidebar)
+  },
+
+  // Here and not only in package.json, so `npx vitepress build` runs the check too.
+  vite: { plugins: [mcpPagesCheck(fileURLToPath(new URL('..', import.meta.url)))] },
 
   head: [
     ['link', { rel: 'icon', href: '/favicon.ico' }],
     ['meta', { name: 'theme-color', content: '#7c3aed' }],
     ['meta', { property: 'og:type', content: 'website' }],
     ['meta', { property: 'og:site_name', content: 'FOTOhub Docs' }],
-    ['meta', { property: 'og:title', content: 'FOTOhub Developer Docs — 50+ AI Models, One API' }],
-    ['meta', { property: 'og:description', content: 'Generate images, video, music, 3D, and chat with 50+ AI models through a single unified API. SDKs for Python and TypeScript.' }],
+    ['meta', { property: 'og:title', content: 'FOTOhub Developer Docs: AI Models, One API' }],
+    ['meta', { property: 'og:description', content: 'Generate images, video, music, speech, 3D and chat through one API. SDKs for Python and TypeScript.' }],
     ['link', { rel: 'preconnect', href: 'https://fonts.googleapis.com' }],
     ['link', { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' }],
     // Geist (UI/display) + Geist Mono (code, labels, figures) — one family, two
@@ -45,6 +56,8 @@ export default defineConfig({
         text: 'Resources',
         items: [
           { text: 'System Status', link: 'https://status.fotohub.app' },
+          { text: 'OpenAPI (JSON)', link: 'https://docs.fotohub.app/openapi.json' },
+          { text: 'llms.txt', link: 'https://docs.fotohub.app/llms.txt' },
           { text: 'Changelog', link: '/changelog' },
           { text: 'Community', link: 'https://discord.gg/fotohub' },
         ],
@@ -71,7 +84,7 @@ export default defineConfig({
             { text: 'Virtual Try-On', link: '/api/tryon' },
             { text: 'Character Studio', link: '/api/characters' },
             { text: 'Product Shot', link: '/api/product-shot' },
-            { text: 'IDA Q 1.0', link: '/api/ida-q' },
+            { text: 'IDA Q Image', link: '/api/ida-q' },
             { text: 'Video Generation', link: '/api/video-generation' },
             { text: 'Avatar & Motion Transfer', link: '/api/avatar-motion' },
             { text: '3D Generation', link: '/api/3d-generation' },
@@ -93,7 +106,6 @@ export default defineConfig({
             { text: 'Video Timeline API', link: '/api/video-timeline' },
             { text: 'Video Edit by Chat', link: '/api/video-edit' },
             { text: 'Shorts & Clips', link: '/api/shorts-clips' },
-            { text: 'Shorts Console', link: '/api/shorts-console' },
             { text: 'Story Studio', link: '/api/story-studio' },
             { text: 'Lip-Sync', link: '/api/lip-sync' },
             { text: 'AI Video (Motion, Avatar, Dub)', link: '/api/ai-video' },
@@ -116,7 +128,7 @@ export default defineConfig({
             { text: 'Compute Jobs', link: '/api/compute-jobs' },
             { text: 'Gabriel AI', link: '/api/gabriel-ai' },
             { text: 'Agent Workflows', link: '/api/agents' },
-            { text: 'Agent Nodes Catalog (198 Nodes)', link: '/api/agent-nodes' },
+            { text: 'Agent Node Catalog', link: '/api/agent-nodes' },
             { text: 'Cloud Computing', link: '/api/cloud-computing' },
             { text: 'S3 Storage', link: '/api/storage' },
             { text: 'Usage & Analytics', link: '/api/usage-analytics' },
@@ -138,7 +150,7 @@ export default defineConfig({
           items: [
             { text: 'Python SDK', link: '/sdk/python' },
             { text: 'TypeScript SDK', link: '/sdk/typescript' },
-            { text: 'PHP SDK', link: '/sdk/php' },
+            { text: 'PHP (cURL)', link: '/sdk/php' },
             { text: 'Examples', link: '/sdk/examples' },
             { text: 'Go (net/http)', link: '/sdk/go' },
           ],
@@ -180,9 +192,9 @@ export default defineConfig({
           text: 'Product',
           items: [
             { text: 'Our AI Models', link: '/product/our-ai-models' },
-            { text: 'Gabriel AI Orchestrator', link: '/product/our-ai-models#gabriel-ai-orchestrator' },
-            { text: 'IDA Q 1.0', link: '/product/our-ai-models#ida-q-1-0' },
-            { text: 'IDA Music', link: '/product/our-ai-models#ida-music' },
+            { text: 'Gabriel', link: '/product/our-ai-models#gabriel' },
+            { text: 'IDA Q Image 2', link: '/product/our-ai-models#ida-q-image-2' },
+            { text: 'FOTOhub Music', link: '/product/our-ai-models#fotohub-music' },
           ],
         },
       ],
@@ -254,7 +266,6 @@ export default defineConfig({
             { text: 'Firecracker MicroVMs Architecture', link: '/compute/agent-sandboxes' },
             { text: 'Practical Sandbox Recipes', link: '/compute/sandbox-recipes' },
             { text: 'Autonomous Agent Orchestration', link: '/compute/autonomous-agents' },
-            { text: 'FH Claw: Persistent AI Assistants', link: '/compute/fh-claw-assistants' },
             { text: 'Scheduled Tasks & Recurring Cron', link: '/compute/cron-schedules' },
           ],
         },

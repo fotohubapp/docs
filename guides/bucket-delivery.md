@@ -22,7 +22,7 @@ Base URL: https://apis.fotohub.app
 
 Four objects, in this order:
 
-1. **A bucket.** S3-compatible storage in the EU, provisioned for you (the
+1. **A bucket.** S3-compatible storage, provisioned for you (the
    region you pick is a label, see [S3 compatibility](/api/storage#s3-compatibility)).
    You never see or hold the storage provider's credentials.
 2. **An alias** — `<label>.s3point.fotohub.app`. Optional, and only needed if
@@ -75,11 +75,10 @@ Keep `id`. Every call below takes it.
 
 ### Choosing a region
 
-Every bucket is stored on FOTOhub-operated S3-compatible storage in the EU
-(Poland), whichever `region` you pick. `region` is a label kept for S3 client
+Every bucket is stored on FOTOhub-operated S3-compatible storage. `region` is a label and does not choose where the data is stored; ask support for the storage location if you need it.
+The label is kept for S3 client
 compatibility and for pricing: it is fixed for the life of the bucket, it shows
-up in `delivery.region`, and it selects the price row — it does not move the
-data. See [S3 compatibility](/api/storage#s3-compatibility).
+up in `delivery.region`, and it selects the price row. See [S3 compatibility](/api/storage#s3-compatibility).
 
 `GET /v1/storage/s3/regions` returns the offered labels live, with an
 `available` flag. Treat that endpoint as authoritative rather than hardcoding a
@@ -427,7 +426,7 @@ is a `delivery` block, present only when routing resolved to a destination:
 | `kind` | `console_bucket` for a bucket we provisioned, `external_s3` for your own |
 | `routed_by` | Which precedence level chose this: `request` (the body's `output`), `rule` (a per-model rule on the key), `key` (the key's default destination) |
 | `bucket` | The bucket name receiving the object |
-| `region` | For your own bucket (`external_s3`), where it lands. For a bucket we provisioned (`console_bucket`) it is the bucket's region label; the data is stored in the EU (Poland) |
+| `region` | For your own bucket (`external_s3`), where it lands. For a bucket we provisioned (`console_bucket`) it is the bucket's region label, which does not choose where the data is stored |
 | `keys` | The exact object keys that will be written |
 | `status` | `pending` in the response that starts the delivery; later `delivered` or `failed` (see below) |
 | `error_code` | `null`, or when `status` is `failed`: why (see [When delivery fails](#when-delivery-fails)) |
@@ -492,8 +491,8 @@ curl -s https://apis.fotohub.app/v1/deliveries/$DELIVERY_ID \
 }
 ```
 
-The SDKs wrap it as `client.get_delivery(id)` (Python) and
-`client.getDelivery(id)` (TypeScript).
+The Python SDK wraps it as `client.get_delivery(id)`. npm `fotohub` 1.10.0 has no method for it;
+call the endpoint with `fetch`.
 
 ### When delivery fails
 
@@ -614,8 +613,7 @@ and the `model` / `job_id` object metadata are set by FOTOhub.
 `/v1/images/fh/generate`. On the asynchronous ones (video, try-on, IDA Q) it is
 stored with the job and applied when the job completes.
 
-The SDKs (1.14.2 and later) take it as an argument on every one of those
-methods:
+The Python SDK (1.14.2 and later) takes it as an argument on those methods:
 
 ::: code-group
 
@@ -632,23 +630,28 @@ print(result["delivery"]["keys"])
 ```
 
 ```typescript [TypeScript]
-import { FotoHub } from "fotohub";
-
-const client = new FotoHub({ apiKey: process.env.FOTOHUB_API_KEY! });
-const result = await client.generateImage({
-  prompt: "Studio packshot of a brushed steel water bottle",
-  model: "seedream-5-0-260128",
-  output: { bucket: "acme", prefix: "campaigns/spring/{job_id}.{ext}" },
+// npm "fotohub" 1.10.0 has no `output` option: send the request with fetch.
+const res = await fetch("https://apis.fotohub.app/v1/ai/generate/image", {
+  method: "POST",
+  headers: {
+    Authorization: `Bearer ${process.env.FOTOHUB_API_KEY}`,
+    "Content-Type": "application/json",
+  },
+  body: JSON.stringify({
+    prompt: "Studio packshot of a brushed steel water bottle",
+    model: "seedream-5-0-260128",
+    output: { bucket: "acme", prefix: "campaigns/spring/{job_id}.{ext}" },
+  }),
 });
+const result = await res.json();
 console.log(result.delivery?.keys);
 ```
 
 :::
 
-The SDKs refuse an `output` without a bucket before sending anything
-(`ValueError` in Python, `ValidationError` with `code: "invalid_output"` in
-TypeScript): the API itself would ignore it and keep the file only in FOTOhub
-storage, after charging for the generation.
+The Python SDK refuses an `output` without a bucket before sending anything
+(`ValueError`). Do the same check in your own code: the API itself ignores such an `output` and keeps
+the file only in FOTOhub storage, after charging for the generation.
 
 **2. A per-model rule on the key** — step 4 above.
 
@@ -808,7 +811,6 @@ buy-then-deliver flow can be scripted without a browser session. The rows marked
 
 - [Buy Storage & Generate via API](/guides/api-storage-and-generation) — the same
   flow end to end using only an API key, with a runnable script
-- [S3 Cloud Storage](/api/storage) — the full bucket API: objects, multipart,
-  versioning, lifecycle, CORS, replication
+- [S3 Cloud Storage](/api/storage) — the full bucket API: objects, multipart, aliases
 - [Webhooks](/guides/webhooks) — get told when a generation finishes
 - [Pricing & Costs](/guides/pricing) — storage and egress rates

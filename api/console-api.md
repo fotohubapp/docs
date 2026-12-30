@@ -18,9 +18,9 @@ Authorization is **per endpoint**, not per scope:
 | `POST`/`PATCH`/`DELETE /v1/auth/keys/*` | **JWT only** — no API key can mint or reconfigure keys |
 
 ::: danger There are no `console:read` / `console:write` scopes
-Those two scope strings do not exist anywhere in the API. Nothing validates a
-key's `scopes` array on any console endpoint — you can put any strings you like
-in it and it changes nothing. Access is decided by the endpoint's own
+Those two scope strings do not exist. A key's `scopes` restrict generation,
+storage and compute paths (see [Authentication](/api/authentication)), but no
+console endpoint is scope-gated. Access is decided by the endpoint's own
 authenticator (JWT vs key) plus `key_type` on writes, per the table above.
 
 The practical consequence: most of this page cannot be driven with an API key at
@@ -983,7 +983,7 @@ Optional query parameter: `project_id` to scope the list to one project.
       "key_prefix": "fh_live_sk2K...4",
       "status": "active",
       "key_type": "live",
-      "scopes": ["ai:generate", "billing:read"],
+      "scopes": ["images", "billing:read"],
       "rate_limit_per_minute": 60,
       "created_at": "2026-05-01T10:00:00Z",
       "last_used_at": "2026-07-17T14:22:00Z",
@@ -1027,7 +1027,7 @@ POST /v1/auth/keys
 | `name` | string | No | Auto-generated | Human-readable key name |
 | `description` | string | No | — | Key description for your reference |
 | `keyType` | string | No | — | A label only: `live` or `test`. A `test` key behaves exactly like a live key — calls are real and billed. There is no test mode |
-| `scopes` | string[] | No | — | Stored verbatim on the key and returned by `GET /v1/auth/keys`. **Not enforced** — no endpoint checks this array today, so treat it as a label for your own bookkeeping, not a permission boundary |
+| `scopes` | string[] | No | — | Restricts which API families the key may call, see [scopes](/api/authentication). Omitted means unrestricted |
 | `expiresInDays` | integer | No | Never | Key expiration in days from creation |
 | `rateLimitPerMinute` | integer | No | `60` | Rate limit (1-600 requests per minute) |
 | `allowedIps` | string[] | No | — | IP allowlist for additional security |
@@ -1044,7 +1044,7 @@ POST /v1/auth/keys
 {
   "name": "Production Backend",
   "keyType": "live",
-  "scopes": ["ai:generate", "billing:read"],
+  "scopes": ["images", "billing:read"],
   "expiresInDays": 90,
   "rateLimitPerMinute": 120,
   "allowedIps": ["203.0.113.10"],
@@ -1056,7 +1056,7 @@ POST /v1/auth/keys
 
 ```json
 {
-  "apiKey": "fh_live_sk2Kj8mN4pQ7rT1vX3yZ5bD9fH2gL6wA0cE4",
+  "apiKey": "fh_live_0123456789abcdef0123456789abcdef",
   "meta": {
     "name": "Production Backend",
     "expires_at": "2026-10-16T00:00:00Z",

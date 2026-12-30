@@ -23,19 +23,23 @@ Base URL: `https://apis.fotohub.app/v1/ugc` for project/blueprint/render/estimat
 
 ## Unit Economics & Cost Structure
 
-FOTOhub operates on **pure USD billing**. You will never be charged in synthetic credits or tokens. Costs are deducted directly from your `wallet.available_usd` balance.
+The API-key surface (`/v1/ugc/*`) charges your prepaid USD wallet, and only for the render: each scene is charged when it is delivered, for its video and its spoken line.
 
 | Operation | Cost (USD) | Description |
 |-----------|------------|-------------|
-| **Brief generation** | $0.005 | Parsing a product URL and generating a brief |
-| **Creative angles (12)** | $0.015 | Expanding brief into 12 distinct marketing angles |
-| **Script writing** | $0.008 | Converting an angle into a full script with visual beats |
-| **Actor casting** | $0.000 | Selecting and casting AI actors (Free) |
-| **Video render (30s)** | $0.180 | Rendering a complete video ($0.006 per second) |
-| **Batch render (10 variants)** | $1.500 | Discounted bulk rendering for matrix testing |
+| **Brief, angles, script, casting** | not charged | First-party calls, see the warning above |
+| **Project, blueprint, estimate** | not charged | |
+| **Scene video, 720p** | about $0.076 per second | `seedance-2-0-mini`, [billed per output token](/guides/token-billing); seconds are rounded up per scene |
+| **Scene video, 480p** | about $0.035 per second | |
+| **Spoken line, `grok`** | $0.015 per 1,000 characters | Every line is charged as at least 1,000 characters |
+| **Spoken line, `ida-voice`** | $0.03 per 1,000 characters | as above |
+| **Spoken line, `elevenlabs` or `minimax`** | $0.120083 per 1,000 characters | as above |
+| **Spoken line, `gpt-audio`** | per token | Known only once the line is spoken |
+
+A 30-second video at 720p with five `grok` lines costs about $2.35, at 480p about $1.13. There is no bulk price: ten variants cost ten renders. `POST /v1/ugc/estimate` prices your own blueprint without charging.
 
 ::: warning Wallet Balance
-If your `wallet.available_usd` falls below the estimated cost of an operation, you will receive a `402 Payment Required` error. Ensure you have auto-reload configured on your billing dashboard.
+A render that the wallet cannot cover is refused with `402` before anything starts, and nothing is charged. Top up the wallet first; there is no automatic top-up.
 :::
 
 ---
@@ -628,16 +632,16 @@ curl -X POST https://apis.fotohub.app/v1/ugc/estimate   -H "Authorization: Beare
     "tts_characters": 372,
     "resolution": "720p",
     "voice_lines": 5,
-    "voice_blocks": 0.372,
+    "voice_blocks": 5.0,
     "voice_provider": "grok"
   },
   "price": {
-    "cost_usd": 1.7456,
+    "cost_usd": 2.34615,
     "currency": "USD",
     "affordable": true,
     "lines": [
-      {"leg": "video", "units": 30, "unit": "second", "resolution": "720p", "cost_usd": 1.5},
-      {"leg": "voice", "units": 5, "unit": "spoken_line", "provider": "grok", "cost_usd": 0.2456}
+      {"leg": "video", "units": 30, "unit": "second", "resolution": "720p", "cost_usd": 2.27115},
+      {"leg": "voice", "units": 5, "unit": "spoken_line", "provider": "grok", "cost_usd": 0.075}
     ],
     "settled": "per delivered scene"
   }
@@ -749,7 +753,7 @@ block below carries `charged_usd: 0.0` and a `quoted_usd` figure instead.
     "voice_provider": "grok"
   },
   "price": {
-    "quoted_usd": 1.7456,
+    "quoted_usd": 2.34615,
     "currency": "USD",
     "charged_usd": 0.0,
     "settled": "per delivered scene — poll the job for the running total"
@@ -848,14 +852,14 @@ call returned, which was only an estimate.
     "state": "completed"
   },
   "scenes": [
-    {"index": 0, "state": "done", "usage": {"wallet_usd": 0.35}}
+    {"index": 0, "state": "done", "usage": {"wallet_usd": 0.47175}}
   ],
   "render": {
     "video_url": "https://assets.fotohub.app/renders/abc123def456.mp4",
     "duration_s": 30.5
   },
   "terminal": true,
-  "cost_usd": 1.7456,
+  "cost_usd": 2.35875,
   "currency": "USD"
 }
 ```
@@ -881,7 +885,7 @@ Generate multiple variants of a project's blueprint in one call, varying axes li
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `axes` | `object` | No | `{}` | What to vary across the batch (e.g. multiple actor ids, multiple scripts). |
+| `axes` | `object` | No | `{}` | What to vary across the batch: `actors` (`{actor_id}`), `scripts`, `voices`, `hooks`, `ctas`. |
 | `label` | `string` | No | `""` | A label for the batch. |
 | `ceiling_credits` | `number` | No | account default | Max credits this batch may spend before refusing. |
 
@@ -901,7 +905,7 @@ headers = {
     "Content-Type": "application/json"
 }
 payload = {
-    "axes": {"actor_id": ["act_sarah_01", "act_maya_02", "act_josh_03"]},
+    "axes": {"actors": [{"actor_id": "act_sarah_01"}, {"actor_id": "act_maya_02"}, {"actor_id": "act_josh_03"}]},
     "label": "actor-matrix-test"
 }
 response = requests.post(url, json=payload, headers=headers)
@@ -909,7 +913,7 @@ response = requests.post(url, json=payload, headers=headers)
 
 ```bash [cURL]
 curl -X POST https://apis.fotohub.app/ugc/projects/proj_abc123/batch   -H "Authorization: Bearer fh_live_your_api_key"   -H "Content-Type: application/json"   -d '{
-    "axes": {"actor_id": ["act_sarah_01", "act_maya_02", "act_josh_03"]},
+    "axes": {"actors": [{"actor_id": "act_sarah_01"}, {"actor_id": "act_maya_02"}, {"actor_id": "act_josh_03"}]},
     "label": "actor-matrix-test"
   }'
 ```
@@ -920,20 +924,18 @@ curl -X POST https://apis.fotohub.app/ugc/projects/proj_abc123/batch   -H "Autho
 
 ```json
 {
-  "batch_job_id": "bjob_v1_xyz987",
-  "status": "processing",
-  "total_variants": 6,
-  "estimated_usd_cost": 0.900,
+  "batch": {"id": "6f1d...", "label": "actor-matrix-test", "state": "running", "requested": 3, "planned": 3},
   "jobs": [
-    "job_v1_var1",
-    "job_v1_var2",
-    "job_v1_var3",
-    "job_v1_var4",
-    "job_v1_var5",
-    "job_v1_var6"
-  ]
+    {"id": "a1c0...", "variant_label": "...", "state": "queued"},
+    {"id": "b27e...", "variant_label": "...", "state": "queued"},
+    {"id": "c93f...", "variant_label": "...", "state": "queued"}
+  ],
+  "reused": false,
+  "started": 3
 }
 ```
+
+The answer also carries `plan`; its `credits_total` is the estimate for the whole batch in plan credits. Each variant costs as much as a single render: there is no batch discount.
 
 ---
 

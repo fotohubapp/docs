@@ -1,7 +1,7 @@
 # Realtime Voice Agents API
 
 The Realtime Voice Agents API creates conversational AI agents that talk over
-a WebSocket with sub-second latency, powered by xAI Grok Voice. Define a
+a WebSocket, powered by xAI Grok Voice. Define a
 persona once (instructions, voice, greeting, language, function tools) and
 mint short-lived browser session tokens for it whenever a user starts talking.
 

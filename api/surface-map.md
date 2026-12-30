@@ -25,7 +25,7 @@ This is worth doing before you file a bug: it separates "wrong URL" from
 
 ## The gateway prefixes
 
-`apis.fotohub.app` is a gateway in front of fifteen services. Each prefix below
+`apis.fotohub.app` is a gateway in front of several services. Each prefix below
 is stripped before the service sees the request, which is why a service's own
 `/v1/workflows` route is publicly `/engine/v1/workflows`.
 
@@ -33,17 +33,17 @@ is stripped before the service sees the request, which is why a service's own
 |---|---|---|
 | *(no prefix)* | api-server | Generation, editing, storage, console, auth, billing — the bulk of the API |
 | `/engine/v1/` | agent-engine | Workflows, runs, nodes, connections, schedules, audit |
-| `/brand/v1/` | brand-engine | Brands, brand DNA, faces, guidelines |
-| `/social/v1/` | social-engine | Posts, scheduling, accounts, analytics, A/B tests |
+| `/brand/v1/` | brand-engine | **First-party only** (session JWT). API keys use `/v1/brand/*`: [Brand Engine](/api/brand-engine) |
+| `/social/v1/` | social-engine | **First-party only** (session JWT). API keys use `/v1/social/*`: [Social Studio](/api/social-studio) |
 | `/compute/v1/` | compute-engine | EC2 rental: catalogue, instances, volumes |
-| `/s3/v1/` | s3-engine | S3-compatible bucket management |
+| `/s3/v1/` | s3-engine | **First-party only** (session JWT). API keys use `/v1/storage/s3/*`: [Storage](/api/storage) |
 | `/billing/` | billing-engine | Invoices |
 | `/ads/`, `/marketing/`, `/video-director/`, `/seedance/` | as named | Domain services |
 | `/v1/chat/` | chat-live | Chat session and MCP OAuth plumbing |
 | `/v1/commerce/` | commerce-bridge | E-commerce connectors |
-| `/mcp/` | mcp-server | Model Context Protocol — 57 tools for ChatGPT, Claude and any MCP client. See [MCP overview](/integrations/mcp) |
+| `/mcp/` | mcp-server | Model Context Protocol — tools for ChatGPT, Claude and any MCP client. See [MCP overview](/integrations/mcp) |
 | `/ugc/` | ugc-engine | **First-party only** — session JWT, rejects API keys |
-| `/stability/` | api-server | Advanced image editing tools |
+| `/stability/` | api-server | Cut-out, erase and upscale on base64 images |
 
 ::: warning The one trap worth memorising
 There are two UGC surfaces and they are not interchangeable.
@@ -103,11 +103,13 @@ Fourteen image operations sit under `/v1/images/`, all `POST`:
 `color-grade`, `colorize`, `denoise`, `depth-map`, `enhance`, `face-restore`,
 `remove-background`, `remove-background/advanced`, `replace-background`.
 
-The advanced editing tools are `POST /stability/{tool_id}`, with `tool_id` one
-of: `fast-upscale`, `creative-upscale`, `conservative-upscale`,
-`remove-background`, `erase-object`, `inpaint`, `outpaint`, `search-replace`,
+Five base64 tools are `POST /stability/{tool_id}`: `fast-upscale`,
+`creative-upscale`, `conservative-upscale`, `remove-background` and
+`erase-object`. The eight older ones (`inpaint`, `outpaint`, `search-replace`,
 `search-recolor`, `style-transfer`, `style-guide`, `control-sketch`,
-`control-structure`. `GET /stability/tools` lists them live.
+`control-structure`) answer `410` without charging and name the replacement; see
+[Image tools](/api/image-editing#image-studio-stability-ai-tools).
+`GET /stability/tools` returns both lists live.
 
 ## Video operations — `/v1/video/*`
 
@@ -124,7 +126,7 @@ and `GET /v1/shorts/clips/events` is a Server-Sent Events stream. Also:
 
 ## Compute — `/compute/v1/*`
 
-`GET /compute/v1/catalog` lists the 22 rentable instance types with hourly and
+`GET /compute/v1/catalog` lists the rentable instance types with hourly and
 spot rates; `/compute/v1/instances` provisions and manages them.
 
 The AWS infrastructure sub-routes are mounted **twice**, so both of these work
@@ -136,8 +138,7 @@ and mean the same thing:
 ```
 
 Available there: `vpcs`, `subnets`, `security-groups`, `load-balancers`,
-`target-groups` (plus `/register` and `/deregister`), `auto-scaling`, `alarms`,
-`s3/buckets` and `access-keys`.
+`target-groups` (plus `/register` and `/deregister`), `auto-scaling` and `alarms`.
 
 VPC peering and AWS PrivateLink are **not** offered — there is no route for
 either.
@@ -168,7 +169,7 @@ workflow node or rent an instance under `/compute/v1/*`.
 ## Assistants reach all of this through MCP
 
 Everything above is also callable by an AI assistant, without you writing a
-client. The MCP server at `/mcp/` exposes 57 of these capabilities as tools,
+client. The MCP server at `/mcp/` exposes many of these capabilities as tools,
 with OAuth 2.1 sign-in, and it is listed in the official MCP registry as
 `app.fotohub/fotohub`.
 
@@ -179,15 +180,13 @@ with OAuth 2.1 sign-in, and it is listed in the official MCP registry as
 Note the billing difference: an OAuth sign-in spends subscription credits before
 the USD wallet, while an `fh_live_*` key spends the wallet only.
 
-## Things that are priced but have no endpoint
+## Audio tools — `/v1/audio/*`
 
-The model catalogue is broader than the API. These carry prices because they run
-inside the platform, but no public route invokes them today:
-`voice-clone`, `audio-mastering`, `audio-translation`, `audio-stems`.
-
-Two MCP tools (`voice_clone`, `separate_stems`) are registered but return a
-"not yet available" message rather than calling a backend. Do not build against
-any of these until they appear in this reference.
+`POST /v1/audio/stems`, `/master` and `/dub` accept API keys
+(stems and mastering are polled at `GET /v1/audio/stems/:job_id` and `/v1/audio/master/:job_id`). See
+[Voice cloning](/api/voice-cloning) and [Music and audio](/api/music-audio).
+`GET /v1/pricing` also lists rates for operations that run only inside the app:
+build only against routes that appear in this reference.
 
 ## There is no sandbox
 

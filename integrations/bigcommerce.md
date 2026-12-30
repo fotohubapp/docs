@@ -2,6 +2,10 @@
 
 Bulk AI product photography and descriptions for BigCommerce stores, built on the V3 Catalog API and the FOTOhub Commerce Bridge.
 
+::: warning
+Product texts, alt texts and upscaling through the Commerce Bridge are [not available at the moment](/integrations/commerce-bridge#job-kinds).
+:::
+
 ::: info What it does
 - **Bulk product photos** — filter your catalog, pick a preset, run one job
 - **AI descriptions** in 6 tones and 3 languages, including SEO page title and meta description
@@ -48,7 +52,7 @@ npm run build
 npm start
 ```
 
-The admin UI is served at `PUBLIC_URL` (default `http://localhost:3000`).
+The admin UI listens on `http://127.0.0.1:8807` by default; set `PUBLIC_URL` to the public HTTPS address so the bridge can reach the webhook.
 
 ## Environment variables
 
@@ -60,7 +64,7 @@ The admin UI is served at `PUBLIC_URL` (default `http://localhost:3000`).
 | `FOTOHUB_CONFIG_SECRET` | yes | Encrypts stored credentials on disk |
 | `FOTOHUB_API_ROOT` | no | API base, defaults to `https://apis.fotohub.app` |
 | `PUBLIC_URL` | no | Public address of this app, used for the webhook URL |
-| `HOST` / `PORT` | no | Listen address, defaults to `127.0.0.1:3000` |
+| `HOST` / `PORT` | no | Listen address, defaults to `127.0.0.1:8807` |
 | `ALLOWED_HOSTS` | no | Host allowlist when running behind a proxy |
 | `TRUST_PROXY` | no | Set when terminating TLS upstream, so client IPs are read correctly |
 | `SCHEDULER_ENABLED` | no | Enable recurring jobs |
@@ -156,7 +160,7 @@ const result = await waitForJob(handle, {
 });
 ```
 
-Available job kinds: `image_generate`, `image_edit`, `bg_remove`, `bg_replace`, `upscale`, `recolor`, `description`, `alt_text`, `complete_listing`. Costs and options are documented in the [Commerce Bridge reference](/integrations/commerce-bridge#job-kinds).
+Available job kinds: `image_generate`, `image_edit`, `bg_remove`, `bg_replace`. `upscale`, `description`, `alt_text`, `complete_listing` and `recolor` are still accepted, but [not available at the moment](/integrations/commerce-bridge#job-kinds): their items fail. Costs and options are documented in the [Commerce Bridge reference](/integrations/commerce-bridge#job-kinds).
 
 ## Scheduled jobs
 

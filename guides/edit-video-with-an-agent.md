@@ -23,7 +23,7 @@ Add FOTOhub to your client:
 }
 ```
 
-When the Video Timeline API is enabled on the FOTOhub deployment you connect to (a deployment-wide setting, not per account), the client lists the timeline tools: `video_project_create`, `video_project_get`, `video_ops_catalog`, `video_apply_edit`, `video_lint`, `video_capture`, `video_render`, `video_job_status`, the analysis tools (`video_detect_scenes`, `video_detect_silence`, `video_detect_beats`, `video_transcribe`) and, when Auto-Edit is also enabled, `video_auto_edit`: 12 tools without it, 13 with it. See [MCP tools](/api/video-timeline#mcp-tools) for what each does.
+When the Video Timeline API is enabled on the FOTOhub deployment you connect to (a deployment-wide setting, not per account), the client lists the timeline tools: `video_project_create`, `video_project_get`, `video_ops_catalog`, `video_apply_edit`, `video_lint`, `video_capture`, `video_render`, `video_job_status`, the analysis tools (`video_detect_scenes`, `video_detect_silence`, `video_detect_beats`, `video_transcribe`) and, when Auto-Edit is also enabled, `video_auto_edit`. See [MCP tools](/api/video-timeline#mcp-tools) for what each does.
 
 ## 2. Add the video editor skill
 
@@ -87,7 +87,7 @@ print([s["url"] for s in sheets["sheets"]])
 print(project["editorUrl"])
 ```
 
-The same steps in TypeScript use `detectVideoSilence`, `applyVideoOps`, `lintVideoProject` and `captureVideoProject`. For an image in the project (a title card or a cover), generate it with the [Image Generation API](/api/image-generation) and `seedream-5-0-260128`, then pass its URL in `media` when you create the project.
+The npm package (1.10.0) has no methods for the timeline API; from TypeScript call the [REST endpoints](/api/video-timeline) with `fetch`. For an image in the project (a title card or a cover), generate it with the [Image Generation API](/api/image-generation) and `seedream-5-0-260128`, then pass its URL in `media` when you create the project.
 
 ## Costs and safety
 

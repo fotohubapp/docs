@@ -1,14 +1,14 @@
 # Guide: Video Generation with the SDK
 
-Generate videos from text or images using 56 AI models from 11 providers. Video generation is async — you submit a job and poll for completion.
+Generate videos from text or images. Video generation is asynchronous: you submit a job and poll for the result.
 
 ::: info Async by Design
-Video generation takes 30 seconds to 5 minutes depending on the model and duration. The API returns a `job_id` immediately, and you poll for the result. The SDKs provide `wait_for_video` helpers that handle polling automatically.
+A render takes from about 30 seconds to several minutes. The API answers `202` with a `job_id`. `generate_seedance` / `generateSeedance` submit and poll for you, for Seedance and for [producer models](/api/video-generation#producer-models) alike.
 :::
 
 ## Prerequisites
 
-- API key from [fotohub.app/settings/api](https://fotohub.app/settings/api)
+- API key from [fotohub.app/settings/api](https://fotohub.app/settings/api) and a funded wallet
 - Python: `pip install fotohub` — or TypeScript: `npm install fotohub`
 
 ---
@@ -19,174 +19,86 @@ Video generation takes 30 seconds to 5 minutes depending on the model and durati
 ```python [Python]
 from fotohub import FotoHub
 
-client = FotoHub()
+client = FotoHub(api_key="YOUR_API_KEY")
 
-# Submit the job
-job = client.generate_video(
+video = client.generate_seedance(
     prompt="A golden retriever running through a field of sunflowers, slow motion, cinematic",
-    model="seedance-2-0-pro",
+    model="seedance-2-0-mini",
+    duration=5,
+    resolution="720p",
 )
-
-# Wait for completion (polls automatically)
-result = client.wait_for_video(job.job_id, timeout=300)
-print(f"Video URL: {result.video_url}")
+print(video["video_url"])
 ```
 ```typescript [TypeScript]
 import { FotoHub } from "fotohub";
 
 const client = new FotoHub({ apiKey: process.env.FOTOHUB_API_KEY! });
 
-// Submit the job
-const job = await client.generateVideo({
+const video = await client.generateSeedance({
   prompt: "A golden retriever running through a field of sunflowers, slow motion, cinematic",
-  model: "seedance-2-0-pro",
+  model: "seedance-2-0-mini",
+  duration: 5,
+  resolution: "720p",
 });
-
-// Wait for completion
-const result = await client.waitForVideo(job.jobId, { timeout: 300_000 });
-console.log(`Video: ${result.videoUrl}`);
-```
-```go [Go]
-package main
-
-import (
-    "bytes"
-    "encoding/json"
-    "fmt"
-    "net/http"
-    "os"
-    "time"
-)
-
-func main() {
-    // Submit job
-    payload, _ := json.Marshal(map[string]interface{}{
-        "prompt": "A golden retriever running through a field of sunflowers, slow motion, cinematic",
-        "model":  "seedance-2-0-pro",
-    })
-
-    req, _ := http.NewRequest("POST",
-        "https://apis.fotohub.app/v1/ai/generate/video",
-        bytes.NewBuffer(payload))
-    req.Header.Set("Authorization", "Bearer "+os.Getenv("FOTOHUB_API_KEY"))
-    req.Header.Set("Content-Type", "application/json")
-
-    resp, _ := http.DefaultClient.Do(req)
-    defer resp.Body.Close()
-
-    var job struct {
-        JobID string `json:"job_id"`
-    }
-    json.NewDecoder(resp.Body).Decode(&job)
-    fmt.Printf("Job submitted: %s\n", job.JobID)
-
-    // Poll for completion
-    for {
-        statusReq, _ := http.NewRequest("GET",
-            "https://apis.fotohub.app/v1/ai/generate/video/"+job.JobID, nil)
-        statusReq.Header.Set("Authorization", "Bearer "+os.Getenv("FOTOHUB_API_KEY"))
-        statusResp, _ := http.DefaultClient.Do(statusReq)
-
-        var status struct {
-            Status   string `json:"status"`
-            VideoURL string `json:"video_url"`
-        }
-        json.NewDecoder(statusResp.Body).Decode(&status)
-        statusResp.Body.Close()
-
-        if status.Status == "completed" {
-            fmt.Printf("Video: %s\n", status.VideoURL)
-            break
-        } else if status.Status == "failed" {
-            fmt.Println("Generation failed")
-            break
-        }
-        fmt.Printf("Status: %s\n", status.Status)
-        time.Sleep(5 * time.Second)
-    }
-}
+console.log(video.video_url);
 ```
 ```bash [cURL]
-# Submit
 JOB_ID=$(curl -s -X POST https://apis.fotohub.app/v1/ai/generate/video \
   -H "Authorization: Bearer $FOTOHUB_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"prompt": "A golden retriever running through a field", "model": "seedance-2-0-pro"}' \
+  -d '{"model": "seedance-2-0-mini", "prompt": "A golden retriever running through a field", "duration": 5}' \
   | jq -r '.job_id')
 
-echo "Job: $JOB_ID"
-
-# Poll until done
 while true; do
   RESULT=$(curl -s "https://apis.fotohub.app/v1/ai/generate/video/$JOB_ID" \
     -H "Authorization: Bearer $FOTOHUB_API_KEY")
   STATUS=$(echo "$RESULT" | jq -r '.status')
   echo "Status: $STATUS"
-  [ "$STATUS" = "completed" ] && echo "URL: $(echo $RESULT | jq -r '.video_url')" && break
-  [ "$STATUS" = "failed" ] && echo "Failed!" && break
-  sleep 5
+  [ "$STATUS" = "completed" ] && echo "$RESULT" | jq -r '.video_url' && break
+  [ "$STATUS" = "failed" ] && echo "$RESULT" | jq -r '.error' && break
+  sleep 10
 done
 ```
 :::
+
+`generate_video` / `generateVideo` returns as soon as a queued job is accepted, without a `video_url`, so do not use it for these models.
 
 ---
 
 ## How Async Jobs Work
 
-1. **Submit** → you get a `job_id` immediately (no credits charged yet)
-2. **Queue** → job enters model queue (status: `queued`)
-3. **Process** → model generates frames (status: `processing`)
-4. **Complete** → video ready for download (status: `completed`, credits charged)
+1. **Submit**: the wallet is charged and you get a `job_id`
+2. **Queue / process**: status `queued`, then `processing`
+3. **Complete**: status `completed` with `video_url`
+4. **Failure**: status `failed`; the charge is refunded (`refunded` says so)
 
 ```
-Submit → queued → processing → completed
-                              └→ failed (credits NOT charged)
+Submit (charged) → queued → processing → completed
+                                       └→ failed (refunded)
 ```
-
-The SDK `wait_for_video` / `waitForVideo` method handles polling with exponential backoff.
 
 ---
 
 ## Image-to-Video (I2V)
 
-Animate a still image — the model uses the image as the first frame and generates motion:
+The model uses your image as the first frame. `image_url` must be a public HTTPS URL.
 
 ::: code-group
 ```python [Python]
-job = client.generate_video(
+video = client.generate_seedance(
     prompt="Camera slowly zooming in, gentle wind moving the leaves",
     image_url="https://example.com/landscape.jpg",
-    model="seedance-2-0-pro",
+    model="seedance-2-0-mini",
 )
-result = client.wait_for_video(job.job_id)
-print(f"Video: {result.video_url}")
+print(video["video_url"])
 ```
 ```typescript [TypeScript]
-const job = await client.generateVideo({
+const clip = await client.generateSeedance({
   prompt: "Camera slowly zooming in, gentle wind moving the leaves",
-  imageUrl: "https://example.com/landscape.jpg",
-  model: "seedance-2-0-pro",
+  image_url: "https://example.com/landscape.jpg",
+  model: "seedance-2-0-mini",
 });
-const result = await client.waitForVideo(job.jobId);
-console.log(`Video: ${result.videoUrl}`);
-```
-```go [Go]
-payload, _ := json.Marshal(map[string]interface{}{
-    "prompt":    "Camera slowly zooming in, gentle wind moving the leaves",
-    "image_url": "https://example.com/landscape.jpg",
-    "model":     "seedance-2-0-pro",
-})
-// ... standard request + polling
-```
-```bash [cURL]
-curl -s -X POST https://apis.fotohub.app/v1/ai/generate/video \
-  -H "Authorization: Bearer $FOTOHUB_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "prompt": "Camera slowly zooming in, gentle wind moving the leaves",
-    "image_url": "https://example.com/landscape.jpg",
-    "model": "seedance-2-0-pro"
-  }' | jq '.job_id'
+console.log(clip.video_url);
 ```
 :::
 
@@ -194,56 +106,37 @@ curl -s -X POST https://apis.fotohub.app/v1/ai/generate/video \
 
 | Tip | Details |
 |-----|---------|
-| Use clear subjects | Images with a single focal point animate better |
-| Describe the motion | "camera panning left" is better than "nice video" |
+| Use clear subjects | A single focal point animates better |
+| Describe the motion | "camera panning left" beats "nice video" |
 | Match aspect ratio | Set `aspect_ratio` to match your source image |
-| Avoid text in images | Text gets distorted during animation |
-| High-res sources | 720p+ source images produce smoother videos |
+| Avoid text in images | Text tends to distort |
 
 ---
 
 ## Video Models Comparison
 
-| Model | Duration | Resolution | Best for | Credits (5s) | Speed |
-|-------|----------|-----------|----------|:------------:|-------|
-| `wan2.2-t2v-plus` | up to 15s | 1080p | Anime, stylized, budget | 6 | 30-60s |
-| `hailuo-o2` | up to 10s | 1080p | Natural motion, people | 6 (flat) | 45-90s |
-| `veo-2.0-generate-001` | up to 30s | 720p | Fast + high quality, no audio | 155 | 60-120s |
-| `kling-v3` | 5 or 10s | 720p (`mode: "standard"`) / 1080p (`mode: "pro"`) | Cinematic, dramatic motion | $0.42 / $0.56 USD | 90-180s |
-| `seedance-2-0-pro` | up to 15s | 4K | High-quality production, motion | 47 | 60-120s |
-| `seedance-2-5` | up to **30s** | 720p | Long single takes, video editing, audio included | 73 | 120-300s |
-| `sora-2` | up to 12s | 1080p | Physics realism, premium | 40 | 120-300s |
-| `veo-3.0-generate-001` | up to 8s | 1080p | Photorealism, synced audio | 60 | 120-300s |
-| `veo-3.1-generate-001` | up to 8s | 4K | Best overall quality + native audio, up to 4K | 60 | 120-300s |
-| `gemini-omni-flash` | up to 10s | 720p | Native audio automatically, no surcharge tier | 30 | 60-120s |
-| `grok-imagine-video-1.5` | up to 15s | 1080p | Lip-sync (talking head from portrait + script) | 45 | 90-180s |
+| Model | Duration | Max resolution | USD per second |
+|-------|----------|----------------|---------------:|
+| `seedance-2-0-mini` | 4-15 s | 720p | ~$0.076 (720p) |
+| `hailuo-h3-lite` | 4-15 s | 1080p | from $0.031133 |
+| `pixverse-v7` | 3-30 s | 1080p | from $0.044475 |
+| `veo-3.1-fast` | 4, 6, 8 s | 1080p | from $0.096363 |
+| `kling-3.0` | 3-15 s | 1080p | from $0.102293 |
+| `kling-4.0` | 3-30 s | 1080p | from $0.18976 |
+| `veo-3.1` | 4, 6, 8 s | 1080p | $0.240165 |
+| `seedance-2-5` | 4-30 s | 720p | ~$0.233 (720p) |
+| `seedance-2-0-pro` | 4-15 s | 4K | ~$0.15 (720p) |
 
-API keys pay these renders in USD from the wallet; the per-second rates are in
-[Model Pricing](/api/video-generation#model-pricing). Kling V3 picks its resolution with
-`mode` (`standard` 720p at $0.084/s, `pro` 1080p at $0.112/s) and ignores `resolution` —
-see [Kling V3: mode and price](/api/video-generation#kling-v3-mode-and-price).
+The full list with prices is in the [reference](/api/video-generation#model-pricing).
 
 ### Model Selection Decision Tree
 
 ```
-Need a quick, cheap preview?
-  → wan2.2-t2v-plus or hailuo-o2 (lowest cost per second)
-Need the best overall balance of quality + speed?
-  → veo-2.0-generate-001
-Need production quality with strong motion?
-  → seedance-2-0-pro or kling-v3
-Need a clip longer than 15 seconds, or need to edit an existing video?
-  → seedance-2-5 (the only model that reaches 30s in one request)
-Need the absolute best quality with native audio and up to 4K?
-  → veo-3.1-generate-001
-Need native audio without Veo's per-second cost?
-  → gemini-omni-flash (audio generated automatically, no surcharge)
-Need lip-sync (talking head from a portrait + script)?
-  → grok-imagine-video-1.5
-Need premium physics realism?
-  → sora-2
-Budget-conscious bulk generation?
-  → wan2.2-t2v-plus or hailuo-o2
+Cheap preview?                      → seedance-2-0-mini at 480p, or hailuo-h3-lite
+Longer than 15 seconds?             → seedance-2-5, kling-4.0, pixverse-v7
+Edit or extend an existing video?   → seedance-2-5
+4K?                                 → seedance-2-0-pro or seedance-2-6
+Talking portrait with your audio?   → kling-avatar
 ```
 
 ---
@@ -253,181 +146,91 @@ Budget-conscious bulk generation?
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `prompt` | string | required | Video description |
-| `model` | string | required | Model ID |
-| `image_url` | string | — | Source image for img2video |
-| `resolution` | string | `1080p` | `720p`, `1080p`, `4k` |
-| `duration` | int | `5` | Duration in seconds (5, 10, 15, 30, 60) |
+| `model` | string | send it | Model ID |
+| `image_url` | string | — | Source image for image-to-video |
+| `resolution` | string | `720p` | What the model supports |
+| `duration` | int | `5` | Seconds, model-dependent |
 | `aspect_ratio` | string | `16:9` | Output aspect ratio |
-| `seed` | int | random | Reproducible output |
-| `webhook_url` | string | — | URL to notify on completion |
+| `generate_audio` | bool | model-dependent | Native soundtrack |
+| `callback_url` | string | — | Seedance only, see below |
 
 ---
 
 ## Async Workflow Patterns
 
-### Pattern 1: Fire-and-Forget with Webhook
+### Pattern 1: Callback (Seedance only)
 
-Best for background processing — submit and get notified:
-
-::: code-group
-```python [Python]
-# Submit with webhook — no polling needed
-job = client.generate_video(
-    prompt="Product showcase, 360 rotation",
-    model="seedance-2-0-pro",
-    webhook_url="https://your-app.com/webhooks/video-done",
-)
-print(f"Submitted: {job.job_id}")
-# Your webhook receives the result when ready
-```
-```typescript [TypeScript]
-const job = await client.generateVideo({
-  prompt: "Product showcase, 360 rotation",
-  model: "seedance-2-0-pro",
-  webhookUrl: "https://your-app.com/webhooks/video-done",
-});
-console.log(`Submitted: ${job.jobId}`);
-// Webhook receives result
-```
-```go [Go]
-payload, _ := json.Marshal(map[string]interface{}{
-    "prompt":      "Product showcase, 360 rotation",
-    "model":       "seedance-2-0-pro",
-    "webhook_url": "https://your-app.com/webhooks/video-done",
-})
-// Submit — no need to poll
-```
-```bash [cURL]
+```bash
 curl -s -X POST https://apis.fotohub.app/v1/ai/generate/video \
   -H "Authorization: Bearer $FOTOHUB_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "prompt": "Product showcase, 360 rotation",
-    "model": "seedance-2-0-pro",
-    "webhook_url": "https://your-app.com/webhooks/video-done"
+    "model": "seedance-2-0-mini",
+    "callback_url": "https://your-app.com/webhooks/video-done"
   }'
-# Webhook receives result — no polling needed
 ```
-:::
+
+The callback is not signed: confirm the job with `GET /v1/ai/generate/video/{job_id}` when it arrives. See [Webhook Notifications](/api/video-generation#webhook-notifications).
 
 ### Pattern 2: SDK Auto-Polling
 
-Simplest for synchronous scripts:
-
-```python
-# SDK handles polling with exponential backoff
-result = client.wait_for_video(job.job_id, timeout=300)
-```
+`generate_seedance(..., poll_interval=10, timeout=1800)` / `generateSeedance({ ..., pollInterval: 10000, maxWait: 1800000 })`.
 
 ### Pattern 3: Manual Polling with Progress
 
-For UIs that need progress updates:
+```typescript
+const headers = {
+  Authorization: `Bearer ${process.env.FOTOHUB_API_KEY}`,
+  "Content-Type": "application/json",
+};
+const job = await (await fetch("https://apis.fotohub.app/v1/ai/generate/video", {
+  method: "POST",
+  headers,
+  body: JSON.stringify({ model: "veo-3.1-fast", prompt: "Waves at dusk", duration: 6 }),
+})).json();
 
-::: code-group
-```python [Python]
-import time
-
-job = client.generate_video(prompt="...", model="seedance-2-0-pro")
-
-while True:
-    status = client.get_video_status(job.job_id)
-    print(f"Status: {status.status} | Progress: {status.progress}%")
-
-    if status.status == "completed":
-        print(f"Done: {status.video_url}")
-        break
-    elif status.status == "failed":
-        print(f"Failed: {status.error}")
-        break
-
-    time.sleep(5)
+let status;
+do {
+  await new Promise((r) => setTimeout(r, 10_000));
+  status = await (await fetch(job.poll_url, { headers })).json();
+  console.log(status.status, status.progress);
+} while (status.status !== "completed" && status.status !== "failed");
+console.log(status.video_url ?? status.error);
 ```
-```typescript [TypeScript]
-const job = await client.generateVideo({ prompt: "...", model: "seedance-2-0-pro" });
-
-const poll = setInterval(async () => {
-  const status = await client.getVideoStatus(job.jobId);
-  console.log(`Status: ${status.status} | Progress: ${status.progress}%`);
-
-  if (status.status === "completed") {
-    clearInterval(poll);
-    console.log(`Done: ${status.videoUrl}`);
-  } else if (status.status === "failed") {
-    clearInterval(poll);
-    console.error(`Failed: ${status.error}`);
-  }
-}, 5000);
-```
-```go [Go]
-// Poll loop
-for {
-    req, _ := http.NewRequest("GET",
-        "https://apis.fotohub.app/v1/ai/generate/video/"+jobID, nil)
-    req.Header.Set("Authorization", "Bearer "+os.Getenv("FOTOHUB_API_KEY"))
-    resp, _ := http.DefaultClient.Do(req)
-    var s struct {
-        Status   string `json:"status"`
-        Progress int    `json:"progress"`
-        VideoURL string `json:"video_url"`
-    }
-    json.NewDecoder(resp.Body).Decode(&s)
-    resp.Body.Close()
-    fmt.Printf("Status: %s (%d%%)\n", s.Status, s.Progress)
-    if s.Status == "completed" || s.Status == "failed" {
-        break
-    }
-    time.Sleep(5 * time.Second)
-}
-```
-```bash [cURL]
-# Poll with progress display
-while true; do
-  RESULT=$(curl -s "https://apis.fotohub.app/v1/ai/generate/video/$JOB_ID" \
-    -H "Authorization: Bearer $FOTOHUB_API_KEY")
-  STATUS=$(echo "$RESULT" | jq -r '.status')
-  PROGRESS=$(echo "$RESULT" | jq -r '.progress // 0')
-  echo "Status: $STATUS ($PROGRESS%)"
-  [ "$STATUS" = "completed" ] || [ "$STATUS" = "failed" ] && break
-  sleep 5
-done
-```
-:::
 
 ---
 
 ## Batch Video Processing
 
-Process multiple videos concurrently — submit all jobs first, then poll:
+Submit all jobs first, then poll. Submitting video is limited to 5 requests per minute.
 
 ```python
-import asyncio
-from fotohub import FotoHub
+import os
+import time
+import requests
 
-client = FotoHub()
+headers = {"Authorization": f"Bearer {os.environ['FOTOHUB_API_KEY']}"}
+url = "https://apis.fotohub.app/v1/ai/generate/video"
 
-async def batch_video(prompts: list[str], max_concurrent: int = 5):
-    semaphore = asyncio.Semaphore(max_concurrent)
+jobs = []
+for prompt in ["a red kite over hills", "rain on a window", "a paper boat on a stream"]:
+    r = requests.post(url, headers=headers, json={"model": "seedance-2-0-mini", "prompt": prompt, "duration": 5})
+    r.raise_for_status()
+    jobs.append(r.json()["job_id"])
+    time.sleep(12)
 
-    async def submit(prompt):
-        async with semaphore:
-            return await client.async_generate_video(
-                prompt=prompt, model="seedance-2-0-pro"
-            )
-
-    # Submit all
-    jobs = await asyncio.gather(*[submit(p) for p in prompts])
-    job_ids = [j.job_id for j in jobs]
-    print(f"Submitted {len(job_ids)} jobs")
-
-    # Poll all
-    results = await asyncio.gather(*[
-        client.async_wait_for_video(jid, timeout=300)
-        for jid in job_ids
-    ])
-    return results
+pending = set(jobs)
+while pending:
+    for job_id in list(pending):
+        status = requests.get(f"{url}/{job_id}", headers=headers).json()
+        if status.get("status") in ("completed", "failed"):
+            print(job_id, status.get("video_url") or status.get("error"))
+            pending.discard(job_id)
+    time.sleep(15)
 ```
 
-For detailed batch patterns, see the [Batch Processing Guide](/guides/batch-processing).
+See also the [Batch Processing Guide](/guides/batch-processing).
 
 ---
 
@@ -439,155 +242,68 @@ For detailed batch patterns, see the [Batch Processing Guide](/guides/batch-proc
 |------------|-------------|
 | "Camera slowly pans left revealing a cityscape" | Specific camera motion |
 | "Woman turns head to the right, hair flowing" | Clear subject action |
-| "Rain drops falling in slow motion, macro lens" | Speed + camera info |
-| "Time-lapse of clouds moving across sunset sky" | Time scale specified |
+| "Rain drops falling in slow motion, macro lens" | Speed and camera |
 
 | Weak prompt | Why it fails |
 |-------------|-------------|
-| "Nice city video" | No motion description |
+| "Nice city video" | No motion |
 | "A beautiful scene" | No subject, no action |
-| "Make it look good" | No visual direction |
 
 ### Duration Guidelines
 
-| Duration | Best for | Notes |
-|----------|----------|-------|
-| 3-5s | Product shots, loops, GIFs | Most consistent quality |
-| 5-8s | Short scenes, social clips | Sweet spot for most models |
-| 8-10s | Narratives, transitions | Requires premium models |
-| 15-30s | Long-form scenes | `seedance-2-5` only — the single-request maximum on the platform (435 credits at 30s/720p) |
-| 30-60s | Multi-shot sequences | No model generates this in one request; stitch several clips |
+| Duration | Best for |
+|----------|----------|
+| 3-5 s | Product shots, loops |
+| 5-10 s | Short scenes, social clips |
+| 15-30 s | Long takes (`seedance-2-5`, `kling-4.0`) |
+| Longer | Stitch several clips |
 
 ---
 
 ## Handling Long Jobs
 
-Videos can take 1-5 minutes depending on the model. Configure timeouts:
+```python
+video = client.generate_seedance("...", model="seedance-2-0-mini", timeout=600, poll_interval=5)
+```
 
-::: code-group
-```python [Python]
-# Custom timeout and poll interval
-result = client.wait_for_video(
-    job.job_id,
-    timeout=600,       # max 10 minutes
-    poll_interval=3,   # check every 3 seconds
-)
-```
-```typescript [TypeScript]
-const result = await client.waitForVideo(job.jobId, {
-  timeout: 600_000,    // 10 minutes
-  pollInterval: 3_000, // every 3s
-});
-```
-```go [Go]
-// Custom polling with timeout
-ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
-defer cancel()
-
-for {
-    select {
-    case <-ctx.Done():
-        fmt.Println("Timeout!")
-        return
-    default:
-        // Poll status...
-        time.Sleep(3 * time.Second)
-    }
-}
-```
-```bash [cURL]
-# Timeout after 10 minutes
-TIMEOUT=600
-START=$(date +%s)
-while true; do
-  ELAPSED=$(( $(date +%s) - START ))
-  [ $ELAPSED -ge $TIMEOUT ] && echo "Timeout!" && break
-  # ... poll status
-  sleep 3
-done
-```
-:::
+A timeout does not cancel the job; poll `GET /v1/ai/generate/video/{job_id}` later.
 
 ---
 
 ## Error Handling
 
-::: code-group
-```python [Python]
-from fotohub import FotoHub, VideoJobTimeoutError, InsufficientCreditsError, ModelUnavailableError
+```python
+from fotohub import FotoHub, FotoHubError, InsufficientFundsError, TimeoutError
 
-client = FotoHub()
+client = FotoHub(api_key="YOUR_API_KEY")
 
 try:
-    job = client.generate_video(prompt="...", model="seedance-2-0-pro")
-    result = client.wait_for_video(job.job_id, timeout=120)
-except VideoJobTimeoutError:
-    print("Video took too long — try a faster model or shorter duration")
-except InsufficientCreditsError:
-    print("Not enough credits for video generation")
-except ModelUnavailableError as e:
-    print(f"Model {e.model} unavailable — try seedance-2-0-pro as fallback")
+    video = client.generate_seedance("a lighthouse at dusk", model="seedance-2-0-mini")
+    print(video["video_url"])
+except InsufficientFundsError:
+    print("Top up the wallet")
+except TimeoutError:
+    print("Still rendering; poll the job later")
+except FotoHubError as e:
+    print(e.status_code, e.message)
 ```
-```typescript [TypeScript]
-import { VideoJobTimeoutError, InsufficientCreditsError, ModelUnavailableError } from "fotohub/errors";
-
-try {
-  const job = await client.generateVideo({ prompt: "...", model: "seedance-2-0-pro" });
-  const result = await client.waitForVideo(job.jobId, { timeout: 120_000 });
-} catch (e) {
-  if (e instanceof VideoJobTimeoutError) {
-    console.error("Timeout — try faster model");
-  } else if (e instanceof InsufficientCreditsError) {
-    console.error("Not enough credits");
-  } else if (e instanceof ModelUnavailableError) {
-    console.error(`Model unavailable — use fallback`);
-  }
-}
-```
-```go [Go]
-// Check for specific error conditions
-if resp.StatusCode == 402 {
-    fmt.Println("Insufficient credits for video generation")
-} else if resp.StatusCode == 503 {
-    fmt.Println("Model unavailable — try fallback")
-}
-```
-```bash [cURL]
-# Submit with error check
-RESPONSE=$(curl -s -w "\n%{http_code}" -X POST \
-  https://apis.fotohub.app/v1/ai/generate/video \
-  -H "Authorization: Bearer $FOTOHUB_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"prompt": "test", "model": "seedance-2-0-pro"}')
-
-HTTP_CODE=$(echo "$RESPONSE" | tail -1)
-case $HTTP_CODE in
-  402) echo "Insufficient credits" ;;
-  503) echo "Model unavailable" ;;
-  429) echo "Rate limited" ;;
-esac
-```
-:::
 
 ---
 
 ## Performance Tips
 
-1. **Prototype with budget models** — Use `wan2.2-t2v-plus` or `hailuo-o2` (6 credits, 30-90s) before committing to premium models; `veo-3.1-lite-generate-001` (2 cr/s, native audio) is a new budget-cinematic tier if you need audio
-2. **Shorter is better** — 5s videos are 2-3x faster and cheaper than 10s
-3. **Use I2V for consistency** — Starting from an image gives more predictable results
-4. **Webhook over polling** — Saves API requests and reduces load
-5. **Batch submissions** — Submit all jobs first, then poll, rather than submit-wait-submit
-6. **Cache job results** — Video URLs are valid for 24 hours, cache them
-7. **Off-peak hours** — Queue times are shorter during 02:00-08:00 CET
+1. Draft short and at 480p, then re-render only what you keep
+2. Start from an image for more predictable results
+3. Poll every 10 seconds or so, not every second
+4. Download finished videos; the URLs expire
 
 ---
 
 ## Related
 
 - [Video Generation API Reference](/api/video-generation)
-- [Image Generation Guide](/guides/image-generation) — Generate source images for I2V
-- [Batch Processing](/guides/batch-processing) — Process many videos concurrently
-- [Webhooks Guide](/guides/webhooks) — Get notified on completion
+- [Image Generation Guide](/guides/image-generation) — source images for image-to-video
+- [Batch Processing](/guides/batch-processing)
+- [Webhooks Guide](/guides/webhooks)
 - [SDK Setup](/guides/sdk-setup)
 - [Models Catalog](/api/models)

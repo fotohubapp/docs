@@ -1,6 +1,6 @@
 # Authentication
 
-All FOTOhub API requests require authentication. The API supports two authentication methods: API key bearer tokens (recommended for most use cases) and JWT tokens (for server-to-server integrations). This page covers key management, scopes, rotation, and security best practices.
+All FOTOhub API requests require authentication. Use an API key bearer token for everything your code does. Browser session tokens (JWT) are needed only for account actions such as creating keys. This page covers key management, scopes, rotation, and security best practices.
 
 ## API Keys
 
@@ -11,7 +11,7 @@ FOTOhub does not have a sandbox or test mode. There is no `fh_test_*` prefix, no
 :::
 
 ::: info Key Format
-API keys are 40 characters long including the prefix: `fh_live_` (8 characters) followed by 32 lowercase hexadecimal characters (a UUID4 with the dashes removed). Example: `fh_live_4f3a9c2e8b71d0a6f5c3e9b2a7d41f68`. A key is never mixed-case and never contains characters outside `0-9a-f` after the prefix.
+API keys are 40 characters long including the prefix: `fh_live_` (8 characters) followed by 32 lowercase hexadecimal characters (a UUID4 with the dashes removed). Example: `fh_live_0123456789abcdef0123456789abcdef`. A key is never mixed-case and never contains characters outside `0-9a-f` after the prefix.
 :::
 
 ## Bearer Token Authentication
@@ -24,14 +24,14 @@ Pass your API key in the `Authorization` header using the Bearer scheme. This is
 import requests
 
 headers = {
-    "Authorization": "Bearer fh_live_4f3a9c2e8b71d0a6f5c3e9b2a7d41f68",
+    "Authorization": "Bearer fh_live_0123456789abcdef0123456789abcdef",
     "Content-Type": "application/json"
 }
 
 # Using the SDK (recommended)
 from fotohub import FotoHub
 
-client = FotoHub(api_key="fh_live_4f3a9c2e8b71d0a6f5c3e9b2a7d41f68")
+client = FotoHub(api_key="fh_live_0123456789abcdef0123456789abcdef")
 
 # Or from environment variable (best practice)
 import os
@@ -42,11 +42,11 @@ client = FotoHub(api_key=os.environ["FOTOHUB_API_KEY"])
 // Direct fetch
 const response = await fetch("https://apis.fotohub.app/v1/ai/generate/image", {
   headers: {
-    "Authorization": "Bearer fh_live_4f3a9c2e8b71d0a6f5c3e9b2a7d41f68",
+    "Authorization": "Bearer fh_live_0123456789abcdef0123456789abcdef",
     "Content-Type": "application/json",
   },
   method: "POST",
-  body: JSON.stringify({ model: "seedream-5-0-260128", prompt: "..." }),
+  body: JSON.stringify({ model: "seedream-5-0-260128", prompt: "a green apple" }),
 });
 
 // Using the SDK (recommended)
@@ -60,15 +60,15 @@ const client = new FotoHub({
 ```bash [cURL]
 # Pass the key via Authorization header
 curl https://apis.fotohub.app/v1/ai/generate/image \
-  -H "Authorization: Bearer fh_live_4f3a9c2e8b71d0a6f5c3e9b2a7d41f68" \
+  -H "Authorization: Bearer fh_live_0123456789abcdef0123456789abcdef" \
   -H "Content-Type: application/json" \
-  -d '{"model": "seedream-5-0-260128", "prompt": "..."}'
+  -d '{"model": "seedream-5-0-260128", "prompt": "a green apple"}'
 
 # Or using environment variable
 curl https://apis.fotohub.app/v1/ai/generate/image \
   -H "Authorization: Bearer $FOTOHUB_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"model": "seedream-5-0-260128", "prompt": "..."}'
+  -d '{"model": "seedream-5-0-260128", "prompt": "a green apple"}'
 ```
 
 :::
@@ -148,7 +148,7 @@ A `<family>:read` scope (for example `video:read`, `images:read`) opens only the
 - `/v1/ai/tts/gemini/voices`
 - `/v1/voice/voices`
 - `/v1/video/lip-sync/models`
-- on the workflow API: `/v1/nodes` and `/v1/templates`
+- on the workflow API: `/engine/v1/nodes` and `/engine/v1/templates`
 
 ::: tip
 `scopes: ["all"]`, `["*"]`, `["full"]` and `["admin"]` are all synonyms for unrestricted access.
@@ -170,6 +170,8 @@ Regular key rotation reduces the risk of compromised credentials. FOTOhub suppor
 
 ```python [Python]
 # Revoke an old key after rotation -- JWT session token, not an API key
+import requests
+
 response = requests.delete(
     "https://apis.fotohub.app/v1/auth/keys/key_abc123def456",
     headers={"Authorization": "Bearer YOUR_JWT_TOKEN"}
@@ -215,9 +217,7 @@ Keys can be created with a lifetime using the `expiresInDays` parameter (`expire
 
 You can restrict an API key to specific IP addresses via `allowedIps`. When the list is non-empty, a request from an IP not on it gets a 403.
 
-::: warning Only exact IP matches are enforced -- not CIDR ranges
-The allowlist check is exact-string membership against the request's IP, not subnet containment. An entry like `203.0.113.0/24` is accepted at key-creation time but will **never match** any individual request IP, because no client ever connects *as* `203.0.113.0/24` -- only as a single address. Until this is implemented server-side, list every individual IP you want to allow; do not rely on CIDR notation to cover a range. There is also no enforced cap on the number of entries.
-:::
+An entry is a single address (`198.51.100.42`) or a CIDR range (`203.0.113.0/24`), IPv4 or IPv6. There is no enforced cap on the number of entries.
 
 `allowedReferrers` is enforced for **browser requests**. When the list is non-empty and a request carries an `Origin` header (or, without one, a `Referer` header), its host must match an entry -- an exact host (`app.example.com`), a wildcard (`*.example.com`, which also matches `example.com`), optionally with a port. Otherwise the request gets a 403 `origin_not_allowed`. Requests that carry neither header (server-to-server calls, cURL, SDKs) are not refused.
 
@@ -229,6 +229,8 @@ The allowlist check is exact-string membership against the request's IP, not sub
 
 ```python [Python]
 # Set IP allowlist on key creation -- JWT session token, not an API key
+import requests
+
 response = requests.post(
     "https://apis.fotohub.app/v1/auth/keys",
     headers={
@@ -296,8 +298,8 @@ curl -X POST https://apis.fotohub.app/v1/auth/keys \
 
 :::
 
-::: tip Exact IPs only
-List every address you want to allow individually -- `198.51.100.42`, not `198.51.100.0/24`. See the warning above: CIDR notation is accepted but not evaluated as a range. Both IPv4 and IPv6 addresses are supported. There is no enforced maximum on the number of entries.
+::: tip Addresses and ranges
+Use a single address such as `198.51.100.42` or a CIDR range such as `198.51.100.0/24`. Both IPv4 and IPv6 are supported.
 :::
 
 ## Rate Limit Headers
@@ -338,7 +340,7 @@ See [Rate Limits](/api/rate-limits) for tier-specific limits and quotas.
 
 For browser-based console integrations at [fotohub.app/console](https://fotohub.app/console), user sessions authenticate via Supabase Auth JWT tokens (`Authorization: Bearer <session_jwt>`). 
 
-For server-to-server and automated backend workflows, use long-lived programmatic API keys (`fh_live_*`) or bucket-scoped tokens (`fhub_bkt_live_*`). Note that OAuth client-assertion exchange (`/v1/auth/token`) is not supported; pass your API key directly in the `Authorization` header.
+For server-to-server and automated backend workflows, use long-lived programmatic API keys (`fh_live_*`) or bucket-scoped tokens (`fhub_bkt_live_*`). There is no token-exchange endpoint: pass your API key directly in the `Authorization` header.
 
 ## Security Best Practices
 
@@ -482,23 +484,23 @@ Field names below are the camelCase aliases the API accepts; the snake_case form
 | `description` | string | No | -- | Free-text description. |
 | `keyType` | string | No | `write` | One of `read-only`, `write`, `admin` (see [Key Types](#key-types) -- `admin` carries no extra permission over `write` today). |
 | `scopes` | string[] | No | unrestricted | Array of scope strings. See [Scopes](#scopes). Omitted or empty means unrestricted. |
-| `allowedIps` | string[] | No | -- | Exact IP addresses to allowlist (IPv4 or IPv6). **Not** CIDR ranges -- see the warning under [IP Allowlisting](#ip-allowlisting). No enforced maximum. |
-| `allowedReferrers` | string[] | No | -- | Stored, but not currently checked against the `Referer` header by anything. |
+| `allowedIps` | string[] | No | -- | IP addresses or CIDR ranges to allowlist (IPv4 or IPv6). See [IP Allowlisting](#ip-allowlisting). |
+| `allowedReferrers` | string[] | No | -- | Websites allowed to use the key from a browser (see [IP Allowlisting](#ip-allowlisting)). |
 | `expiresInDays` | integer | No | -- | Days from now until the key expires. Omitted means the key never expires. |
-| `rateLimitPerMinute` | integer | No | `60` | Per-key rate limit. 1 to 600 -- values above 600 are silently clamped down to 600. |
+| `rateLimitPerMinute` | integer | No | `60` | Per-key rate limit. 1 to 600; a higher value is refused with `422`. |
 | `metadata` | object | No | `{}` | Arbitrary key-value pairs for your own tracking. |
-| `scopes`/`projectId` | string | No | -- | Tag the key to a project id (filterable via `GET /v1/auth/keys?project_id=...`). Must be a project you own; an unknown or foreign project returns 404 `Project not found`. |
+| `projectId` | string | No | -- | Tag the key to a project id (filterable via `GET /v1/auth/keys?project_id=...`). Must be a project you own; an unknown or foreign project returns 404 `Project not found`. |
 | `retentionHours` | integer | No | -- (keep until deleted) | How long generated files stay in our storage. 1 to 8760. Console presets: 2 / 12 / 24 / 168. |
 | `destinationId` | string (UUID) | No | -- | Default [output destination](#per-model-output-routing-rules) to mirror this key's generations into. Must be a destination you own. |
 | `keepLocalCopy` | boolean | No | `true` | With `destinationId` set, also keep our own copy for the retention period. |
 
-**Response: 201 Created**
+**Response: 200 OK**
 
 The response is `{ "apiKey": "<the secret, once>", "meta": {...} }` -- not an object with a top-level `key`/`prefix`/`object` shape:
 
 ```json
 {
-  "apiKey": "fh_live_4f3a9c2e8b71d0a6f5c3e9b2a7d41f68",
+  "apiKey": "fh_live_0123456789abcdef0123456789abcdef",
   "meta": {
     "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
     "key_prefix": "fh_live_4f3a",
@@ -642,7 +644,7 @@ PATCH /v1/auth/keys/{key_id}
 | `description` | string | Optional description. |
 | `rateLimitPerMinute` | integer | Max requests per minute (1 to 600). |
 | `allowedIps` | string[] | Array of allowed IPv4/IPv6 addresses. Exact matches only -- see the [IP Allowlisting](#ip-allowlisting) warning. |
-| `allowedReferrers` | string[] | Stored, but not currently checked against the `Referer` header by anything. |
+| `allowedReferrers` | string[] | Websites allowed to use the key from a browser (see [IP Allowlisting](#ip-allowlisting)). |
 | `scopes` | string[] | Array of API scopes (e.g., `["images", "video", "storage"]`). |
 | `retentionHours` | integer | Storage retention in hours (1 to 8760). |
 | `destinationId` | string (UUID) | Output destination to mirror generated files to. |
@@ -758,7 +760,7 @@ Rotation is atomic: a `200` means the new key is complete (including its routing
 
 ```json
 {
-  "apiKey": "fh_live_a1b2c3d4e5f60718293a4b5c6d7e8f90",
+  "apiKey": "fh_live_0123456789abcdef0123456789abcdef",
   "meta": {
     "id": "key_01928399",
     "rotated_from": "key_01928374",
@@ -991,7 +993,7 @@ POST /v1/auth/keys/{key_id}/output-rules
 
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `modelPattern` | string | **Yes** | — | Glob pattern matching model ID (e.g. `seedance-*`, `veo-2.0-*`, `*`). |
+| `modelPattern` | string | **Yes** | — | Glob pattern matching model ID (e.g. `seedance-*`, `veo-3.1*`, `*`). |
 | `destinationId` | string (UUID) | **Yes** | — | Output destination owned by caller. |
 | `pathTemplate` | string | No | `null` | Template using tokens: `{model}`, `{date}`, `{YYYY}`, `{MM}`, `{DD}`, `{HH}`, `{mm}`, `{ss}`, `{job_id}`, `{user_id}`, `{ext}`, `{name}`, `{index}`. |
 | `priority` | integer | No | `100` | Rule evaluation priority (0 to 100,000). Lowest wins. |
@@ -1006,7 +1008,7 @@ headers = {
     "Content-Type": "application/json",
 }
 payload = {
-    "modelPattern": "veo-2.0-*",
+    "modelPattern": "veo-3.1*",
     "destinationId": "d8e3b5e1-64d8-4f24-9b55-d14c27a92288",
     "pathTemplate": "veo/{YYYY}/{MM}/{job_id}.{ext}",
     "priority": 10,
@@ -1027,7 +1029,7 @@ const resp = await fetch("https://apis.fotohub.app/v1/auth/keys/key_01928374/out
     "Content-Type": "application/json",
   },
   body: JSON.stringify({
-    modelPattern: "veo-2.0-*",
+    modelPattern: "veo-3.1*",
     destinationId: "d8e3b5e1-64d8-4f24-9b55-d14c27a92288",
     pathTemplate: "veo/{YYYY}/{MM}/{job_id}.{ext}",
     priority: 10,
@@ -1049,7 +1051,7 @@ import (
 
 func main() {
 	payload := map[string]interface{}{
-		"modelPattern":  "veo-2.0-*",
+		"modelPattern":  "veo-3.1*",
 		"destinationId": "d8e3b5e1-64d8-4f24-9b55-d14c27a92288",
 		"pathTemplate":  "veo/{YYYY}/{MM}/{job_id}.{ext}",
 		"priority":      10,
@@ -1071,7 +1073,7 @@ curl -X POST https://apis.fotohub.app/v1/auth/keys/key_01928374/output-rules \
   -H "Authorization: Bearer YOUR_JWT_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
-    "modelPattern": "veo-2.0-*",
+    "modelPattern": "veo-3.1*",
     "destinationId": "d8e3b5e1-64d8-4f24-9b55-d14c27a92288",
     "pathTemplate": "veo/{YYYY}/{MM}/{job_id}.{ext}",
     "priority": 10

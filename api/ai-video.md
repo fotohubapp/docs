@@ -83,7 +83,7 @@ POST /v1/video/generations
 
 Unknown fields are refused (`422`). The clip has sound. The prompt is screened before the charge (`422 content_policy`); a first frame is reviewed too, and images with nudity or sexual content, of minors or of public figures are refused (`422 content_blocked`, `minor_not_allowed`, `public_figure_not_allowed`). A first frame over 3.75 MB cannot be reviewed and answers `413 image_too_large` (and over 20 MB `413 input_too_large`).
 
-**Where it runs:** the video is generated on FOTOhub AI servers in the **United States**; the result is stored in the EU (FOTOhub storage, Poland).
+**Where it runs:** the video is generated on FOTOhub AI servers in the **United States**; the result is kept in FOTOhub storage.
 
 ::: code-group
 
@@ -205,7 +205,7 @@ The clip is 480p and at most 5 seconds. Speech longer than 5 seconds is refused 
 - The portrait is then reviewed before the charge. Portraits with nudity or sexual content, of minors or of public figures are refused (`422 content_blocked`, `minor_not_allowed`, `public_figure_not_allowed`); a portrait over 3.75 MB is `413 portrait_too_large`; a portrait that cannot be read, is not PNG, JPEG or WebP, has a side under 64 px or a side over 4096 px is `422 invalid_portrait`.
 - A consent record (without the photo) is kept for 6 years as proof of consent.
 
-**Where it runs:** the portrait is reviewed by an AI vision model hosted in the **United States**, and the video is rendered on FOTOhub GPU servers in the **United States** (Google Cloud, us-east4). A script is turned into speech on FOTOhub servers in the EU, and the result is stored in the EU (Azure, Poland Central). The declaration text says this; if you resell Avatar, pass it on to your users.
+**Where it runs:** the portrait is reviewed by an AI vision model hosted in the **United States**, and the video is rendered on FOTOhub GPU servers in the **United States** (Google Cloud, us-east4). A script is turned into speech by FOTOhub, and the result is kept in FOTOhub storage. The declaration text says this; if you resell Avatar, pass it on to your users.
 
 ::: code-group
 
@@ -290,7 +290,7 @@ POST /v1/video/dub
 
 **Voice cloning:** with `voice_ref` and no valid `voice_consent` the answer is `403 voice_consent_required`, with the current declaration (`version` and `texts` per locale with `sha256`) in its `consent` field. Nothing is charged.
 
-**Where it runs:** transcription, voice and background separation run on FOTOhub servers in the EU; the translation (text only) is made by an AI language model hosted by Google Cloud; the result is stored in the EU (Azure, Poland Central).
+**Where it runs:** transcription, voice and background separation run on FOTOhub servers; the translation (text only) is made by an AI language model hosted by Google Cloud; the result is kept in FOTOhub storage.
 
 ::: code-group
 

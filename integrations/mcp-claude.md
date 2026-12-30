@@ -66,7 +66,7 @@ billed — see below.
 
 ## What Claude can do with it
 
-The same 57 tools the rest of the platform exposes: image generation and the
+The same tools the rest of the platform exposes: image generation and the
 eleven editing operations, video generation and post-production, speech, music,
 sound effects, transcription, textured 3D, UGC ad projects, your photo library,
 storage, and the pricing tools.
@@ -102,13 +102,9 @@ Generated files come back as links valid for roughly an hour. Ask Claude to
 
 ## Things that are not there
 
-Three tools are defined but not registered in production, because the service
-behind each is not deployed: `generate_shorts`, `create_training_job` and
-`get_training_status`.
-
-Two more are registered but inert — `voice_clone` and `separate_stems` return a
-"not yet available via MCP" message instead of doing the work. Both exist in the
-FOTOhub web app; neither has a public endpoint yet.
+Three tools are described in the reference but are not registered in production:
+`create_training_job`, `get_training_status` and `voice_clone`. Voice cloning is
+available in the FOTOhub web app.
 
 ## Troubleshooting
 
@@ -117,7 +113,8 @@ FOTOhub web app; neither has a public endpoint yet.
 | Connector added but no tools | Authentication did not complete. Re-open the connector and sign in again. |
 | `401` on every call | The OAuth token was revoked, or the stdio `FOTOHUB_API_KEY` is wrong or revoked. |
 | `402 insufficient_funds` | Credits and wallet are both exhausted. Top up in [Console → Wallet](https://fotohub.app/console/wallet). |
-| A long video never finishes | It is an async job — ask Claude to check `get_job_status` with the `job_id`. |
+| A long video never finishes | It is an async job — ask Claude to check `get_job_status` with the `job_id`. Shorts, UGC ads and other long jobs have [their own tool](/api/mcp#async-operations). |
+| Music never arrives | It is not a job, so there is no id to check: the call itself returns the track, sometimes after a few minutes. Raise the client's timeout. |
 | **Add custom connector** missing | An Anthropic plan/workspace restriction. Use the stdio configuration above. |
 
 ## Next

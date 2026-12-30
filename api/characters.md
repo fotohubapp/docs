@@ -34,7 +34,7 @@ Character Studio is rolled out in stages. Until it is enabled for your account, 
 | POST | `/v1/characters/jobs/{job_id}/cancel` | no | Cancel a queued or running job; refunded once |
 
 **Base URL:** `https://apis.fotohub.app`
-**Authentication:** `Authorization: Bearer fh_live_your_api_key` (see [Authentication](/api/authentication))
+**Authentication:** `Authorization: Bearer YOUR_API_KEY` (see [Authentication](/api/authentication))
 
 ## Pricing
 
@@ -91,25 +91,38 @@ job = client.characters.wait_for_job(created["job"]["job_id"])
 print(job["result"]["accepted_views"], job["result"]["identity_score"])
 ```
 
-```typescript [TypeScript SDK]
-import { FotoHub } from "fotohub";
+```typescript [TypeScript]
+// The published TypeScript SDK has no Character Studio methods: use fetch.
+const base = "https://apis.fotohub.app/v1/characters";
+const headers = {
+  Authorization: `Bearer ${process.env.FOTOHUB_API_KEY}`,
+  "Content-Type": "application/json",
+};
 
-const client = new FotoHub({ apiKey: process.env.FOTOHUB_API_KEY! });
+const cfg = await (await fetch(`${base}/config`, { headers })).json();
+const created = await (await fetch(base, {
+  method: "POST",
+  headers,
+  body: JSON.stringify({
+    name: "Ada",
+    source: "photos",
+    photos: ["photos/<your-user-id>/ada-1.jpg", "photos/<your-user-id>/ada-2.jpg"],
+    consent: {
+      subject: "self", // self | consented_person | fictional
+      version: cfg.consent.version,
+      locale: "en",
+      sha256: cfg.consent.texts.en.sha256,
+    },
+    request_id: crypto.randomUUID(),
+  }),
+})).json();
 
-const cfg = await client.characters.config() as any;
-const created = await client.characters.create({
-  name: "Ada",
-  source: "photos",
-  photos: ["photos/<your-user-id>/ada-1.jpg", "photos/<your-user-id>/ada-2.jpg"],
-  consent: {
-    subject: "self", // self | consented_person | fictional
-    version: cfg.consent.version,
-    locale: "en",
-    sha256: cfg.consent.texts.en.sha256,
-  },
-});
-const job = await client.characters.waitForJob((created as any).job.job_id);
-console.log(job.result);
+let job;
+do {
+  await new Promise((r) => setTimeout(r, 5000));
+  job = await (await fetch(`${base}/jobs/${created.job.job_id}`, { headers })).json();
+} while (job.status === "queued" || job.status === "running");
+console.log(job.status, job.result);
 ```
 
 ```bash [curl]
@@ -185,12 +198,11 @@ If you would rather call an image model yourself, `POST /v1/characters/{id}/reso
 
   | Step | Where |
   |------|-------|
-  | Face analysis | EU (FOTOhub CPU servers, Poland) |
+  | Face analysis | FOTOhub servers |
   | Image review (identity check) | **United States** (AI vision model hosted in the United States) |
   | Identity-sheet generation | **United States** (FOTOhub GPU servers) or a partner image provider |
-  | Storage of photos, sheet and results | EU (FOTOhub storage, Poland) |
 
-  A generation with `character_id` is processed wherever the **model you choose** runs: FOTOhub-operated servers in the EU, Switzerland (Zurich) or the United States, or a partner provider. Do not describe Character Studio as "processed only in the EU" in your own product copy or privacy policy: parts of it run in the United States.
+  A generation with `character_id` is processed wherever the **model you choose** runs: FOTOhub servers, which can be outside the EU, or a partner provider. Parts of Character Studio run in the United States; say so in your own privacy policy.
 
 ## Errors
 

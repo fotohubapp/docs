@@ -14,7 +14,7 @@
 
 ## About
 
-Source for the [FOTOhub developer documentation](https://docs.fotohub.app) — covering 100+ AI models, cloud computing, storage, agent workflows, and the full platform API.
+Source for the [FOTOhub developer documentation](https://docs.fotohub.app) — covering AI models, cloud computing, storage, agent workflows, and the full platform API.
 
 Built with [VitePress](https://vitepress.dev), deployed on nginx at `docs.fotohub.app`.
 
@@ -34,6 +34,8 @@ npm run build
 npm run preview
 ```
 
+Every build first checks that the MCP pages agree on which tools start a job and which tool checks it. To compare the pages with the server as well, save its `tools/list` answer and run `npm run check:mcp -- tools.json`.
+
 ## Tech Stack
 
 | Layer | Technology |
@@ -50,35 +52,35 @@ npm run preview
 ```
 docs-site/
 ├── index.md                 # Landing page
-├── api/                     # API Reference (32 pages)
+├── api/                     # API Reference
 │   ├── getting-started.md   #   Introduction & setup
 │   ├── authentication.md    #   Auth & API keys
-│   ├── image-generation.md  #   Image generation (35 models)
-│   ├── video-generation.md  #   Video generation (56 models)
+│   ├── image-generation.md  #   Image generation
+│   ├── video-generation.md  #   Video generation
 │   ├── music-audio.md       #   Music, TTS, speech-to-text
-│   ├── chat-llm.md          #   Chat completions (credit & token billing)
+│   ├── chat-llm.md          #   Chat completions (token billing)
 │   ├── gabriel-ai.md        #   Gabriel AI orchestrator
 │   ├── shorts-clips.md      #   AI Shorts pipeline
-│   ├── billing.md           #   Credits, tokens, pricing
+│   ├── billing.md           #   Wallet and pricing
 │   ├── models.md            #   Full model catalog
 │   └── ...                  #   plus editing, analysis, agents, storage,
 │                            #   compute, webhooks, rate-limits, errors, etc.
-├── sdk/                     # SDK Documentation (5 pages)
+├── sdk/                     # SDK Documentation
 │   ├── python.md            #   Python SDK (fotohub on PyPI)
 │   ├── typescript.md        #   TypeScript SDK (fotohub on npm)
 │   ├── go.md                #   Go usage (REST)
 │   ├── php.md               #   PHP usage (REST)
 │   └── examples.md          #   Code examples & recipes
-├── guides/                  # Guides (19 pages)
+├── guides/                  # Guides
 │   ├── quickstart.md        #   5-minute quickstart
 │   ├── architecture.md      #   Platform architecture overview
 │   ├── pricing.md           #   Pricing & cost optimization
 │   ├── mcp-integration.md   #   MCP server integration
 │   └── ...                  #   plus token-billing, webhooks, migration,
 │                            #   best-practices, compare, and more
-├── integrations/            # Integration guides (8 pages)
+├── integrations/            # Integration guides
 │   └── ...                  #   MCP, automation platforms, frameworks
-├── product/                 # Product pages (1 page)
+├── product/                 # Product pages
 │   └── our-ai-models.md     #   Model line-up overview
 └── .vitepress/
     ├── config.ts            # VitePress configuration

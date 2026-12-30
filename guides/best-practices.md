@@ -5,9 +5,9 @@ Production-ready patterns for integrating with FOTOhub API.
 ## Authentication
 
 - **Use environment variables** — Never hardcode API keys in source code
-- **Rotate keys regularly** — Set expiration dates (90 days recommended)
+- **Rotate keys regularly** — Set expiration dates
 - **Use scoped keys** — Only grant permissions the key actually needs
-- **IP allowlist** — Restrict keys to your server IPs in production
+- **Restrict keys** — Use IP and referrer restrictions where they fit
 
 ## Error Handling
 
@@ -21,7 +21,7 @@ Production-ready patterns for integrating with FOTOhub API.
 
 ```python
 import time
-from fotohub.exceptions import RateLimitError, InsufficientFundsError
+from fotohub import RateLimitError, InsufficientFundsError
 
 def generate_safe(client, prompt, max_retries=3):
     for attempt in range(max_retries + 1):
@@ -29,12 +29,12 @@ def generate_safe(client, prompt, max_retries=3):
             return client.generate_image(prompt=prompt, model="seedream-5-0-260128")
         except RateLimitError as e:
             if attempt < max_retries:
-                time.sleep(e.retry_after)
+                time.sleep(e.retry_after or 60)
             else:
                 raise
         except InsufficientFundsError as e:
             # Nothing was charged. Alert ops team, don't retry.
-            notify_ops(f"Wallet empty: need ${e.shortfall_usd} more")
+            print(f"Wallet empty: need ${e.shortfall_usd} more")
             raise
 ```
 
@@ -43,14 +43,13 @@ def generate_safe(client, prompt, max_retries=3):
 - **Batch when possible** — Use `num_images: 4` instead of 4 calls
 - **Use webhooks over polling** — For async operations (video generation)
 - **Cache model listings** — `/v1/models` changes infrequently
-- **Prefer SeedDream for images** — Best quality/cost ratio, fast inference
 
 ## Cost Optimization
 
 - **Monitor with webhooks** — Subscribe to `billing.charged` and `billing.insufficient_funds` (the full list is `GET /v1/console/webhooks/events`; see [Webhooks](/api/webhooks#available-events))
 - **Set hard limits** — Configure per-project spending caps in Console
-- **Use appropriate models** — Don't use Ultra/4K models when Standard suffices
-- **Check balance before batch** — Verify credits before large job queues
+- **Use appropriate models** — Do not use a 4K model or size when 1K is enough
+- **Check before a batch** — `POST /v1/billing/estimate`; start only when both `sufficient` and `priced` are true
 
 ## Security
 
@@ -61,14 +60,14 @@ def generate_safe(client, prompt, max_retries=3):
 
 ## Model Selection
 
-| Use Case | Recommended Model | Why |
-|----------|-------------------|-----|
-| General images | `seedream-5-0-260128` | Best quality/price |
-| Fast previews | `imagen-3-fast` | 1 credit, fast |
-| 4K quality | `imagen-4-ultra` | Native 4K generation |
-| Text in images | `seedream-5-0-260128` | Superior text rendering |
-| Photo editing | `imagen-4-standard` | Best editing |
-| Budget video | `hailuo-o2` | 8 credits/5s |
-| Quality video | `veo-3.1-generate-001` | Best motion quality, native audio |
-| Fast chat | `gpt-5.6-luna` | Fastest and cheapest |
-| Complex reasoning | `gpt-5.6-sol` | Most capable |
+| Use Case | Recommended Model |
+|----------|-------------------|
+| General images, text in images | `seedream-5-0-260128` |
+| Lowest-cost images | `grok-imagine-image` |
+| Larger images, up to 4K | `flux-2-pro` |
+| Budget video | `seedance-2-0-mini` |
+| Higher quality video | `veo-3.1`, `seedance-2-0-pro` |
+| Fast, cheap chat | `gpt-6-luna` |
+| Hard reasoning | `gpt-6.2-sol` |
+
+Current prices: `GET https://apis.fotohub.app/v1/pricing`.

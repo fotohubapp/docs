@@ -52,6 +52,8 @@
 | `video.generate` | Generate a video |
 | `audio.music` | Generate music |
 
+No music model is accepted by `/v1/jobs` at present, so `audio.music` cannot be submitted: use the [music API](/api/music-audio).
+
 `model` takes a public model name. These names are accepted:
 
 | Model | Family |

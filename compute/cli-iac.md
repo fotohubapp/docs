@@ -10,16 +10,14 @@ package for this — everything below drives the same raw HTTP API directly (via
 
 ```mermaid
 graph TD
-    A[curl / shell scripts] -->|HTTP| E[FOTOhub API Base URL: https://apis.fotohub.app/compute/v1]
+    A[curl / shell scripts] -->|HTTP| E["https://apis.fotohub.app/compute/v1"]
     D[Python requests/httpx] -->|HTTP| E
     F[Ansible uri module] -->|HTTP| E
     G[GitHub Actions] -->|HTTP| E
-    E --> H[AWS Region: eu-central-1]
-    H --> I[G5.xlarge A10G 24GB]
-    H --> J[G4dn.xlarge T4 16GB]
-    H --> K[EBS Storage gp3/io2]
-    H --> L[S3 Storage]
+    E --> H[AWS EC2]
 ```
+
+---
 
 ## 1. Fundamentals
 
@@ -33,49 +31,28 @@ All programmatic access uses the central FOTOhub API.
 
 Authentication is performed via Bearer tokens.
 
-:::warning Authentication Required
-**Auth:** `Authorization: Bearer fh_live_YOUR_API_KEY`
-Keep your API key secure. Do not commit it to version control!
-:::
+```bash
+export FOTOHUB_API_KEY="YOUR_API_KEY"
+```
 
-### Region Details
+The default region is `eu-central-1` (Frankfurt). Instances are paid from the prepaid USD wallet.
 
-:::info Default Cloud Region
-All resources are provisioned in the **AWS Region:** `eu-central-1` (Frankfurt, Germany). This provides low latency for European users and strict GDPR compliance out-of-the-box.
-:::
-
-### Pricing Reference
-
-All prices are strictly in USD. No PLN (Polish Zloty) billing is supported.
-
-| Resource | Specifications | Spot Price | On-Demand Price |
-|----------|---------------|------------|-----------------|
-| **G5.xlarge** | A10G 24GB VRAM | $0.38/hr | $1.01/hr |
-| **G4dn.xlarge** | T4 16GB VRAM | $0.20/hr | $0.53/hr |
-
-**Storage Costs (per GB-month):**
-- **S3:** $0.0245/GB-mo
-- **EBS gp3:** $0.08/GB-mo
-- **EBS io2:** $0.125/GB-mo
+`catalog_id` is the `id` of an entry from `GET /catalog`, not the instance type, so every example below looks it up first. Prices come from the same call (`hourly_rate_usd`, `spot_price_usd`); see [the price table](/api/cloud-computing#available-instance-types-catalog-partial).
 
 ---
 
 ## 2. FOTOhub Command-Line Interface (CLI)
 
-Install the real CLI via npm:
+Install the CLI from npm:
 
 ```bash
 npm install -g fotohubapp-cli
 ```
 
 :::warning No compute subcommands
-The real `fotohub` CLI (`sdk-packages/fotohubapp-cli`) does not have `compute`, `instance`, or
-`sandbox` subcommands. Its command surface is `auth`, `billing`, `chat`, `config`, `generate`,
-`image`, `mcp`, `models`, `pricing`, `shorts`, `status`, `storage`, `story`, `ugc`, `video`, and
-`workflow` — creative generation, billing, and chat, not infrastructure provisioning. Earlier
-drafts of this page showed `fotohub compute launch`, `fotohub sandbox run --image ...`, and
-similar commands; none of that exists. To provision or manage compute instances, use the HTTP
-API directly.
+The `fotohub` CLI does not have `compute`, `instance`, or
+`sandbox` subcommands. Its commands are `auth`, `billing`, `chat`, `completion`, `config`, `generate`,
+`mcp`, `models`, `status`, `storage` and `workflow`. To create or manage instances, use the HTTP API.
 :::
 
 ### Scripting the API from the Shell
@@ -84,15 +61,17 @@ Without a dedicated CLI, the common pattern is a thin shell wrapper around `curl
 
 ```bash
 #!/bin/bash
-# fh-compute.sh — minimal wrapper around the real compute API
+# fh-compute.sh — minimal wrapper around the compute API
 API="https://apis.fotohub.app/compute/v1"
 AUTH="Authorization: Bearer $FOTOHUB_API_KEY"
 
 case "$1" in
   catalog)   curl -s -H "$AUTH" "$API/catalog" | jq .;;
   list)      curl -s -H "$AUTH" "$API/instances" | jq .;;
-  launch)    curl -s -X POST -H "$AUTH" -H "Content-Type: application/json" \
-               -d "{\"name\":\"$2\",\"catalog_id\":\"${3:-g5.xlarge}\",\"spot_instance\":true}" \
+  launch)    ID=$(curl -s -H "$AUTH" "$API/catalog" \
+                 | jq -r --arg t "${3:-g5.xlarge}" '.machines[] | select(.instance_type==$t) | .id')
+             curl -s -X POST -H "$AUTH" -H "Content-Type: application/json" \
+               -d "{\"name\":\"$2\",\"catalog_id\":\"$ID\",\"spot_instance\":true}" \
                "$API/instances" | jq .;;
   stop)      curl -s -X POST -H "$AUTH" "$API/instances/$2/stop" | jq .;;
   terminate) curl -s -X POST -H "$AUTH" "$API/instances/$2/terminate" | jq .;;
@@ -104,31 +83,19 @@ esac
 
 ## 3. Terraform / Pulumi — Not Available
 
-There is no official FOTOhub Terraform provider or Pulumi package. `fotohubapp/fotohub` is not
-listed on the Terraform Registry (`registry.terraform.io/v1/providers/fotohubapp/fotohub` →
-`404 provider not found`), and there is no `@fotohub/pulumi` package. Earlier drafts of this page
-showed `provider "fotohub" { ... }` HCL and a `fotohub.ComputeInstance` Pulumi resource — neither
-exists; do not build against them.
+There is no official FOTOhub Terraform provider and no Pulumi package.
 
 If you want compute provisioning under IaC today, the practical options are:
 - A `null_resource` / `local-exec` provisioner (Terraform) or `local.Command` (Pulumi) that shells
-  out to `curl` against the real API (`POST /compute/v1/instances`, etc. — see [GPU Rental](/compute/gpu-rental)).
+  out to `curl` against the API (`POST /compute/v1/instances`, etc. — see [GPU Rental](/compute/gpu-rental)).
 - Terraform's generic `http` provider (`data "http" "instance"`) for read-only calls; it doesn't
   support the full CRUD lifecycle a real provider would.
 - Drive it from a script (Python/Bash) outside of Terraform/Pulumi entirely and treat compute
   instances as an external dependency your IaC just waits on.
 
-## 5. Python HTTP Client & Boto3 Integration
+## 4. Python HTTP Client
 
-The `fotohub` Python package (`pip install fotohub`) is a client for FOTOhub's **generation**
-APIs (image, video, music, 3D, chat) — it has no `.compute` namespace and no generic `get()`/
-`post()` method, so it cannot be used to drive Compute. For instance provisioning, use `requests`
-or `httpx` directly against the real API.
-
-:::tip Boto3 Compatibility
-FOTOhub S3 storage is S3-compatible; use standard `boto3` pointed at the S3 gateway
-(`s3point.fotohub.app`), separate from the compute API.
-:::
+The `fotohub` Python package has no compute methods, so use `requests` or `httpx`.
 
 ### Full Autoscaling Render Farm Example
 
@@ -138,7 +105,6 @@ import time
 import logging
 from typing import List, Dict, Any
 
-import boto3
 import requests
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s [%(levelname)s] %(message)s')
@@ -150,21 +116,18 @@ if not FOTOHUB_API_KEY:
     raise ValueError("FOTOHUB_API_KEY environment variable is required.")
 HEADERS = {"Authorization": f"Bearer {FOTOHUB_API_KEY}", "Content-Type": "application/json"}
 
-# Boto3 client for FOTOhub's S3-compatible storage (separate service from Compute)
-s3_client = boto3.client(
-    's3',
-    endpoint_url='https://s3point.fotohub.app',
-    aws_access_key_id=os.environ.get("FH_ACCESS_KEY"),
-    aws_secret_access_key=os.environ.get("FH_SECRET_KEY"),
-    region_name='eu-central-1'
-)
+
+def catalog_id(instance_type: str) -> str:
+    res = requests.get(f"{API_BASE}/catalog", headers=HEADERS)
+    res.raise_for_status()
+    return next(m["id"] for m in res.json()["machines"] if m.get("instance_type") == instance_type)
 
 
 class RenderFarmAutoscaler:
     def __init__(self, cluster_prefix: str, target_queue_size: int = 10):
         self.cluster_prefix = cluster_prefix
         self.target_queue_size = target_queue_size
-        logger.info(f"Initialized Autoscaler for {cluster_prefix} in eu-central-1")
+        logger.info(f"Initialized Autoscaler for {cluster_prefix}")
 
     def get_queue_depth(self) -> int:
         """Simulate fetching SQS or Redis queue depth"""
@@ -178,7 +141,8 @@ class RenderFarmAutoscaler:
         all_instances = res.json().get("instances", [])
         return [
             i for i in all_instances
-            if i["name"].startswith(self.cluster_prefix) and i["status"] in ("RUNNING", "PENDING")
+            if i["name"].startswith(self.cluster_prefix)
+            and i["status"] in ("running", "pending", "provisioning")
         ]
 
     def scale_up(self, count: int) -> None:
@@ -189,7 +153,7 @@ class RenderFarmAutoscaler:
             try:
                 res = requests.post(f"{API_BASE}/instances", headers=HEADERS, json={
                     "name": instance_name,
-                    "catalog_id": "g4dn.xlarge",
+                    "catalog_id": catalog_id("g4dn.xlarge"),
                     "spot_instance": True,
                     "root_volume_size_gb": 100,
                     "root_volume_type": "gp3",
@@ -197,6 +161,9 @@ class RenderFarmAutoscaler:
                     "labels": {"workload": "rendering", "auto_scaled": "true"},
                 })
                 res.raise_for_status()
+                instance = res.json()["instance"]
+                if instance["status"] == "error":
+                    raise RuntimeError(instance.get("status_message"))
                 logger.info(f"Successfully requested instance: {instance_name}")
             except Exception as e:
                 logger.error(f"Failed to launch instance {instance_name}: {e}")
@@ -223,7 +190,7 @@ class RenderFarmAutoscaler:
         logger.info(f"Queue Depth: {queue_depth} | Active Workers: {worker_count}")
 
         # Simple heuristic: 1 worker per 10 items in queue
-        desired_capacity = min((queue_depth // self.target_queue_size) + 1, 20)  # Max 20 workers
+        desired_capacity = min((queue_depth // self.target_queue_size) + 1, 5)  # 5 instances per user
 
         if worker_count < desired_capacity:
             self.scale_up(desired_capacity - worker_count)
@@ -246,12 +213,9 @@ if __name__ == "__main__":
 
 ---
 
-## 6. GitHub Actions Workflow
+## 5. GitHub Actions Workflow
 
-Automate CI/CD against real GPUs through GitHub Actions. There is no Docker-image sandbox or
-container registry product here (`fotohub-registry.app` doesn't exist) — the real pattern is:
-provision an instance, push a shell script to it via the real `run-script` endpoint, poll for the
-result, then terminate.
+Create an instance, run your tests over SSH, then terminate it. (`run-script` also exists, but it only works when the machine's AWS SSM agent is registered, so SSH is the reliable way.)
 
 Create this file at `.github/workflows/fotohub-ci-cd.yml`:
 
@@ -277,28 +241,30 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Provision a spot g4dn.xlarge test instance
+      - name: Create a spot g4dn.xlarge test instance
         run: |
-          INSTANCE_ID=$(curl -s -X POST -H "Authorization: Bearer $FOTOHUB_API_KEY" \
-            -H "Content-Type: application/json" \
-            -d '{"name":"ci-test-${{ github.sha }}","catalog_id":"g4dn.xlarge","spot_instance":true,"max_runtime_hours":1}' \
+          AUTH="Authorization: Bearer $FOTOHUB_API_KEY"
+          CATALOG_ID=$(curl -s -H "$AUTH" "$API/catalog" \
+            | jq -r '.machines[] | select(.instance_type=="g4dn.xlarge") | .id')
+          INSTANCE_ID=$(curl -s -X POST -H "$AUTH" -H "Content-Type: application/json" \
+            -d "{\"name\":\"ci-test-${{ github.run_id }}\",\"catalog_id\":\"$CATALOG_ID\",\"spot_instance\":true,\"max_runtime_hours\":1}" \
             "$API/instances" | jq -r '.instance.id')
           echo "INSTANCE_ID=$INSTANCE_ID" >> "$GITHUB_ENV"
 
-      - name: Run the test suite via run-script and poll for completion
+      - name: Wait, then run the tests over SSH
         run: |
-          # run-script is async (dispatched over SSM) — it returns a command_id immediately,
-          # not the test output. It also requires the SSM agent to be running on the instance.
-          COMMAND_ID=$(curl -s -X POST -H "Authorization: Bearer $FOTOHUB_API_KEY" \
-            -H "Content-Type: application/json" \
-            -d '{"script":"cd /workspace && pytest tests/gpu_tests/"}' \
-            "$API/instances/$INSTANCE_ID/run-script" | jq -r '.command_id')
-          until curl -s -H "Authorization: Bearer $FOTOHUB_API_KEY" \
-            "$API/instances/$INSTANCE_ID/script-result/$COMMAND_ID" | tee result.json \
-            | jq -e '.status != "InProgress" and .status != "Pending"' > /dev/null; do
+          AUTH="Authorization: Bearer $FOTOHUB_API_KEY"
+          for i in $(seq 1 60); do
+            curl -s -H "$AUTH" "$API/instances/$INSTANCE_ID" > instance.json
+            [ "$(jq -r .instance.status instance.json)" = "running" ] && break
             sleep 10
           done
-          jq -e '.status == "Success" and .exit_code == 0' result.json || (cat result.json && exit 1)
+          IP=$(jq -r .instance.ip_address instance.json)
+          curl -s -H "$AUTH" "$API/instances/$INSTANCE_ID/ssh-key" | jq -r .private_key > key.pem
+          chmod 600 key.pem
+          until ssh -i key.pem -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 ubuntu@$IP true; do sleep 10; done
+          scp -i key.pem -r tests ubuntu@$IP:~/tests
+          ssh -i key.pem ubuntu@$IP "sudo apt-get update && sudo apt-get install -y python3-pytest && python3 -m pytest tests/"
 
       - name: Always terminate the test instance
         if: always()
@@ -309,9 +275,9 @@ jobs:
 
 ---
 
-## 7. Configuration Management with Ansible
+## 6. Configuration Management with Ansible
 
-If you prefer mutable infrastructure and configuration management, you can use Ansible to provision and configure FOTOhub instances. Below is an exhaustive Ansible playbook that uses the `uri` module to interact with the API, creates a new instance, waits for SSH, and configures it.
+If you prefer mutable infrastructure and configuration management, you can use Ansible to provision and configure FOTOhub instances. Below is an Ansible playbook that uses the `uri` module to interact with the API, creates a new instance, waits for SSH, and configures it.
 
 ```yaml
 ---
@@ -330,6 +296,13 @@ If you prefer mutable infrastructure and configuration management, you can use A
         msg: "FOTOHUB_API_KEY environment variable is required."
       when: fotohub_api_key == ""
 
+    - name: Read the catalog
+      uri:
+        url: "{{ fotohub_api_url }}/catalog"
+        headers:
+          Authorization: "Bearer {{ fotohub_api_key }}"
+      register: catalog
+
     - name: Provision FOTOhub Instance via API
       uri:
         url: "{{ fotohub_api_url }}/instances"
@@ -340,7 +313,7 @@ If you prefer mutable infrastructure and configuration management, you can use A
         body_format: json
         body:
           name: "{{ instance_name }}"
-          catalog_id: "g5.xlarge"
+          catalog_id: "{{ (catalog.json.machines | selectattr('instance_type', 'eq', 'g5.xlarge') | first).id }}"
           spot_instance: true
           root_volume_size_gb: 250
           install_presets:
@@ -350,7 +323,6 @@ If you prefer mutable infrastructure and configuration management, you can use A
     - name: Extract Instance Details
       set_fact:
         instance_id: "{{ create_response.json.instance.id }}"
-        instance_ip: "{{ create_response.json.instance.public_ip }}"
 
     - name: Wait for Instance to become RUNNING
       uri:
@@ -359,18 +331,32 @@ If you prefer mutable infrastructure and configuration management, you can use A
         headers:
           Authorization: "Bearer {{ fotohub_api_key }}"
       register: status_response
-      until: status_response.json.instance.status == 'RUNNING'
+      until: status_response.json.instance.status == 'running' and status_response.json.instance.ip_address
       retries: 30
       delay: 10
 
+    - name: Fetch the SSH key
+      uri:
+        url: "{{ fotohub_api_url }}/instances/{{ instance_id }}/ssh-key"
+        headers:
+          Authorization: "Bearer {{ fotohub_api_key }}"
+      register: ssh_key
+      no_log: true
+
+    - name: Save the SSH key
+      copy:
+        content: "{{ ssh_key.json.private_key }}"
+        dest: "{{ playbook_dir }}/fotohub.pem"
+        mode: "0600"
+      no_log: true
+
     - name: Add new host to dynamic inventory
       add_host:
-        name: "{{ instance_ip }}"
+        name: "{{ status_response.json.instance.ip_address }}"
         groups: fotohub_gpu_nodes
         ansible_user: ubuntu
         ansible_ssh_common_args: '-o StrictHostKeyChecking=no'
-        # In a real scenario, you would fetch the ephemeral SSH key from the API here
-        ansible_ssh_private_key_file: "~/.ssh/id_rsa_fotohub"
+        ansible_ssh_private_key_file: "{{ playbook_dir }}/fotohub.pem"
 
 - name: Configure FOTOhub GPU Node
   hosts: fotohub_gpu_nodes
@@ -378,6 +364,10 @@ If you prefer mutable infrastructure and configuration management, you can use A
   gather_facts: yes
   
   tasks:
+    - name: Wait for SSH
+      wait_for_connection:
+        timeout: 300
+
     - name: Update apt cache
       apt:
         update_cache: yes
@@ -389,10 +379,9 @@ If you prefer mutable infrastructure and configuration management, you can use A
           - htop
           - git
           - tmux
-          - nvtop
         state: present
 
-    - name: Verify NVIDIA drivers are active
+    - name: Check the NVIDIA driver (install it first if this fails)
       command: nvidia-smi
       register: nvidia_smi_output
       changed_when: false
@@ -412,18 +401,17 @@ If you prefer mutable infrastructure and configuration management, you can use A
 
 ---
 
-## 8. Complete Utility Makefile
+## 7. Complete Utility Makefile
 
-A `Makefile` wrapping raw `curl` calls to the real API for local development — there is no CLI or
-Terraform to wrap (see sections 2–3 above).
+A `Makefile` wrapping raw `curl` calls to the real API for local development — there is no CLI compute
+command or Terraform provider to wrap (see sections 2 and 3).
 
 ```makefile
 # FOTOhub Development Makefile
-# Region: eu-central-1
 API := https://apis.fotohub.app/compute/v1
 AUTH := Authorization: Bearer $(FOTOHUB_API_KEY)
 
-.PHONY: help catalog launch list stop terminate
+.PHONY: help catalog launch list terminate
 
 help: ## Show this help message
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
@@ -432,29 +420,17 @@ catalog: ## View the current GPU catalog and spot pricing in USD
 	curl -s -H "$(AUTH)" "$(API)/catalog" | jq .
 
 launch: ## Launch a default G5.xlarge spot instance named dev-sandbox
+	@ID=$$(curl -s -H "$(AUTH)" "$(API)/catalog" | jq -r '.machines[] | select(.instance_type=="g5.xlarge") | .id'); \
 	curl -s -X POST -H "$(AUTH)" -H "Content-Type: application/json" \
-	  -d '{"name":"dev-sandbox","catalog_id":"g5.xlarge","spot_instance":true,"root_volume_size_gb":100,"install_presets":["docker"]}' \
+	  -d "{\"name\":\"dev-sandbox\",\"catalog_id\":\"$$ID\",\"spot_instance\":true,\"root_volume_size_gb\":100,\"install_presets\":[\"docker\"]}" \
 	  "$(API)/instances" | jq .
 
 list: ## List all running instances
 	curl -s -H "$(AUTH)" "$(API)/instances" | jq .
-
-stop: ## Gracefully stop the dev-sandbox instance (preserves disk)
-	@ID=$$(curl -s -H "$(AUTH)" "$(API)/instances" | jq -r '.instances[] | select(.name=="dev-sandbox") | .id'); \
-	curl -s -X POST -H "$(AUTH)" "$(API)/instances/$$ID/stop" | jq .
 
 terminate: ## Destroy the dev-sandbox instance entirely
 	@ID=$$(curl -s -H "$(AUTH)" "$(API)/instances" | jq -r '.instances[] | select(.name=="dev-sandbox") | .id'); \
 	curl -s -X POST -H "$(AUTH)" "$(API)/instances/$$ID/terminate" | jq .
 ```
 
----
-
-## Conclusion
-
-FOTOhub Compute is a plain HTTP API — one A10G or one T4 per instance, no CLI, no Terraform/Pulumi
-provider, no Docker-image sandboxes. Shell scripts, Ansible's `uri` module, GitHub Actions steps,
-and plain `requests`/`httpx` in Python all drive the same real endpoints shown above, and scale
-horizontally (many single-GPU instances behind a load balancer) rather than vertically.
-
-> *All prices listed are in USD. S3 and EBS billing continue to accrue while instances are in a STOPPED state. Always remember to `terminate` resources when they are no longer required to prevent unwanted charges.*
+Spot instances cannot be stopped, only terminated. Terminate what you no longer need.

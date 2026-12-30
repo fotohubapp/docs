@@ -2,20 +2,12 @@
 
 FOTOhub exposes a fully-compliant MCP (Model Context Protocol) server that lets AI assistants and agents call creative AI tools directly. This page documents the server endpoint, authentication, protocol details, and available capabilities.
 
-::: warning Three tools are not registered in production, two more are registered but inert
-The registry defines 60 tools; production serves **57**. `generate_shorts`,
-`create_training_job` and `get_training_status` are gated on services that are
-not deployed (`SHORTS_ENGINE_URL` and `TRAINING_ENGINE_URL`), so they do not
-appear in `tools/list` and cannot be called today. They are documented below
-because the gate is configuration, not removal — but do not build against them.
+::: warning Three tools below are not available in production
+`create_training_job`, `get_training_status` and `voice_clone` are not registered in production.
+They do not appear in `tools/list` and cannot be called today, so do not build against them.
 
-Separately, `voice_clone` and `separate_stems` **are** registered and answer
-`tools/call` successfully, but they call no backend — they always return a
-fixed "not yet available via MCP" message. So 55 of the 57 listed tools
-actually do something.
-
-`GET https://apis.fotohub.app/mcp/health` returns the live count and is
-authoritative over any number written on this page.
+This page describes the core tools, not every tool. `tools/list` is authoritative for your
+connection, and `GET https://apis.fotohub.app/mcp/health` returns the live count.
 :::
 
 ---
@@ -50,7 +42,7 @@ All MCP requests can use a Bearer token in the `Authorization` header:
 Authorization: Bearer fh_live_YOUR_API_KEY
 ```
 
-Get your API key at [fotohub.app/settings/api](https://fotohub.app/settings/api). There is no separate sandbox/test key prefix — `fh_live_*` is the only kind issued.
+Get your API key at [fotohub.app/console](https://fotohub.app/console). There is no separate sandbox/test key prefix — `fh_live_*` is the only kind issued.
 
 ::: warning
 MCP connections inherit the permissions of the API key. Use scoped keys for production integrations.
@@ -146,11 +138,11 @@ The FOTOhub MCP server advertises the following capabilities:
 
 ---
 
-::: info Video Timeline tools are counted separately
-The numbers above do not include the [Video Timeline](/api/video-timeline#mcp-tools) tools (`video_project_create`, `video_apply_edit`, `video_lint`, `video_capture`, `video_render` and others). They are registered only when the deployment enables the Video Timeline API: 12 tools, or 13 when Auto-Edit (`video_auto_edit`, which also commits a kept draft through `apply_job_id`) is enabled as well. Check `GET /mcp/health` or `tools/list` for what your deployment serves.
+::: info Video Timeline tools have their own page
+The tables below do not include the [Video Timeline](/api/video-timeline#mcp-tools) tools (`video_project_create`, `video_apply_edit`, `video_lint`, `video_capture`, `video_render` and others). They are registered only when the deployment enables the Video Timeline API; Auto-Edit (`video_auto_edit`, which also commits a kept draft through `apply_job_id`) has its own switch. Check `GET /mcp/health` or `tools/list` for what your deployment serves.
 :::
 
-## Tools (57 active, 60 registered)
+## Tools
 
 ### Image Tools
 
@@ -188,23 +180,25 @@ Image/video post-processing — background follow-ups, restoration, and video fi
 | Tool Name | Description | Parameters |
 |-----------|-------------|------------|
 | `generate_video` | Generate video from text (async) | `prompt`, `model`, `duration`, `aspect_ratio` |
-| `image_to_video` | Animate a still image into video | `image_url`, `prompt`, `duration` |
-| `extend_video` | Extend an existing video | `video_url`, `prompt`, `seconds` |
-| `generate_story` | Create multi-scene film with voiceover | `scenes`, `voice`, `music` |
-| `generate_shorts` ⚠️ | Auto-cut long video into social shorts — **not registered in production** | `video_url`, `target_count`, `style`, `add_captions` |
-| `get_job_status` | Check status of async jobs | `job_id` |
-| `add_subtitles` | Add subtitles to a video | `video_url`, `language`, `style` |
+| `image_to_video` | Animate a still image into video (async) | `image_url`, `prompt`, `model`, `duration` |
+| `generate_story` | Create a multi-scene film with voiceover (synchronous, takes minutes) | `prompt`, `style`, `num_scenes`, `duration_per_scene`, `aspect_ratio`, `language`, `voice`, `video_model` |
+| `generate_shorts` | Cut a long video into short vertical clips (async) | `video_url`, `max_clips`, `min_duration`, `max_duration`, `aspect_ratio`, `caption_style`, `language`, `captions`, `dry_run` |
+| `get_shorts_job` | Check a `generate_shorts` job and list its clips | `job_id`, `include_clips` |
+| `get_job_status` | Check a video job, or an image that is still rendering | `job_id`, `kind` |
+| `add_subtitles` | Burn subtitles you already have (SRT) into a video (synchronous) | `video_url`, `srt_content`, `font_size`, `position`, `font` |
 
 ### Audio Tools
 
 | Tool Name | Description | Parameters |
 |-----------|-------------|------------|
 | `text_to_speech` | Convert text to speech | `text`, `voice`, `model`, `language`, `speed` |
-| `generate_music` | Generate music from description (synchronous) | `prompt`, `duration`, `model`, `instrumental`, `genre` |
+| `generate_music` | Generate music from description (synchronous) | `prompt`, `duration`, `model`, `instrumental`, `genre`, `idempotency_key` |
 | `generate_sfx` | Generate sound effects | `prompt`, `duration` |
 | `transcribe_audio` | Speech-to-text transcription | `audio_url`, `language` |
-| `voice_clone` ⚠️ | **Registered but inert** — returns a fixed "not yet available via MCP" message, calls no backend | `audio_url`, `name` |
-| `separate_stems` ⚠️ | **Registered but inert** — returns a fixed "not yet available via MCP" message, calls no backend | `audio_url`, `stems` |
+| `separate_stems` | Split a track into stems | `audio_url`, `quality`, `two_stems`, `job_id`, `dry_run` |
+| `master_audio` | Master a finished mix | `audio_url`, `preset`, `target_lufs`, `output_format`, `remove_noise`, `enhance_stereo`, `job_id`, `dry_run` |
+| `get_audio_job` | Check a `separate_stems` or `master_audio` job that was still running | `job_id`, `kind` |
+| `voice_clone` ⚠️ | Clone a voice — **not registered in production** | — |
 
 ### 3D Tools
 
@@ -213,7 +207,7 @@ Image/video post-processing — background follow-ups, restoration, and video fi
 | `generate_3d_from_text` | Generate a 3D model from a text description | `prompt`, `quality`, `output_format` |
 | `generate_3d_from_image` | Generate a 3D model from a single image | `image_base64`, `model`, `quality`, `output_format` |
 | `list_3d_models` | List available 3D models with prices | (none) |
-| `get_3d_result` | Fetch a finished 3D generation by job id | `job_id` |
+| `get_3d_result` | Get a fresh link to a 3D model you already generated | `job_id` |
 
 ### Studio Tools (UGC Ads)
 
@@ -266,7 +260,7 @@ Image/video post-processing — background follow-ups, restoration, and video fi
 
 | Tool Name | Description | Parameters |
 |-----------|-------------|------------|
-| `create_training_job` ⚠️ | Start a LoRA or voice training job — **not registered in production** | `type`, `dataset_url`, `config` |
+| `create_training_job` ⚠️ | Start a LoRA or voice training job — **not registered in production** | `name`, `model_type`, `base_model`, `training_images`, `steps`, `trigger_word` |
 | `get_training_status` ⚠️ | Check training job progress — **not registered in production** | `job_id` |
 
 ---
@@ -275,7 +269,7 @@ Image/video post-processing — background follow-ups, restoration, and video fi
 
 Detailed parameter specifications for every MCP tool, organized by domain.
 
-### Image Tools (8)
+### Image Tools Reference
 
 #### `generate_image`
 
@@ -284,14 +278,14 @@ Generate an AI image from a text description.
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `prompt` | `string` | Yes | — | Text description of the image to generate |
-| `model` | `string` | No | `seedream-5-0-260128` | Model ID. Options: `seedream-5-0-260128`, `flux-2-pro`, `imagen-4-standard`, `grok-imagine-image-quality`, `gpt-image-1`, `kling-v3-omni`, `minimax-image-01`. `dall-e-3` is retired — the route rejects it with a 400 pointing at `gpt-image-1`. |
+| `model` | `string` | No | `seedream-5-0-260128` | Image model ID, for example `seedream-5-0-260128`, `flux-2-pro` or `grok-imagine-image-quality`. `list_models` shows what is available. |
 | `width` | `integer` | No | `1024` | Output width in pixels |
 | `height` | `integer` | No | `1024` | Output height in pixels |
 | `negative_prompt` | `string` | No | `""` | What to avoid in the image |
 | `num_images` | `integer` | No | `1` | Number of images to generate (max 4) |
 | `aspect_ratio` | `string` | No | `""` | Aspect ratio override (e.g. `16:9`, `1:1`, `9:16`) |
 
-**Returns:** Text listing generated image URLs and credits used.
+**Returns:** Text listing generated image URLs and credits used. If a slower model is still rendering after about 100 seconds, it returns a job ID instead: collect the image with `get_job_status`. It is already paid for, so do not generate it again.
 
 ::: code-group
 ```python [Python]
@@ -415,7 +409,7 @@ Edit an existing image using AI. Supports multiple modes.
 | `image_url` | `string` | Yes | — | URL of the source image |
 | `prompt` | `string` | Yes | — | Description of the desired edit |
 | `mode` | `string` | No | `edit` | Operation mode: `edit`, `inpaint`, `outpaint`, `style`, `background` |
-| `model` | `string` | No | `seededit-3-0-i2i-250628` | Edit model to use |
+| `model` | `string` | No | `gpt-image-2.5-flare` | Edit model to use |
 | `mask_url` | `string` | No | `""` | Mask image URL (for inpaint/outpaint modes) |
 
 **Returns:** Edited image URL and credits used.
@@ -501,7 +495,7 @@ Replace a masked area in an image with AI-generated content.
 
 ---
 
-### Editing Tools (11)
+### Editing Tools Reference
 
 Image/video post-processing — the finishing work done right after a generation, or on a photo/clip the user already has. Every route here is billed in USD from the same prepaid wallet as generation.
 
@@ -672,16 +666,16 @@ Change a video's playback speed — slow-motion or time-lapse.
 
 ---
 
-### Video Tools (7)
+### Video Tools Reference
 
 #### `generate_video`
 
-Generate a video from text (or animate an image with `image_url`). This is an **async** operation — returns a `job_id`. Use `get_job_status` to poll.
+Generate a video from text (or animate an image with `image_url`). **Async** — returns a `job_id`. Check it with `get_job_status`.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `prompt` | `string` | Yes | — | Text description of the video |
-| `model` | `string` | No | `veo-3.1-generate-001` | See `GET /v1/models?category=video` for the full list, or trigger the route's own 400 by passing an unknown id (it names every supported id). Examples: `veo-3.1-generate-001`, `veo-3.1-fast-generate-001`, `sora-2`, `kling-v2-1-master`, `hailuo-2.3`, `seedance-2-0-mini`, `wan2.2-t2v-plus` |
+| `model` | `string` | No | `seedance-2-0-mini` | Video model ID. `list_models` with `category: "video"` shows what is available. |
 | `duration` | `integer` | No | `5` | Duration in seconds: `5` or `10` (model-dependent) |
 | `aspect_ratio` | `string` | No | `16:9` | Aspect ratio: `16:9`, `9:16`, `1:1` |
 | `image_url` | `string` | No | `""` | Source image for image-to-video generation |
@@ -703,7 +697,7 @@ resp = httpx.post(
             "name": "generate_video",
             "arguments": {
                 "prompt": "A drone shot flying over snow-capped mountains at sunrise",
-                "model": "veo-3.1-generate-001",
+                "model": "seedance-2-0-mini",
                 "duration": 5,
                 "aspect_ratio": "16:9"
             }
@@ -729,7 +723,7 @@ const resp = await fetch("https://apis.fotohub.app/mcp/", {
       name: "generate_video",
       arguments: {
         prompt: "A drone shot flying over snow-capped mountains at sunrise",
-        model: "veo-3.1-generate-001",
+        model: "seedance-2-0-mini",
         duration: 5,
         aspect_ratio: "16:9"
       }
@@ -749,7 +743,7 @@ body, _ := json.Marshal(map[string]any{
         "name": "generate_video",
         "arguments": map[string]any{
             "prompt":       "A drone shot flying over snow-capped mountains at sunrise",
-            "model":        "veo-3.1-generate-001",
+            "model":        "seedance-2-0-mini",
             "duration":     5,
             "aspect_ratio": "16:9",
         },
@@ -777,7 +771,7 @@ curl -X POST https://apis.fotohub.app/mcp/ \
       "name": "generate_video",
       "arguments": {
         "prompt": "A drone shot flying over snow-capped mountains at sunrise",
-        "model": "veo-3.1-generate-001",
+        "model": "seedance-2-0-mini",
         "duration": 5,
         "aspect_ratio": "16:9"
       }
@@ -790,28 +784,14 @@ curl -X POST https://apis.fotohub.app/mcp/ \
 
 #### `image_to_video`
 
-Animate a still image into a video. **Async** — returns `job_id`.
+Animate a still image into a video. **Async** — returns a `job_id`. Check it with `get_job_status`.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `image_url` | `string` | Yes | — | URL of the source image to animate |
 | `prompt` | `string` | No | `""` | Motion description (what should happen in the video) |
-| `model` | `string` | No | `kling-v2-1-master` | Best i2v models: `kling-v2-1-master`, `seedance-2-0-mini`, `hailuo-2.3` |
+| `model` | `string` | No | `kling-v2-1-master` | The default is switched off at the moment: pass a working model such as `seedance-2-0-mini`. |
 | `duration` | `integer` | No | `5` | Duration in seconds |
-
-**Returns:** Job ID and status.
-
----
-
-#### `extend_video`
-
-Extend an existing video by generating additional frames. **Async** — returns `job_id`.
-
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| `video_url` | `string` | Yes | — | URL of the video to extend |
-| `prompt` | `string` | No | `""` | Description of what should happen in the extension |
-| `duration` | `integer` | No | `5` | Seconds to add |
 
 **Returns:** Job ID and status.
 
@@ -819,65 +799,86 @@ Extend an existing video by generating additional frames. **Async** — returns 
 
 #### `generate_story`
 
-Generate a multi-scene AI film with voiceover — full creative pipeline. **Async**. Creates: concept analysis, characters, keyframes, video scenes, voiceover, and final edit. Costs approximately 30 credits. Takes 2-5 minutes to complete.
+Generate a multi-scene AI film with voiceover: concept, characters, keyframes, scene videos, voiceover and final edit. **Synchronous** — the call stays open until the film is finished, normally several minutes, and returns no job id. Set a long timeout in your client: if the connection drops, the result cannot be fetched later.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `concept` | `string` | Yes | — | Story concept / plot description |
+| `prompt` | `string` | Yes | — | What the film is about |
 | `style` | `string` | No | `cinematic` | Visual style (e.g. `cinematic`, `anime`, `documentary`) |
-| `duration` | `integer` | No | `30` | Target duration: 15-60 seconds |
-| `voice` | `string` | No | `auto` | Voiceover voice (or `auto` for AI selection) |
+| `num_scenes` | `integer` | No | `4` | Number of scenes: 2-6 |
+| `duration_per_scene` | `integer` | No | `5` | Seconds per scene: 3-15 |
+| `aspect_ratio` | `string` | No | `16:9` | `16:9`, `9:16` or `1:1` |
+| `language` | `string` | No | `en` | Voiceover language: `en`, `pl` or `de` |
+| `voice` | `string` | No | `""` | Leave empty for the default multilingual narrator |
+| `video_model` | `string` | No | `seedance` | `seedance`, `veo`, `wan` or `happyhorse` |
 
-**Returns:** Job ID.
+**Returns:** The finished film's URL, title and duration. If the run stops part-way, the clips that did render.
 
 ---
 
 #### `generate_shorts` {#generate-shorts}
 
-::: danger Not registered in production
-Gated on `SHORTS_ENGINE_URL`, which is unset. This tool is absent from `tools/list`.
-:::
-
-Auto-cut a long video into short-form clips for TikTok/Reels/Shorts. **Async**. AI analyzes the video, finds the best moments, cuts, and adds captions.
+Cut a long video into ready-to-post clips for TikTok, Reels and Shorts: it finds the best moments, reframes them, and adds captions and a cover. **Async** — returns a `job_id`. Check it with `get_shorts_job`.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `video_url` | `string` | Yes | — | URL of the source video |
-| `target_count` | `integer` | No | `3` | Number of short clips to produce |
-| `style` | `string` | No | `dynamic` | Editing style for the shorts |
-| `add_captions` | `boolean` | No | `true` | Whether to add AI-generated captions |
+| `video_url` | `string` | Yes | — | Public https link to the source video |
+| `max_clips` | `integer` | No | `5` | Number of clips: 1-30 |
+| `min_duration` | `integer` | No | `15` | Shortest clip in seconds: 5-180 |
+| `max_duration` | `integer` | No | `60` | Longest clip in seconds: 10-300, more than `min_duration` |
+| `aspect_ratio` | `string` | No | `9:16` | `9:16`, `1:1`, `4:5` or `16:9` |
+| `caption_style` | `string` | No | `hormozi` | `hormozi`, `beasty`, `clean`, `karaoke`, `minimal`, `neon`, `typewriter`, `bold` or `none` |
+| `language` | `string` | No | `""` | ISO code; empty detects it |
+| `captions` | `boolean` | No | `true` | Whether to add captions |
+| `dry_run` | `boolean` | No | `false` | `true` returns the price only and charges nothing |
 
-**Returns:** Job ID and target count.
+**Returns:** Job ID, status and what was charged. The price is one flat charge per job, not per clip.
+
+---
+
+#### `get_shorts_job`
+
+Check a `generate_shorts` job and list its finished clips. Free.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `job_id` | `string` | Yes | — | The id returned by `generate_shorts` |
+| `include_clips` | `boolean` | No | `true` | `false` returns the status only |
+
+**Returns:** Status, current step and, when it completed, each clip with its title, start and end, score, cover and temporary download links.
 
 ---
 
 #### `get_job_status`
 
-Check the status of an async video/audio/training job. Returns status, progress percentage, and result URL when done.
+Check a job started by `generate_video` or `image_to_video`, or an image that `generate_image` handed back as still rendering. Other jobs have their own tool — see [Async Operations](#async-operations).
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `job_id` | `string` | Yes | — | The job ID returned by an async operation |
+| `job_id` | `string` | Yes | — | The job ID returned by one of those tools |
+| `kind` | `string` | No | `""` | `video` or `image`. Empty looks for a video first, then for an image |
 
-**Returns:** Status (`queued`/`processing`/`completed`/`failed`), progress %, and result URL on completion.
+**Returns:** Status (`queued`/`processing`/`completed`/`failed`), progress %, and the result URL on completion.
 
 ---
 
 #### `add_subtitles`
 
-Add AI-generated subtitles/captions to a video. **Async**.
+Burn subtitles you already have into a video. It does not transcribe: pass the subtitles as SRT text. **Synchronous** — returns the finished video link, which can take a few minutes for a long clip.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `video_url` | `string` | Yes | — | URL of the video |
-| `language` | `string` | No | `auto` | Language: `auto` (detect), `en`, `pl`, `es`, `de`, `fr`, etc. |
-| `style` | `string` | No | `modern` | Caption style: `modern`, `classic`, `bold`, `minimal` |
+| `srt_content` | `string` | Yes | — | The subtitles as SRT text |
+| `font_size` | `integer` | No | `24` | 10-120 |
+| `position` | `string` | No | `bottom` | `top`, `bottom` or `center` |
+| `font` | `string` | No | `Arial` | Font name |
 
-**Returns:** Job ID.
+**Returns:** The finished video's URL. If the connection drops, repeat the call with the same arguments right away: you are not charged twice.
 
 ---
 
-### Audio Tools (6)
+### Audio Tools Reference
 
 #### `text_to_speech`
 
@@ -992,17 +993,20 @@ curl -X POST https://apis.fotohub.app/mcp/ \
 
 #### `generate_music`
 
-Generate AI music from a text description. **Async** — returns `job_id`.
+Generate AI music from a text description. **Synchronous** — the call returns the finished `audio_url` and no job id, so there is nothing to poll. A track can take a few minutes: set your client's timeout accordingly.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `prompt` | `string` | Yes | — | Description of the music (genre, mood, instruments) |
-| `duration` | `integer` | No | `30` | Duration in seconds: 10-300 |
-| `model` | `string` | No | `minimax` | `minimax` or `elevenlabs` |
-| `instrumental` | `boolean` | No | `false` | If `true`, generate without vocals |
-| `genre` | `string` | No | `""` | **Required** when `model=elevenlabs` |
+| `duration` | `integer` | No | `30` | Duration in seconds: 30-300. A shorter request is generated at 30 s |
+| `model` | `string` | No | `fotohub-music` | `fotohub-music` is the only model offered |
+| `instrumental` | `boolean` | No | `true` | `false` allows vocals |
+| `genre` | `string` | No | `""` | Genre hint |
+| `idempotency_key` | `string` | No | `""` | Your own key for this song, up to 128 characters. Use a new one for each song |
 
-**Returns:** The finished audio URL — this call is **synchronous**, not async (use `estimate_cost` beforehand to check the price).
+**Returns:** The finished audio URL and its duration. Use `estimate_cost` beforehand to check the price.
+
+If the connection drops before the answer arrives, repeat the call with the same arguments and the same `idempotency_key`: you get the track you already paid for instead of a second one.
 
 ---
 
@@ -1032,39 +1036,65 @@ Transcribe speech to text from an audio or video file. Returns the full transcri
 
 ---
 
+#### `separate_stems` {#separate-stems}
+
+Split a track into stems. Usually returns the finished stem links. If the job is still running, it returns a `job_id` instead: check it with `get_audio_job`, or call `separate_stems` again with only that `job_id`. Checking is free.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `audio_url` | `string` | Yes, unless `job_id` is set | — | Public https link to the track, up to 100 MB |
+| `quality` | `string` | No | `fast` | `fast` or `best` (vocals, drums, bass, other), or `6-stem` (adds guitar and piano) |
+| `two_stems` | `string` | No | `""` | `vocals`, `drums`, `bass` or `other`: returns that stem and everything else |
+| `job_id` | `string` | No | `""` | Check an earlier job; leave the other parameters out |
+| `dry_run` | `boolean` | No | `false` | `true` returns the price only and charges nothing |
+
+**Returns:** The stem links, or a job ID while it is still running.
+
+---
+
+#### `master_audio`
+
+Master a finished mix: loudness, EQ, compression and limiting. Usually returns the finished file. If the job is still running, it returns a `job_id` instead: check it with `get_audio_job`, or call `master_audio` again with only that `job_id`. Checking is free.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `audio_url` | `string` | Yes, unless `job_id` is set | — | Public https link to the mix |
+| `preset` | `string` | No | `balanced` | `balanced`, `loud`, `dynamic`, `warm`, `bright`, `podcast` or `streaming` |
+| `target_lufs` | `float` | No | `0` | `0` keeps the preset's target, otherwise -30 to -5 |
+| `output_format` | `string` | No | `wav` | `wav`, `mp3` or `flac` |
+| `remove_noise` | `boolean` | No | `false` | Extra noise-removal pass |
+| `enhance_stereo` | `boolean` | No | `false` | Extra stereo pass |
+| `job_id` | `string` | No | `""` | Check an earlier job; leave the other parameters out |
+| `dry_run` | `boolean` | No | `false` | `true` returns the price only and charges nothing |
+
+**Returns:** The mastered file's link and a loudness analysis, or a job ID while it is still running.
+
+---
+
+#### `get_audio_job`
+
+Check a `separate_stems` or `master_audio` job that was still running. Free.
+
+| Parameter | Type | Required | Default | Description |
+|-----------|------|----------|---------|-------------|
+| `job_id` | `string` | Yes | — | The id an earlier call returned |
+| `kind` | `string` | No | `stems` | `stems` or `master` |
+
+**Returns:** Status and, when it completed, the stem links or the mastered file with its loudness analysis.
+
+---
+
 #### `voice_clone` ⚠️ {#voice-clone}
 
-::: danger Registered but inert
-This tool is present in `tools/list` and returns HTTP 200, but it calls no backend. The old route it targeted (`POST /voice_clone/train` on the chatterbox proxy) never existed and always 404'd, so this call never worked. The real cloning routes have no billed public API endpoint fronting them yet. It always returns the fixed string *"Voice cloning is not yet available via MCP. Use the FOTOhub dashboard's Voice Cloning page instead."* — nothing is charged.
+::: danger Not registered in production
+This tool is absent from `tools/list` and cannot be called. Voice cloning is available in the FOTOhub dashboard.
 :::
-
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| `audio_url` | `string` | Yes | — | URL of the voice sample (accepted but unused) |
-| `name` | `string` | No | `custom_voice` | Name for the cloned voice (accepted but unused) |
-
-**Returns:** A fixed "not yet available" message. No job is created.
 
 ---
 
-#### `separate_stems` ⚠️ {#separate-stems}
+### 3D Tools Reference
 
-::: danger Registered but inert
-This tool is present in `tools/list` and returns HTTP 200, but it calls no backend. The underlying route (music-server `/stems`) is real but only sees an internal proxy principal, never a real `user_id`, so it has no billed public API endpoint fronting it. It always returns the fixed string *"Stem separation is not yet available via MCP. Use the FOTOhub dashboard's Audio Stems tool instead."* — nothing is charged.
-:::
-
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| `audio_url` | `string` | Yes | — | URL of the audio file (accepted but unused) |
-| `stems` | `string` | No | `vocals,drums,bass,other` | Comma-separated stems to extract (accepted but unused) |
-
-**Returns:** A fixed "not yet available" message. No job is created.
-
----
-
-### 3D Tools (4)
-
-3D generation is billed in USD from the same prepaid wallet as image/video generation. Model ids use the public `fh-*` names.
+3D generation is billed in USD from the same prepaid wallet as image/video generation. These tools run the synchronous `fh-*` models; [Hunyuan 3D](/api/3d-generation#hunyuan-3d-3-1) and 3D Fast are available through the REST API.
 
 #### `generate_3d_from_text`
 
@@ -1074,9 +1104,9 @@ Generate a 3D model from a text description. Best for simple, recognisable objec
 |-----------|------|----------|---------|-------------|
 | `prompt` | `string` | Yes | — | Text description of the 3D object |
 | `quality` | `string` | No | `standard` | `draft`, `standard`, or `high` |
-| `output_format` | `string` | No | `glb` | `glb`, `obj`, `stl`, or `usdz` |
+| `output_format` | `string` | No | `glb` | `glb`, `obj` or `stl`. `usdz` is refused with `422`. |
 
-**Returns:** A download link plus the credits/USD charged.
+**Synchronous.** **Returns:** A download link plus the credits/USD charged.
 
 ---
 
@@ -1087,11 +1117,11 @@ Generate a 3D model from a single image. Pass the image as base64 **without** a 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `image_base64` | `string` | Yes | — | Source image, base64-encoded, no `data:` prefix |
-| `model` | `string` | No | `fh-lite-3d` | `fh-lite-3d` (fast, ~3s, untextured geometry) or `fh-pro-3d` (high detail + PBR textures, ~2-3min, requires a Professional plan) |
-| `quality` | `string` | No | `standard` | `draft`, `standard`, or `high`. Maps to real engine settings (diffusion steps, mesh resolution) on `fh-pro-3d`; on `fh-lite-3d` it affects post-processing only. |
-| `output_format` | `string` | No | `glb` | `glb`, `obj`, `stl`, or `usdz` |
+| `model` | `string` | No | `fh-lite-3d` | `fh-lite-3d` (fast, ~3s, untextured geometry). `fh-pro-3d` is not available at the moment (`422`, not charged). |
+| `quality` | `string` | No | `standard` | `draft` and `standard` cost $0.160772 on `fh-lite-3d`; `high` costs $0.96463. |
+| `output_format` | `string` | No | `glb` | `glb`, `obj` or `stl`. `usdz` is refused with `422`. |
 
-**Returns:** A download link plus the credits/USD charged.
+**Synchronous.** **Returns:** A download link plus the credits/USD charged.
 
 ---
 
@@ -1107,17 +1137,17 @@ List the available 3D models with prices and what each one is for. Call before g
 
 #### `get_3d_result`
 
-Fetch a finished 3D generation by its job id, with a fresh download link. Links expire — re-fetch rather than reusing an old URL.
+Fetch a 3D model you generated earlier, with a fresh download link. Links expire — re-fetch rather than reusing an old URL. You do not need it to wait for a new model: generating one returns the link directly.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `job_id` | `string` | Yes | — | The job id from `generate_3d_from_text` / `generate_3d_from_image` |
+| `job_id` | `string` | Yes | — | The model's `file_id` from the [REST answer](/api/3d-generation#response). The MCP generation tools do not show it |
 
 **Returns:** Status and a fresh download link.
 
 ---
 
-### Studio Tools — UGC Ads (6)
+### Studio Tools — UGC Ads Reference
 
 UGC (user-generated-content-style) ads are multi-scene product videos with an AI avatar speaking a script, proxied at `/v1/ugc/*` to ugc-engine. It is **not** a single generate-and-done call — it is a 4-stage pipeline: **project** (`create_ugc_project`) → **blueprint** (`set_ugc_blueprint`, the scene script — required before rendering) → **render** (`render_ugc_video`, starts an async job, gates on wallet balance) → **job** (`get_ugc_job`, poll for progress — the wallet is charged scene-by-scene as each one finishes, not upfront). `list_ugc_projects` and `estimate_ugc_cost` are read-only/pricing-only and fit anywhere in that order. UGC never touches subscription credits through this API — it settles from the same prepaid USD wallet as every other route.
 
@@ -1171,7 +1201,7 @@ Save the blueprint (shooting document) a UGC render is made from. This is the st
 
 #### `render_ugc_video`
 
-Start rendering a UGC ad video from a project's saved blueprint. **Async.** Requires a blueprint to already be attached (409 otherwise). Refuses to start (402, nothing charged) if the wallet cannot cover the blueprint's estimated cost.
+Start rendering a UGC ad video from a project's saved blueprint. **Async** — returns a job id. Check it with `get_ugc_job`. Requires a blueprint to already be attached (409 otherwise). Refuses to start (402, nothing charged) if the wallet cannot cover the blueprint's estimated cost.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
@@ -1195,7 +1225,7 @@ Check a UGC render's progress and what it has cost so far.
 
 ---
 
-### Chat Tools (3)
+### Chat Tools Reference
 
 #### `chat_completion`
 
@@ -1330,7 +1360,7 @@ Intelligent AI router — analyzes user intent and suggests the best action. Gab
 
 ---
 
-### Pricing Tools (3)
+### Pricing Tools Reference
 
 #### `get_price`
 
@@ -1376,7 +1406,7 @@ Compare FOTOhub's USD prices across every model in one category.
 
 ---
 
-### Storage Tools (4)
+### Storage Tools Reference
 
 FOTOhub-managed S3 storage, proxied to s3-engine. The real problem this module solves: a generation result link is a short-lived signed URL (expires roughly an hour after the call) — `save_to_storage` copies the bytes into a bucket the user actually owns before that window closes.
 
@@ -1432,7 +1462,7 @@ Get a temporary signed download URL for a file already in your storage bucket.
 
 ---
 
-### Utility Tools (6)
+### Utility Tools Reference
 
 #### `check_balance`
 
@@ -1505,16 +1535,15 @@ Semantic search through your photo library using AI embeddings. Finds images mat
 
 ---
 
-### Training Tools (2 — not registered in production)
+### Training Tools Reference (not registered in production)
 
 ::: danger Not registered in production
-Both training tools are gated on `TRAINING_ENGINE_URL`, which is unset because
-training-engine is not deployed. They are absent from `tools/list`.
+Both training tools are absent from `tools/list` and cannot be called today.
 :::
 
 #### `create_training_job`
 
-Start a model training job (LoRA fine-tuning or voice training). **Async**.
+Start a model training job (LoRA fine-tuning or voice training). **Async** — returns a `job_id`. Check it with `get_training_status`.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
@@ -1634,13 +1663,141 @@ curl -X POST https://apis.fotohub.app/mcp/ \
 
 #### `get_training_status`
 
-Check the status of a model training job.
+Check the status of a job started by `create_training_job`. No other tool can see training jobs.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `job_id` | `string` | Yes | — | The training job ID |
 
 **Returns:** Status, progress %, estimated time remaining, and trained model ID when complete.
+
+---
+
+## Other Tool Groups
+
+These tools are also in the server code. Each group can be switched off by the deployment's configuration, so `tools/list` (or the `tools` field of `GET /mcp/health`) is the authoritative list for the endpoint you connect to.
+
+### Documents, decks and sheets
+
+| Tool | What it does | Parameters |
+|------|--------------|------------|
+| `deck_create` | Create an editable, brand-styled slide deck (PPTX/PDF/PNG export, web editor). | `brief`, `slides`, `brand_kit_id`, `style`, `length`, `title`, `lang`, `generate_images`, `confirm` |
+| `deck_edit` | Edit a deck with 1-50 operations, saved as ONE new version (undo = restore in the web editor). | `deck_id`, `ops`, `expected_version`, `confirm` |
+| `deck_export` | Export a deck: pptx (editable PowerPoint with speaker notes), pdf (the designed deck) or png (one `slide`, or a ZIP of every slide). | `deck_id`, `format`, `slide`, `version` |
+| `deliverable_check` | Deterministic quality check of a deck/document/sheet/video project before you deliver it. | `deliverable_id` |
+| `deliverable_get` | Read a deliverable (deck, doc, sheet, video project): content, version, editor link; `version` reads an older one. | `deliverable_id`, `version` |
+| `deliverable_list` | The user's decks, documents, sheets and video projects, newest first (kind = deck\|doc\|sheet\| video_project). | `kind`, `limit` |
+| `doc_create` | Create an editable, brand-styled document (DOCX/PDF/Markdown export, web editor). | `brief`, `markdown`, `title`, `brand_kit_id`, `lang`, `length` |
+| `doc_edit` | Edit a document with 1-50 operations, saved as one new version. | `doc_id`, `ops`, `expected_version` |
+| `doc_export` | Export a document: docx (Word, real heading styles), pdf or md. | `doc_id`, `format`, `version` |
+| `sheet_create` | Create an editable, brand-styled spreadsheet (XLSX/CSV export, web editor). | `brief`, `columns`, `rows`, `sheets`, `title`, `totals`, `brand_kit_id`, `lang` |
+| `sheet_edit` | Edit a spreadsheet with 1-50 operations, saved as one new version. | `sheet_id`, `ops`, `expected_version` |
+| `sheet_export` | Export a spreadsheet: xlsx (all sheets, formats, totals) or csv (one `sheet`, UTF-8). | `sheet_id`, `format`, `sheet`, `version` |
+| `video_project_from_brief` | Build an EDITABLE video timeline (video editor project) from a deck, a scene list or a brief. | `brief`, `deck_id`, `scenes`, `title`, `aspect`, `seconds_per_scene`, `lang` |
+
+### Pro image editing
+
+| Tool | What it does | Parameters |
+|------|--------------|------------|
+| `colorize_image` | Colorize a black-and-white or faded photo (old family photos, archive scans). | `image_url`, `output_format` |
+| `matte_image` | Cut out the subject with a soft alpha matte (hair and fur kept), for compositing or a transparent PNG. | `image_url` |
+| `ocr_image` | Read the text in a picture (OCR): signs, screenshots, scanned documents, receipts, labels. | `image_url`, `mode` |
+
+### Media library
+
+| Tool | What it does | Parameters |
+|------|--------------|------------|
+| `list_media` | List your own media of one kind, newest first: image, video, audio or model3d. | `kind`, `limit`, `cursor` |
+
+### Subtitles
+
+| Tool | What it does | Parameters |
+|------|--------------|------------|
+| `generate_subtitle_file` | Transcribe speech in a video or audio file and return subtitles as SRT or VTT text. | `url`, `language`, `format`, `translate_to`, `job_id`, `dry_run` |
+
+### Social publishing
+
+| Tool | What it does | Parameters |
+|------|--------------|------------|
+| `social_accounts_list` | List the user's connected social accounts (Instagram, Facebook, LinkedIn, TikTok, Pinterest, X ...). | (none) |
+| `social_analytics` | Social performance for the last `days` days (1-90): followers, reach, impressions, engagement, clicks. | `days`, `account_ids` |
+| `social_cancel_post` | Take a scheduled post off the calendar so it will NOT be published. | `post_id`, `confirm` |
+| `social_schedule_post` | Schedule a post to be PUBLISHED later on the user's public social accounts. | `text`, `account_ids`, `scheduled_at`, `media_urls`, `link_url`, `first_comment`, `hashtags`, `confirm` |
+| `social_scheduled_list` | List the user's posts by status (default: scheduled, i.e. waiting to be published). | `status`, `limit` |
+
+### Video Timeline
+
+| Tool | What it does | Parameters |
+|------|--------------|------------|
+| `video_detect_beats` | Find the beats of a music track or video soundtrack, to cut on the rhythm. | `url`, `project_id`, `media_id`, `idempotency_key` |
+| `video_detect_scenes` | Find scene cuts in a video. | `url`, `project_id`, `media_id`, `threshold`, `min_scene_duration`, `idempotency_key` |
+| `video_detect_silence` | Find silent stretches in a video or audio file, e.g. to cut dead air. | `url`, `project_id`, `media_id`, `noise_floor_db`, `min_silence_duration`, `idempotency_key` |
+| `video_ops_catalog` | List every edit operation video_apply_edit accepts, with its JSON Schema. | (none) |
+| `video_project_get` | Read a timeline project, or list your recent ones when project_id is omitted. | `project_id`, `limit` |
+
+### Integrations and automations
+
+| Tool | What it does | Parameters |
+|------|--------------|------------|
+| `automations_list` | List your FOTOhub automations (multi-step workflows across your integrations). | (none) |
+| `integration_read_action` | Run a READ-ONLY action on a connected integration: search or read mail, look up a CRM contact or deal, list shop orders or stock levels. | `connection_id`, `action`, `params` |
+| `integration_run_action` | Run an action that CHANGES something on one of your connected integrations. | `connection_id`, `action`, `params` |
+| `integrations_list` | List the integrations connected to your FOTOhub account and what each can do. | (none) |
+
+### Shorts jobs
+
+| Tool | What it does | Parameters |
+|------|--------------|------------|
+| `cancel_shorts_job` | Stop a running generate_shorts job. | `job_id`, `confirm` |
+| `list_shorts_jobs` | List the user's recent shorts jobs (newest first): job_id, status, title, source, current step. | `limit`, `status` |
+
+### Agent mailbox (FOTOhub Agent keys only)
+
+| Tool | What it does | Parameters |
+|------|--------------|------------|
+| `agent_mail_read` | Read an e-mail that arrived at your agent mailbox and became your task. | `item_id` |
+| `agent_mail_send` | Ask to send an e-mail from your agent address. | `to`, `body`, `subject`, `cc`, `reply_to_item_id`, `attachment_urls`, `character_id`, `lang` |
+| `agent_mail_status` | See what happened to a mail draft you created: pending_approval, approved, sending, sent, rejected, expired or failed. | `draft_id` |
+
+### Masks and batch image operations
+
+| Tool | What it does | Parameters |
+|------|--------------|------------|
+| `batch_image_op` | Run background removal or upscaling over several images at once, with a cost quote. | `operation`, `image_urls`, `upscale_variant`, `confirm` |
+| `create_mask` | Create a selection mask for an image, to use as `mask_url` in inpaint_image / edit_image. | `image_url`, `prompt`, `points`, `min_score`, `max_objects` |
+
+### FOTOhub Apps
+
+| Tool | What it does | Parameters |
+|------|--------------|------------|
+| `get_app` | Show one FOTOhub App: what it does, the inputs it asks for, and its price in credits at its default settings. | `slug` |
+| `list_apps` | Find FOTOhub Apps: one-screen apps that turn a photo, a text or a few choices into pictures, videos, voice, music, sound effects or 3D models, run on FOTOhub (for example an action figure of you, an anime portrait, a living photo). | `query`, `category`, `mine` |
+
+### Storage uploads
+
+| Tool | What it does | Parameters |
+|------|--------------|------------|
+| `storage_create_upload` | Get an upload slot so a LOCAL file (photo, video, audio) can be sent to your FOTOhub storage. | `filename`, `content_type`, `size_bytes`, `bucket`, `folder`, `expires_in` |
+| `storage_finalize_upload` | Confirm that a file sent through storage_create_upload arrived, and get a fresh read link. | `bucket`, `key`, `expires_in` |
+
+### Brand kit
+
+| Tool | What it does | Parameters |
+|------|--------------|------------|
+| `brand_kit_get` | Read the user's Brand Kit: colours, fonts, voice and tone, keywords, guidelines and logo links. | `brand_id` |
+| `brand_kit_update` | Create a brand or change fields of the user's Brand Kit. | `brand_id`, `name`, `primary_color`, `secondary_color`, `accent_color`, `color_palette`, `heading_font`, `body_font`, `brand_voice`, `target_audience`, `industry`, `description`, `keywords`, `guidelines`, `logo_url`, `logo_type` |
+
+### Routines
+
+| Tool | What it does | Parameters |
+|------|--------------|------------|
+| `routine_stage_for_approval` | Stage one social post for the user's approval during an unattended routine run. | `text`, `account_ids`, `scheduled_at`, `media_urls`, `hashtags`, `first_comment`, `link_url`, `title`, `run_id` |
+
+### Design templates
+
+| Tool | What it does | Parameters |
+|------|--------------|------------|
+| `design_templates_list` | List the user's saved Design Studio templates (id, name, slot names; the newest 100). | (none) |
 
 ---
 
@@ -1713,15 +1870,60 @@ Pre-built prompt templates for common workflows:
 
 ## Async Operations
 
-Video generation, music creation, and training jobs are asynchronous. Tool calls return a `job_id` immediately. Use the `get_job_status` tool to poll for completion:
+Some tools answer with the finished result. Others start a job and answer with its id right away. Each kind of job is checked with its own tool. The wrong one does not find the job, even when the id is valid.
+
+### Tools that start a job
+
+| Started by | Returns | Check it with |
+|------------|---------|---------------|
+| `generate_video`, `image_to_video` | Job id | `get_job_status` |
+| `generate_image` | The finished images. A job id only when a slower model is still rendering | `get_job_status` |
+| `generate_shorts` | Job id | `get_shorts_job` |
+| `render_ugc_video` | Job id | `get_ugc_job` |
+| `create_talking_avatar` | Job id | `get_avatar_result` |
+| `lip_sync_video` | Job id | `get_lip_sync_job` |
+| `virtual_tryon` | Job id | `get_tryon_result` |
+| `extend_image`, `image_variations` | Job id | `get_image_edit_job` |
+| `upscale_image_pro`, `upscale_video_pro` | Job id; `upscale_image_pro` returns the image if it is ready within about a minute | `get_upscale_pro_job` |
+| `remove_video_object` | Job id | `get_remove_object_job` |
+| `separate_stems`, `master_audio` | The finished files. A job id only when the work is still running | `get_audio_job` |
+| `ads_start_run`, `ads_confirm_run` | Job id | `get_ads_run` |
+| `design_create`, `design_render_template` | The finished file. A render id to check only when it is still rendering | `design_render_status` |
+| `video_render`, `video_capture`, `video_auto_edit` ([Video Timeline](/api/video-timeline#mcp-tools), where enabled) | Job id | `video_job_status` |
+| `video_transcribe` ([Video Timeline](/api/video-timeline#mcp-tools), where enabled) | The transcript. A job id only when the work is still running | `video_transcribe(job_id="...")` |
+| `run_app` | The results and a run id. After 90 seconds (or the `wait_seconds` you set) it answers even if the app is still running | `run_app(run_id="...")` |
+| `create_training_job` (not registered in production) | Job id | `get_training_status` |
+
+With a `run_id`, `run_app` only reads the run. Calling it again with the app's `slug` and `inputs` starts and charges a second run.
+
+### Tools that answer with the finished result
+
+These never return a job id, so do not wait for one. Some of them take minutes: set a long timeout in your client.
+
+- **Audio:** `generate_music`, `text_to_speech`, `generate_sfx`, `transcribe_audio`, `dub_audio`
+- **Video:** `generate_story`, `add_subtitles`, `upscale_video`, `transcode_video`, `add_watermark`, `change_video_speed`
+- **3D:** `generate_3d_from_text`, `generate_3d_from_image`
+- **Automations:** `automation_run`. The run id in its answer identifies a run that has already ended
+
+### Example
+
+Video is asynchronous. Tool results are text, so read the id from the `Job ID:` line:
 
 ```
-1. generate_video(prompt="A sunset timelapse") → {job_id: "vid_abc123"}
-2. get_job_status(job_id="vid_abc123") → {status: "processing", progress: 45}
-3. get_job_status(job_id="vid_abc123") → {status: "completed", video_url: "..."}
+1. generate_video(prompt="A sunset timelapse")  → Job ID: vid_abc123 · Status: queued
+2. get_job_status(job_id="vid_abc123")          → Status: processing · Progress: 45%
+3. get_job_status(job_id="vid_abc123")          → Status: completed · Result: https://...
+```
+
+Music is synchronous. One call, no polling:
+
+```
+1. generate_music(prompt="Calm lo-fi beat")     → Music generated: https://...
 ```
 
 ### Job Status Values
+
+These are the values for video jobs. Some of the other tools say `running` for `processing` and `succeeded` for `completed`, and a job you cancel ends as `cancelled`. Treat anything that is not a final state as still running.
 
 | Status | Description |
 |--------|-------------|
@@ -1776,7 +1978,7 @@ MCP requests are authenticated the same way as the REST API and share the same a
 
 Billing depends on how the calling credential was obtained, not on which tool was called:
 
-- **A raw `fh_live_*` API key** (the kind you create at [fotohub.app/settings/api](https://fotohub.app/settings/api)) spends only the account's prepaid **USD wallet**. There is no credits concept on this path.
+- **A raw `fh_live_*` API key** (the kind you create at [fotohub.app/console](https://fotohub.app/console)) spends only the account's prepaid **USD wallet**. There is no credits concept on this path.
 - **A key minted through the OAuth 2.1 flow** (see [Authentication](#authentication) below) carries `metadata.billing_mode = "credits_first"` and spends the account's **subscription credits first**, falling back to the prepaid USD wallet once those are exhausted — a single call can even be split across both.
 
 Use `check_balance` to check the current wallet balance, `get_transactions` for the wallet ledger, `get_usage_summary` for call volume, and `get_price` / `estimate_cost` / `compare_prices` to see rates before generating.
@@ -2065,7 +2267,7 @@ async def main():
                 "generate_video",
                 arguments={
                     "prompt": "A timelapse of clouds rolling over a valley",
-                    "model": "veo-3.1-generate-001",
+                    "model": "seedance-2-0-mini",
                     "duration": 5,
                 }
             )
@@ -2104,7 +2306,7 @@ async def generate_and_wait():
                 "generate_video",
                 arguments={
                     "prompt": "Ocean waves crashing on rocks, cinematic slow motion",
-                    "model": "kling-v2-1-master",
+                    "model": "seedance-2-0-mini",
                     "duration": 5,
                 }
             )
@@ -2251,7 +2453,7 @@ async function createVideoFromPrompt(concept: string) {
       arguments: {
         image_url: imageUrl,
         prompt: betterPrompt,
-        model: 'kling-v2-1-master',
+        model: 'seedance-2-0-mini',
         duration: 5,
       },
     });

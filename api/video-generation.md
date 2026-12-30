@@ -1,764 +1,284 @@
 # Video Generation
 
-Generate high-quality AI videos from text prompts or source images. FOTOhub provides access to 56 video models across 11 providers, supporting text-to-video, image-to-video, reference-to-video, and video editing workflows. Generate clips up to 60 seconds, with configurable aspect ratios and resolutions up to 4K.
+Generate AI video from a text prompt or a source image: text-to-video, image-to-video, reference-to-video, video-to-video editing, avatars, lip sync and motion control.
 
-| | |
-|---|---|
-| **Models** | 56 models from 11 providers |
-| **Duration** | 2-60 seconds, model-dependent (longest single clip: 30s on `seedance-2-5`) |
-| **Resolution** | 480p, 720p, 1080p, 4K (model-dependent) |
-| **Modes** | Text-to-video, image-to-video, reference-to-video, video-to-video editing, native audio, lip-sync |
+**Every video request is asynchronous.** You get a `job_id` back, then poll `GET /v1/ai/generate/video/{job_id}` until `status` is `completed`.
 
-::: warning Canonical model catalog
-The set of `model` IDs accepted below is served dynamically. Always query `GET /v1/models?category=video` for the authoritative, always-current list — see the [full Video Generation Models catalog](/api/models#video-generation-models) for pricing across every provider.
+::: warning Live model list
+`GET https://apis.fotohub.app/v1/models?category=video` lists the models that are switched on, with their limits; prices come from `GET /v1/pricing`. A switched-off model answers `400 model_not_available` with alternatives.
 :::
 
 ## Endpoint
 
 ```
 POST /v1/ai/generate/video
+GET  /v1/ai/generate/video/{job_id}
 ```
 
 **Authentication:** Bearer token (API key)  
-**Billing:** prepaid USD from your wallet — per second of output for most models ($0.017–$0.70/s), or per 1000 output tokens for the Seedance family. No credits.
+**Billing:** prepaid USD from your wallet, per second of output, or per 1000 output tokens for the Seedance family. No credits.
+
+## Quick start
+
+```bash
+# 1. Submit
+curl -X POST "https://apis.fotohub.app/v1/ai/generate/video" \
+  -H "Authorization: Bearer $FOTOHUB_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model": "seedance-2-0-mini", "prompt": "A golden retriever running through a sunlit meadow, slow motion", "duration": 5, "resolution": "720p"}'
+
+# 2. Poll with the job_id from the answer
+curl "https://apis.fotohub.app/v1/ai/generate/video/$JOB_ID" \
+  -H "Authorization: Bearer $FOTOHUB_API_KEY"
+```
+
+With the SDKs, `generate_seedance` / `generateSeedance` submit, poll and return the finished job:
+
+::: code-group
+
+```python [Python]
+from fotohub import FotoHub
+
+client = FotoHub(api_key="YOUR_API_KEY")
+
+video = client.generate_seedance(
+    prompt="A golden retriever running through a sunlit meadow, slow motion",
+    model="seedance-2-0-mini",
+    duration=5,
+    resolution="720p",
+)
+print(video["video_url"])
+```
+
+```typescript [TypeScript]
+import { FotoHub } from "fotohub";
+
+const client = new FotoHub({ apiKey: "YOUR_API_KEY" });
+
+const video = await client.generateSeedance({
+  prompt: "A golden retriever running through a sunlit meadow, slow motion",
+  model: "seedance-2-0-mini",
+  duration: 5,
+  resolution: "720p",
+});
+console.log(video.video_url);
+```
+
+:::
+
+::: warning `generate_video` does not wait for queued jobs
+`generate_video` / `generateVideo` only polls when the submit answer says `"status": "processing"` (`grok-imagine-video-1.5`). Seedance and producer models answer `"queued"`, so it returns without a `video_url`. Use `generate_seedance` / `generateSeedance` (it polls any `job_id`, producer models included; it sends `generate_audio: false` unless you set it), or poll yourself. Always pass `model`: the built-in default of `generate_video` is a switched-off model.
+:::
 
 ## Request Parameters
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `prompt` | string | **Yes** | — | Detailed description of the video to generate. Include subject, action, style, camera movement, and lighting for best results. |
-| `model` | string | No | `"veo-3.1-generate-001"` | Video generation model to use. See [Model Pricing](#model-pricing) below or `GET /v1/models?category=video` for the full, current list. Examples: `"veo-3.1-generate-001"`, `"wan2.6-t2v"`, `"seedance-2-5"`, `"seedance-2-0-pro"`, `"kling-v3"`, `"sora-2"`, `"grok-imagine-video-1.5"`, `"gemini-omni-flash"`. |
-| `duration` | integer | No | `5` | Whole seconds. Providers each accept their own set of lengths, so this is snapped to the nearest one they will render — and you are billed for the snapped value, never for what you asked. See [Duration is snapped before it is billed](#duration-is-snapped-before-it-is-billed). |
-| `aspect_ratio` | string | No | `"16:9"` | Output aspect ratio. Options: `"16:9"` (landscape), `"9:16"` (portrait/vertical), `"1:1"` (square). |
-| `image_url` | string | No | — | URL of a source image for image-to-video generation. When provided, the video will animate from this starting frame. Must be a publicly accessible URL or a FOTOhub storage URL. |
-| `resolution` | string | No | `"1080p"` | Output video resolution. Options: `"720p"`, `"1080p"`, `"4k"` — availability depends on model (e.g. `veo-2.0-generate-001` is 720p-only; `gemini-omni-flash` is fixed at 720p; `sora-2-pro` is 1080p-only). **Ignored by Kling models**, which render by `mode`. |
-| `mode` | string | No | `"standard"` | Kling models only. `"standard"` renders 720p, `"pro"` renders 1080p, and the render is billed at that mode's rate. Any other value is treated as `"standard"`. See [Kling V3](#kling-v3-mode-and-price). |
-| `negative_prompt` | string | No | — | Kling models: what to keep out of the video. |
+| `prompt` | string | **Yes** | — | Subject, action, style, camera movement, lighting. |
+| `model` | string | **Yes** | — | See [Model Pricing](#model-pricing). Send it: the server default is a switched-off model. |
+| `duration` | integer | No | `5` | Seconds. Allowed range depends on the model, see [below](#duration-is-snapped-before-it-is-billed). |
+| `resolution` | string | No | `720p` | One of the model's resolutions. Hailuo models take `768p` or `1080p`, so set it for them. |
+| `aspect_ratio` | string | No | `16:9` | `16:9`, `9:16`, `1:1` (Seedance also `4:3`, `3:4`, `21:9`, `adaptive`). |
+| `image_url` | string | No | — | Public HTTPS URL of the first frame (image-to-video). |
+| `last_frame_url` | string | No | — | Last frame, where the model supports it. |
+| `reference_images` | array | No | — | Seedance 2.x and `pixverse-v7` (1-10 URLs, not together with `image_url`). |
+| `generate_audio` | boolean | No | `false` for Seedance, `true` for producer models | Native soundtrack. |
+| `multi_shot` | object | No | — | Kling multi-shot models, see [Multi-shot](#multi-shot). |
+| `output` | object | No | — | Also [deliver the file to your bucket](/guides/bucket-delivery). |
 
 ## Response Format
 
-### Completed Response (200)
-
-```json
-{
-  "model": "veo-3.1-generate-001",
-  "cost_usd": 0.8,
-  "currency": "USD",
-  "billing": {
-    "cost_usd": 0.8,
-    "balance_usd": 41.732,
-    "currency": "USD",
-    "method": "wallet",
-    "model": "prepaid"
-  },
-  "video_url": "https://s1.fotohub.app/storage/v1/object/public/generations/videos/vj_abc123.mp4",
-  "job_id": "vj_abc123",
-  "status": "completed",
-  "duration": 4
-}
-```
-
-`cost_usd` is what left your wallet, and `billing.balance_usd` is what is left in
-it — read the balance to decide whether to dispatch the next job. There is no
-credit field: `veo-3.1-generate-001` bills $0.20 per second, and the 4 seconds
-here (Veo snaps 5 → 4, see [below](#duration-is-snapped-before-it-is-billed))
-cost $0.80. `GET /v1/tiers/usage` has the same figure per request if you need to
-reconcile later.
-
-### Processing Response (202)
-
-Seedance models submit asynchronously and answer `202` with the charge already
-applied, so the wallet figure is available before the render finishes:
+### Accepted (202)
 
 ```json
 {
   "model": "seedance-2-0-mini",
-  "job_id": "vj_abc123def456",
+  "job_id": "8f1c2d3e-4b5a-6c7d-8e9f-0a1b2c3d4e5f",
   "status": "queued",
   "cost_usd": 0.38115,
   "currency": "USD",
-  "billing": {
-    "cost_usd": 0.38115,
-    "balance_usd": 41.35085,
-    "currency": "USD",
-    "method": "wallet",
-    "model": "prepaid",
-    "breakdown": {
-      "currency": "USD",
-      "rate_usd_per_second": 0.07623,
-      "duration_seconds": 5,
-      "resolution": "720p",
-      "audio": false,
-      "video_input": false,
-      "amount_usd": 0.38115,
-      "pricing_type": "per_second",
-      "pricing_basis": "tokens",
-      "output_tokens": 108900
-    }
-  },
+  "billing": { "cost_usd": 0.38115, "balance_usd": 41.35085, "currency": "USD" },
   "duration": 5,
   "resolution": "720p",
-  "estimated_seconds": 65,
-  "poll_url": "https://apis.fotohub.app/v1/ai/generate/video/vj_abc123def456"
+  "poll_url": "https://apis.fotohub.app/v1/ai/generate/video/8f1c2d3e-4b5a-6c7d-8e9f-0a1b2c3d4e5f"
 }
 ```
 
-`billing.breakdown` is the authoritative money answer: it names the meter
-(`pricing_basis`), the quantity billed in that meter's own unit, and the amount.
-`rate_usd_per_second` is present on every model for convenience, but on a Seedance
-render it is *derived* — $0.38115 ÷ 5 seconds — not the rate the price was
-computed from. That rate is per 1000 output tokens and lives in
-`GET /v1/pricing?model=seedance-2-0-mini`, alongside the token formula: 108 900
-tokens × $0.0035 per 1000 is the $0.38115 above, and `output_tokens` in the
-breakdown is there so you can redo that multiplication yourself.
+The wallet is charged at submit: `cost_usd` is what left it, `billing.balance_usd` what remains. Seedance answers also carry `aspect_ratio`, `generate_audio`, `task_type`, `estimated_seconds` and `billing.breakdown` (`output_tokens`, `amount_usd`).
 
-::: info Asynchronous Processing
-Video generation takes 30 seconds to several minutes depending on model, duration
-and resolution. Poll `poll_url`, or pass `callback_url` and get the same body
-POSTed to you once the job reaches a terminal state.
-:::
+`grok-imagine-video-1.5` answers `200` with `"status": "processing"` and a `job_id`; poll it the same way.
+
+### Finished job
+
+```json
+{
+  "job_id": "8f1c2d3e-4b5a-6c7d-8e9f-0a1b2c3d4e5f",
+  "model": "seedance-2-0-mini",
+  "status": "completed",
+  "progress": 100,
+  "video_url": "https://s1.fotohub.app/storage/v1/object/sign/api-generations/...",
+  "thumbnail_url": null,
+  "cost_usd": 0.38115,
+  "currency": "USD",
+  "duration": 5,
+  "resolution": "720p",
+  "aspect_ratio": "16:9"
+}
+```
+
+A failed job has `"status": "failed"`, `error` and `refunded`.
 
 ## Model Pricing
 
-Every price below is the provider's own rate, charged 1:1 in USD from your wallet.
-Pricing for the most commonly used model per provider (see the [full catalog](/api/models#video-generation-models) for every variant, or `GET /v1/pricing?model=<id>` for one):
+Read off `GET /v1/pricing`; that endpoint is the authority.
 
-| Model | ID | $/second | A `duration: 5` request | Provider | Notes |
-|-------|-----|---------:|------------------------:|----------|-------|
-| Hailuo O2 | `hailuo-o2` | $0.017 | 6s → $0.102 | MiniMax | cheapest tier |
-| Wan 2.2 Plus | `wan2.2-t2v-plus` | $0.02 | 5s → $0.10 | Alibaba | budget batch |
-| Kling v2.5 Turbo | `kling-v2-5-turbo` | $0.026 | 5s → $0.13 | Kuaishou | |
-| Hailuo 2.3 | `hailuo-2.3` | $0.047 | 6s → $0.282 | MiniMax | |
-| Gemini Omni Flash | `gemini-omni-flash` | $0.1014 | 5s → $0.507 | Google | native audio, T2V+I2V |
-| OpenAI Sora 2 | `sora-2` | $0.13 | 5s → $0.65 | OpenAI | |
-| Grok Video 1.5 | `grok-imagine-video-1.5` | $0.14 | 5s → $0.70 | xAI | lip-sync |
-| **Google Veo 3.1** | `veo-3.1-generate-001` | **$0.20** | 4s → $0.80 | Google | native audio, up to 4K |
-| OpenAI Sora 2 Pro | `sora-2-pro` | $0.70 (1080p) | 5s → $3.50 | OpenAI | 1080p only |
+| Model ID | Producer | USD per second | Length | Resolutions |
+|----------|----------|---------------:|--------|-------------|
+| `hailuo-h3-lite` | MiniMax | $0.031133 – $0.072643 | 4-15 s | 480p, 768p, 1080p |
+| `pixverse-v7` | PixVerse | $0.044475 – $0.17197 | 3-30 s | 480p, 720p, 1080p |
+| `hailuo-h3-highspeed` | MiniMax | $0.048923 – $0.108223 | 4-15 s | 480p, 768p, 1080p |
+| `vega-1.5-lite` | Vega | $0.054853 – $0.216445 | 2-30 s | 480p, 720p, 1080p |
+| `pixverse-v6-max` | PixVerse | $0.0593 – $0.1186 | 1-15 s | 720p, 1080p |
+| `hailuo-h3-max` | MiniMax | $0.060783 – $0.120083 | 5-15 s | 480p, 768p, 1080p |
+| `kling-4.5-preview` | Kling AI | $0.080055 – $0.2965 | 3-45 s | 480p, 720p, 1080p |
+| `veo-omni-1.2-flash` | Google | $0.084503 – $0.126013 | 3-15 s | 360p, 720p, 1080p |
+| `veo-3.1-fast` | Google | $0.096363 – $0.120083 | 4, 6, 8 s | 720p, 1080p |
+| `hailuo-h3` | MiniMax | $0.096363 – $0.120083 | 4-15 s | 768p, 1080p |
+| `magi-2.0` | Sand AI | $0.096363 | 4-30 s | 1080p (send `resolution`) |
+| `kling-3.0`, `kling-3.0-omni`, `kling-o1` | Kling AI | $0.102293 – $0.134908 | 3-15 s | 720p, 1080p |
+| `kling-4.0-flash` | Kling AI | $0.114153 – $0.152698 | 3-20 s | 720p, 1080p |
+| `kling-3.0-turbo` | Kling AI | $0.134908 – $0.169005 | 3-15 s | 720p, 1080p |
+| `grok-imagine-video-1.5` | xAI | $0.14 | up to 15 s | — |
+| `kling-4.0`, `kling-4.0-omni` | Kling AI | $0.18976 – $0.283158 | 3-30 s | 720p, 1080p |
+| `veo-3.1` | Google | $0.240165 | 4, 6, 8 s | 720p, 1080p |
 
-The third column is the **snapped** duration and what it actually costs: Veo will
-not render 5 seconds and Hailuo will not render fewer than 6, so those two bill a
-different length than you asked for (see
-[below](#duration-is-snapped-before-it-is-billed)).
+Seedance is metered per 1000 output tokens:
 
-`sora-2-pro` renders **1080p only** (1920x1080, 1080x1920 or 1080x1080, picked by
-`aspect_ratio`) and is billed at its 1080p rate, $0.70/s, whatever `resolution` you
-send. The response carries `"resolution": "1080p"`, plus `"resolution_requested"`
-when you asked for something else; `POST /v1/billing/estimate` quotes the same way.
+| Model ID | USD per 1K tokens | Length | Resolutions | 5 s at 720p |
+|----------|------------------:|--------|-------------|------------:|
+| `seedance-1-0-pro-fast-251015` | $0.001 | 5-10 s | 480p, 720p, 1080p | $0.1089 |
+| `seedance-2-0-mini` | $0.0035 | 4-15 s | 480p, 720p | $0.38115 |
+| `seedance-2-0-fast` | $0.0056 | 4-15 s | 480p, 720p | $0.60984 |
+| `seedance-2-0-pro` | $0.004 – $0.0077 | 4-15 s | 480p, 720p, 1080p, 4K | $0.7623 |
+| `seedance-2-5` | $0.0107 | 4-30 s | 480p, 720p | $1.16523 |
+| `seedance-2-6` | $0.0052 – $0.0128 | 4-30 s | 720p, 1080p, 4K | $1.2636 |
 
-### Kling V3: mode and price
+`seedance` is accepted as an alias of `seedance-2-0-mini`. The token formula is in the [pricing guide](/guides/pricing#seedance-priced-per-output-token).
 
-`kling-v3` and `kling-v3-omni` share one per-second video rate, chosen by `mode`, not by
-`resolution`:
+### Kling: resolution and price {#kling-v3-mode-and-price}
 
-| `mode` | Renders | USD per second | 5 s | 10 s |
-|--------|---------|---------------:|----:|-----:|
-| `standard` (default) | 720p | $0.084 | $0.42 | $0.84 |
-| `pro` | 1080p | $0.112 | $0.56 | $1.12 |
-
-`duration` snaps to **5 or 10 seconds** (a tie goes to the shorter one), and you are billed
-for the snapped length. `resolution` is ignored: a `pro` render with
-`"resolution": "720p"` is still 1080p and billed $0.112/s. Renders are silent. Sent to
-`/v1/ai/generate/image` instead, the same two ids are image models at $0.025 per image.
-
-```json
-{ "model": "kling-v3", "prompt": "Slow dolly-in on a lighthouse at dusk", "duration": 5, "mode": "pro" }
-```
-
-If the Kling V3 video price is not configured on our side, the render is refused and
-nothing stays charged. With an API key this is a refunded `424` whose string `detail`
-contains `PRICING_NOT_CONFIGURED`; over an MCP (OAuth) connection it is a `503` with
-`detail.code: "PRICING_NOT_CONFIGURED"`, sent before any charge — see
-[Pricing not configured](/api/errors#pricing-not-configured-424-503).
-
-**Seedance is metered per 1000 output tokens**, not per second, because that is how
-ByteDance bills it. A 5-second 720p render is $0.38115 on `seedance-2-0-mini` and
-$1.16523 on `seedance-2-5`; the full rate table, the token formula and worked
-examples are in the [pricing guide](/guides/pricing#seedance-priced-per-output-token).
-
-::: tip Recommended Model
-**`veo-3.1-generate-001`** offers the best balance of quality, native audio, and features (last-frame + reference images) for most use cases. Use **`wan2.2-t2v-plus`** or **`wan2.2-i2v-plus`** for budget-conscious batch processing, or **`gemini-omni-flash`** when you want native audio without Veo's higher per-second cost. For anything longer than 15 seconds, **`seedance-2-5`** is the only single-request option — see [Seedance 2.5](#seedance-2-5-long-clips-video-editing) below.
-:::
-
-### Cost Scaling by Duration
-
-Every per-second model bills `rate × duration`, so the cost of a clip is linear in
-its length:
-
-| Duration | `wan2.2-t2v-plus` ($0.02/s) | `sora-2` ($0.13/s) | `veo-3.1-generate-001` ($0.20/s) |
-|----------|----------------------------:|-------------------:|---------------------------------:|
-| 4 seconds | $0.08 | $0.52 | $0.80 |
-| 8 seconds | $0.16 | $1.04 | $1.60 |
-| 10 seconds | $0.20 | $1.30 | — (Veo caps at 8s) |
-| 15 seconds | $0.30 | — (Sora 2 caps at 12s) | — |
-
-::: info Formula
-`total_usd = rate_usd_per_second × billed_duration`
-
-`billed_duration` is the **snapped** length (see below), not what you asked for.
-The Seedance family is metered per output token instead — the formula for that one
-is in the [pricing guide](/guides/pricing#seedance-priced-per-output-token).
-:::
+Kling models are priced per second by `resolution` (`720p` or `1080p`); the Kling V3 ids and their `mode` parameter are switched off.
 
 ### Duration is snapped before it is billed
 
-No provider renders an arbitrary length. Each accepts its own set, so `duration` is snapped to the nearest value the model will actually produce, and the charge is computed from the **snapped** number. A tie goes to the shorter option, so an ambiguous request is never rounded up into a bigger bill.
+- **Seedance**: a length outside the model's range is clamped into it; you are billed for the clamped value. `seedance-2-5` rejects `3` and `31` with a `400`.
+- **Producer models**: a length outside the table is refused with `400 invalid_duration` before any charge. `veo-3.1` and `veo-3.1-fast` accept only 4, 6 or 8 (default 6). `kling-o1` without an image accepts only 5 or 10.
+- **Grok**: capped at 15 s.
 
-| Model family | Accepts | A request for 5s becomes |
-|--------------|---------|--------------------------|
-| Veo (all) | 4, 6, 8 | **4s** — billed 4s |
-| Kling (all) | 5, 10 | 5s |
-| Sora 2 | up to 12 (`sora-2-pro`: 25) | 5s |
-| Grok | up to 15 | 5s |
-| Wan (all) | up to 10 | 5s |
-| Hailuo | 6, 10 | **6s** — billed 6s, the only family that snaps *up* |
-| Seedance | 2.0: 4–15, 1.x: 5–10, `seedance-2-5`: up to 30 | 5s |
-
-The `duration` field in the response is always the length that was rendered and billed, so reconcile against that rather than against your request. Asking Veo for 5 seconds returns `"duration": 4`, and a 4-second file.
-
-Hailuo is the one case where the snap can *raise* the bill. It renders nothing
-shorter than 6 seconds, so there is no shorter option to fall back to: a
-`duration: 5` request on `hailuo-2.3` bills 6 seconds at $0.047 — $0.282, not
-$0.235. Send 6 or 10 and there is no surprise.
+The `duration` in the answer is what is rendered and billed.
 
 ### Failures do not cost money
 
-The wallet is charged when the job is submitted and refunded automatically if the generation does not produce a file:
+The wallet is charged when the job is submitted and refunded automatically if no file is produced:
 
-- **Refused before the provider is called** — an empty wallet (`402`), an unknown model or a bad parameter. Nothing was ever taken, so there is nothing to give back.
-- **Rejected at submit** (provider out of capacity, credentials, upstream 4xx) — the charge is reversed first and the error message then ends with `No charge was made for this request.`
-- **Failed after submit** — the failure appears on the next poll with `"refunded": true`. Typically within seconds of the provider giving up.
-- **Never finished** — a job still `processing` 20 minutes after submit is declared failed on your next poll and refunded then.
+- **Refused before the provider is called** (empty wallet `402`, unknown model, bad parameter): nothing is taken.
+- **Rejected at submit**: the charge is reversed first and the message says no charge was made.
+- **Failed after submit**: the next poll shows `"status": "failed"` and `"refunded": true`.
 
-The refund happens once per job. Polling a failed job repeatedly returns `"refunded": false` on every call after the first; that means "already refunded", not "not refunded" — check `GET /v1/tiers/usage` if you need the ledger entry.
+If a refund could not be completed, the message says your wallet was charged and to contact support, so never infer a refund from the status code alone.
 
-::: warning Read the sentence, not the status code
-`No charge was made for this request.` is only appended when the reversal actually
-committed. If a refund could not be completed, the message says so instead — *"Your
-wallet was charged but the generation failed — contact support"* — and there is a
-real debit to reclaim. Never infer a refund from the error code alone.
-:::
+## Producer models
 
-## Model Comparison
+[Producer video models](/api/models#producer-models) (Google, Kling AI, MiniMax, PixVerse, Vega, Sand AI) use the same endpoint and answer `202`. `callback_url` is not supported for them: poll `poll_url`.
 
-| Model | Provider | Price | Max Duration | Resolution | Audio | Key Features |
-|-------|----------|-------|:------------:|:----------:|:-----:|--------------|
-| `veo-3.1-generate-001` | Google | $0.20/s | 8s | 4K | native | last-frame, reference images |
-| `gemini-omni-flash` | Google | $0.1014/s | 10s | 720p | native (automatic) | reference-to-video |
-| `wan2.2-t2v-plus` / `-i2v-plus` | Alibaba | $0.02/s | 10s | 1080p | none | cheapest, artistic |
-| `kling-v3` | Kuaishou | $0.084/s (`standard`) · $0.112/s (`pro`) | 10s (5 or 10) | 720p / 1080p by `mode` | none | realistic motion |
-| `hailuo-o2` | MiniMax | $0.017/s | 10s | 1080p | none | first+last frame |
-| `seedance-2-5` | ByteDance | $0.0107 / 1K tokens | **30s** | 720p | native, **included** | longest single clip, video-to-video editing, 30 image + 10 video + 10 audio references |
-| `seedance-2-0-pro` | ByteDance | $0.004–$0.0077 / 1K tokens | 15s | 4K | native | highest Seedance resolution |
-| `sora-2` | OpenAI | $0.13/s | 12s | 1080p | native | physics-accurate |
-| `grok-imagine-video-1.5` | xAI | $0.14/s | 15s | 1080p | none | **lip-sync** generation |
-
-::: tip Choosing a Model
-- **Best overall**: `veo-3.1-generate-001` -- native audio, high quality, competitive price
-- **Maximum quality**: `veo-3.1-generate-001` or `sora-2` -- ultra-quality output, cinematic results
-- **Longest clip / video editing**: `seedance-2-5` -- 4-30s in a single request, audio at no extra cost
-- **Highest Seedance resolution**: `seedance-2-0-pro` -- up to 4K (2.5 tops out at 720p)
-- **Budget batch processing**: `wan2.2-t2v-plus` / `wan2.2-i2v-plus` -- lowest cost per second
-- **Native audio without Veo**: `gemini-omni-flash` -- automatic audio, no surcharge tier
-- **Lip-sync generation**: `grok-imagine-video-1.5` -- portrait + script → talking head
-:::
-
-## Code Examples
-
-### Text-to-Video
-
-::: code-group
-
-```python [Python]
-import requests
-
-response = requests.post(
-    "https://apis.fotohub.app/v1/ai/generate/video",
-    headers={
-        "Authorization": "Bearer fh_live_your_api_key",
-        "Content-Type": "application/json"
-    },
-    json={
-        "prompt": "A golden retriever running through a sunlit meadow, "
-                  "cinematic slow motion, shallow depth of field, "
-                  "warm afternoon light, shot on 35mm film",
-        "model": "veo-3.1-generate-001",
-        "duration": 5,
-        "aspect_ratio": "16:9",
-        "resolution": "1080p"
-    }
-)
-
-result = response.json()
-print(f"Video URL: {result['video_url']}")
-print(f"Charged: ${result['cost_usd']} — balance ${result['billing']['balance_usd']}")
-```
-
-```typescript [TypeScript]
-const response = await fetch(
-  "https://apis.fotohub.app/v1/ai/generate/video",
-  {
-    method: "POST",
-    headers: {
-      "Authorization": "Bearer fh_live_your_api_key",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      prompt: "A golden retriever running through a sunlit meadow, " +
-              "cinematic slow motion, shallow depth of field, " +
-              "warm afternoon light, shot on 35mm film",
-      model: "veo-3.1-generate-001",
-      duration: 5,
-      aspect_ratio: "16:9",
-      resolution: "1080p",
-    }),
-  }
-);
-
-const result = await response.json();
-console.log("Video URL:", result.video_url);
-console.log(`Charged: $${result.cost_usd} — balance $${result.billing.balance_usd}`);
-```
-
-```go [Go]
-package main
-
-import (
-	"bytes"
-	"encoding/json"
-	"fmt"
-	"net/http"
-)
-
-func main() {
-	payload := map[string]interface{}{
-		"prompt":       "A golden retriever running through a sunlit meadow, cinematic slow motion, shallow depth of field, warm afternoon light, shot on 35mm film",
-		"model":        "veo-3.1-generate-001",
-		"duration":     5,
-		"aspect_ratio": "16:9",
-		"resolution":   "1080p",
-	}
-	body, _ := json.Marshal(payload)
-
-	req, _ := http.NewRequest("POST", "https://apis.fotohub.app/v1/ai/generate/video", bytes.NewBuffer(body))
-	req.Header.Set("Authorization", "Bearer fh_live_your_api_key")
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		panic(err)
-	}
-	defer resp.Body.Close()
-
-	var result map[string]interface{}
-	json.NewDecoder(resp.Body).Decode(&result)
-	fmt.Printf("Video URL: %s\n", result["video_url"])
-	fmt.Printf("Charged: $%v\n", result["cost_usd"])
-}
-```
-
-```bash [cURL]
+```bash
 curl -X POST "https://apis.fotohub.app/v1/ai/generate/video" \
-  -H "Authorization: Bearer fh_live_your_api_key" \
+  -H "Authorization: Bearer $FOTOHUB_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{
-    "prompt": "A golden retriever running through a sunlit meadow, cinematic slow motion, shallow depth of field, warm afternoon light, shot on 35mm film",
-    "model": "veo-3.1-generate-001",
-    "duration": 5,
-    "aspect_ratio": "16:9",
-    "resolution": "1080p"
-  }'
+  -d '{"model": "kling-4.0", "prompt": "a sailboat at sunset", "duration": 5, "resolution": "720p", "aspect_ratio": "16:9"}'
 ```
 
-:::
+### Avatar
 
-### Image-to-Video
+`kling-avatar` animates a portrait to an audio track ($0.134908 per second, 2-300 s). The price follows the measured audio length.
 
-::: code-group
-
-```python [Python]
-import requests
-
-response = requests.post(
-    "https://apis.fotohub.app/v1/ai/generate/video",
-    headers={
-        "Authorization": "Bearer fh_live_your_api_key",
-        "Content-Type": "application/json"
-    },
-    json={
-        "prompt": "The subject slowly turns their head and smiles, "
-                  "gentle breeze moves their hair, soft natural lighting",
-        "model": "kling-v3",
-        "duration": 5,
-        "aspect_ratio": "9:16",
-        "image_url": "https://s1.fotohub.app/storage/v1/object/public/uploads/portrait.jpg"
-    }
-)
-
-result = response.json()
-if result["status"] == "processing":
-    print(f"Job queued: {result['job_id']}")
-    print("Poll GET /v1/ai/generate/video/{job_id} for completion")
-else:
-    print(f"Video ready: {result['video_url']}")
-```
-
-```typescript [TypeScript]
-const response = await fetch(
-  "https://apis.fotohub.app/v1/ai/generate/video",
-  {
-    method: "POST",
-    headers: {
-      "Authorization": "Bearer fh_live_your_api_key",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      prompt: "The subject slowly turns their head and smiles, " +
-              "gentle breeze moves their hair, soft natural lighting",
-      model: "kling-v3",
-      duration: 5,
-      aspect_ratio: "9:16",
-      image_url: "https://s1.fotohub.app/storage/v1/object/public/uploads/portrait.jpg",
-    }),
-  }
-);
-
-const result = await response.json();
-if (result.status === "processing") {
-  console.log(`Job queued: ${result.job_id}`);
-  console.log("Poll GET /v1/ai/generate/video/{job_id} for completion");
-} else {
-  console.log(`Video ready: ${result.video_url}`);
-}
-```
-
-```go [Go]
-package main
-
-import (
-	"bytes"
-	"encoding/json"
-	"fmt"
-	"net/http"
-)
-
-func main() {
-	payload := map[string]interface{}{
-		"prompt":       "The subject slowly turns their head and smiles, gentle breeze moves their hair, soft natural lighting",
-		"model":        "kling-v3",
-		"duration":     5,
-		"aspect_ratio": "9:16",
-		"image_url":    "https://s1.fotohub.app/storage/v1/object/public/uploads/portrait.jpg",
-	}
-	body, _ := json.Marshal(payload)
-
-	req, _ := http.NewRequest("POST", "https://apis.fotohub.app/v1/ai/generate/video", bytes.NewBuffer(body))
-	req.Header.Set("Authorization", "Bearer fh_live_your_api_key")
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		panic(err)
-	}
-	defer resp.Body.Close()
-
-	var result map[string]interface{}
-	json.NewDecoder(resp.Body).Decode(&result)
-
-	if result["status"] == "processing" {
-		fmt.Printf("Job queued: %s\n", result["job_id"])
-		fmt.Println("Poll GET /v1/ai/generate/video/{job_id} for completion")
-	} else {
-		fmt.Printf("Video ready: %s\n", result["video_url"])
-	}
-}
-```
-
-```bash [cURL]
+```bash
 curl -X POST "https://apis.fotohub.app/v1/ai/generate/video" \
-  -H "Authorization: Bearer fh_live_your_api_key" \
+  -H "Authorization: Bearer $FOTOHUB_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{
-    "prompt": "The subject slowly turns their head and smiles, gentle breeze moves their hair, soft natural lighting",
-    "model": "kling-v3",
-    "duration": 5,
-    "aspect_ratio": "9:16",
-    "image_url": "https://s1.fotohub.app/storage/v1/object/public/uploads/portrait.jpg"
-  }'
+  -d '{"model": "kling-avatar", "prompt": "friendly presenter", "image_url": "https://example.com/face.jpg", "audio_url": "https://example.com/voice.mp3"}'
 ```
 
-:::
+### Lip sync
 
-### High-Resolution (4K)
+`kling-lipsync` ($0.00593 per second, billed in 5-second blocks) first needs the face to move: detect faces (free), then send the session and face back within 24 hours.
 
-::: code-group
+```bash
+curl -X POST "https://apis.fotohub.app/v1/ai/generate/video/faces" \
+  -H "Authorization: Bearer $FOTOHUB_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"video_url": "https://example.com/talk.mp4"}'
+# -> {"face_session_id": "...", "video_seconds": 8.2, "faces": [{"face_id": "0", ...}]}
 
-```python [Python]
-import requests
-
-response = requests.post(
-    "https://apis.fotohub.app/v1/ai/generate/video",
-    headers={
-        "Authorization": "Bearer fh_live_your_api_key",
-        "Content-Type": "application/json"
-    },
-    json={
-        "prompt": "Aerial drone shot of a coastal city at sunset, "
-                  "golden hour lighting, waves crashing against cliffs, "
-                  "smooth camera pan from left to right, hyperrealistic",
-        "model": "veo-3.1-generate-001",
-        # Veo renders 4, 6 or 8 seconds — 8 is its longest, and $1.60 at $0.20/s
-        "duration": 8,
-        "aspect_ratio": "16:9",
-        "resolution": "4k"
-    }
-)
-
-result = response.json()
-# 4K generations may take longer; check status
-if result["status"] == "processing":
-    print(f"Processing job: {result['job_id']}")
-    print(f"Estimated wait: 2-5 minutes for 4K")
-else:
-    print(f"Video URL: {result['video_url']}")
-    print(f"Charged: ${result['cost_usd']} for {result['duration']}s")
-```
-
-```typescript [TypeScript]
-const response = await fetch(
-  "https://apis.fotohub.app/v1/ai/generate/video",
-  {
-    method: "POST",
-    headers: {
-      "Authorization": "Bearer fh_live_your_api_key",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      prompt: "Aerial drone shot of a coastal city at sunset, " +
-              "golden hour lighting, waves crashing against cliffs, " +
-              "smooth camera pan from left to right, hyperrealistic",
-      model: "veo-3.1-generate-001",
-      // Veo renders 4, 6 or 8 seconds — 8 is its longest, and $1.60 at $0.20/s
-      duration: 8,
-      aspect_ratio: "16:9",
-      resolution: "4k",
-    }),
-  }
-);
-
-const result = await response.json();
-// 4K generations may take longer; check status
-if (result.status === "processing") {
-  console.log(`Processing job: ${result.job_id}`);
-  console.log("Estimated wait: 2-5 minutes for 4K");
-} else {
-  console.log(`Video URL: ${result.video_url}`);
-  console.log(`Charged: $${result.cost_usd} for ${result.duration}s`);
-}
-```
-
-```go [Go]
-package main
-
-import (
-	"bytes"
-	"encoding/json"
-	"fmt"
-	"net/http"
-)
-
-func main() {
-	payload := map[string]interface{}{
-		"prompt":       "Aerial drone shot of a coastal city at sunset, golden hour lighting, waves crashing against cliffs, smooth camera pan from left to right, hyperrealistic",
-		"model": "veo-3.1-generate-001",
-		// Veo renders 4, 6 or 8 seconds — 8 is its longest, and $1.60 at $0.20/s
-		"duration":     8,
-		"aspect_ratio": "16:9",
-		"resolution":   "4k",
-	}
-	body, _ := json.Marshal(payload)
-
-	req, _ := http.NewRequest("POST", "https://apis.fotohub.app/v1/ai/generate/video", bytes.NewBuffer(body))
-	req.Header.Set("Authorization", "Bearer fh_live_your_api_key")
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		panic(err)
-	}
-	defer resp.Body.Close()
-
-	var result map[string]interface{}
-	json.NewDecoder(resp.Body).Decode(&result)
-
-	// 4K generations may take longer; check status
-	if result["status"] == "processing" {
-		fmt.Printf("Processing job: %s\n", result["job_id"])
-		fmt.Println("Estimated wait: 2-5 minutes for 4K")
-	} else {
-		fmt.Printf("Video URL: %s\n", result["video_url"])
-		fmt.Printf("Charged: $%v for %vs\n", result["cost_usd"], result["duration"])
-	}
-}
-```
-
-```bash [cURL]
 curl -X POST "https://apis.fotohub.app/v1/ai/generate/video" \
-  -H "Authorization: Bearer fh_live_your_api_key" \
+  -H "Authorization: Bearer $FOTOHUB_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{
-    "prompt": "Aerial drone shot of a coastal city at sunset, golden hour lighting, waves crashing against cliffs, smooth camera pan from left to right, hyperrealistic",
-    "model": "veo-3.1-generate-001",
-    "duration": 8,
-    "aspect_ratio": "16:9",
-    "resolution": "4k"
-  }'
+  -d '{"model": "kling-lipsync", "face_session_id": "...", "face_id": "0", "audio_url": "https://example.com/voice.mp3", "sound_start_ms": 0, "sound_end_ms": 8000, "prompt": "lip sync"}'
 ```
 
-:::
+#### `POST /v1/ai/generate/video/faces`
 
-### Video with Audio (Veo 3.1 / Gemini Omni Flash)
+Free. Body: `video_url` (public HTTPS, 1-60 seconds, up to 250 MB). Answer: `face_session_id`, `video_seconds` and `faces`, each with `face_id`, `image`, `start_ms` and `end_ms`. A session belongs to your account and lives 24 hours. Limit: 30 detections per hour and 100 per day. `422` means no clearly visible face was found.
 
-Two model families generate synchronized audio alongside the video -- ambient sounds, speech, and music are produced automatically based on the scene described in your prompt. No separate audio generation step is required.
+| Lip-sync field | Notes |
+|---|---|
+| `face_session_id`, `face_id` | Required, from the call above. |
+| `audio_url` | Required: the new speech. |
+| `sound_end_ms` | Required. End of the part of the audio to use. |
+| `sound_start_ms` | Start of that part (default 0). |
+| `sound_insert_ms` | Where in the video the speech starts. |
+| `sound_volume`, `original_audio_volume` | 0-10. |
 
-- **`veo-3.1-generate-001`** (and other Veo 3.x models) -- audio is opt-in via the `audio: true` flag, billed at a higher per-second rate (audio tier vs. silent tier).
-- **`gemini-omni-flash`** -- audio is generated automatically on every clip, no flag needed and no separate billing tier.
+### Motion control
 
-::: code-group
+`kling-motion-3.0` ($0.203103/s) and `kling-motion-2.6` ($0.134908/s) move the person in `image_url` like the one in `video_url`. `character_orientation` is `video` (default) or `image` (reference video up to 10 s). `keep_original_sound` is `no` (default) or `yes`.
 
-```python [Python]
-import requests
-
-response = requests.post(
-    "https://apis.fotohub.app/v1/ai/generate/video",
-    headers={
-        "Authorization": "Bearer fh_live_your_api_key",
-        "Content-Type": "application/json"
-    },
-    json={
-        "prompt": "A street musician playing acoustic guitar in a busy market, "
-                  "crowd chatter and footsteps in background, warm string tones, "
-                  "camera slowly dollies in on the performer's hands",
-        "model": "veo-3.1-generate-001",
-        "duration": 10,
-        "aspect_ratio": "16:9",
-        "resolution": "1080p",
-        "audio": True
-    }
-)
-
-result = response.json()
-if result["status"] == "completed":
-    print(f"Video with audio: {result['video_url']}")
-    print(f"Audio included: {result.get('has_audio', True)}")
-else:
-    print(f"Processing: {result['job_id']}")
-```
-
-```typescript [TypeScript]
-const response = await fetch(
-  "https://apis.fotohub.app/v1/ai/generate/video",
-  {
-    method: "POST",
-    headers: {
-      "Authorization": "Bearer fh_live_your_api_key",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      prompt: "A street musician playing acoustic guitar in a busy market, " +
-              "crowd chatter and footsteps in background, warm string tones, " +
-              "camera slowly dollies in on the performer's hands",
-      model: "veo-3.1-generate-001",
-      duration: 10,
-      aspect_ratio: "16:9",
-      resolution: "1080p",
-      audio: true,
-    }),
-  }
-);
-
-const result = await response.json();
-if (result.status === "completed") {
-  console.log("Video with audio:", result.video_url);
-  console.log("Audio included:", result.has_audio ?? true);
-} else {
-  console.log(`Processing: ${result.job_id}`);
-}
-```
-
-```go [Go]
-package main
-
-import (
-	"bytes"
-	"encoding/json"
-	"fmt"
-	"net/http"
-)
-
-func main() {
-	payload := map[string]interface{}{
-		"prompt":       "A street musician playing acoustic guitar in a busy market, crowd chatter and footsteps in background, warm string tones, camera slowly dollies in on the performer's hands",
-		"model":        "veo-3.1-generate-001",
-		"duration":     10,
-		"aspect_ratio": "16:9",
-		"resolution":   "1080p",
-		"audio":        true,
-	}
-	body, _ := json.Marshal(payload)
-
-	req, _ := http.NewRequest("POST", "https://apis.fotohub.app/v1/ai/generate/video", bytes.NewBuffer(body))
-	req.Header.Set("Authorization", "Bearer fh_live_your_api_key")
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		panic(err)
-	}
-	defer resp.Body.Close()
-
-	var result map[string]interface{}
-	json.NewDecoder(resp.Body).Decode(&result)
-
-	if result["status"] == "completed" {
-		fmt.Printf("Video with audio: %s\n", result["video_url"])
-	} else {
-		fmt.Printf("Processing: %s\n", result["job_id"])
-	}
-}
-```
-
-```bash [cURL]
+```bash
 curl -X POST "https://apis.fotohub.app/v1/ai/generate/video" \
-  -H "Authorization: Bearer fh_live_your_api_key" \
+  -H "Authorization: Bearer $FOTOHUB_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{
-    "prompt": "A street musician playing acoustic guitar in a busy market, crowd chatter and footsteps in background, warm string tones, camera slowly dollies in on the performers hands",
-    "model": "veo-3.1-generate-001",
-    "duration": 10,
-    "aspect_ratio": "16:9",
-    "resolution": "1080p",
-    "audio": true
-  }'
+  -d '{"model": "kling-motion-3.0", "prompt": "same dance", "image_url": "https://example.com/person.jpg", "video_url": "https://example.com/dance.mp4"}'
 ```
 
-:::
+### Multi-shot
 
-::: info Veo / Omni Audio Generation
-When `audio: true` is set with a Veo 3.x model, or automatically with `gemini-omni-flash`, the audio track is scene-appropriate and synchronized to the visual content. This includes:
-- **Ambient sounds** -- environment noise matching the scene (traffic, wind, crowd)
-- **Sound effects** -- action-triggered audio (footsteps, impacts, splashes)
-- **Speech** -- if characters are talking in the prompt, dialogue is generated
-- **Music** -- if musical instruments or singing are described
+`kling-4.5-preview`, `kling-4.0`, `kling-4.0-omni`, `kling-4.0-flash`, `kling-3.0` and `kling-3.0-omni` accept `multi_shot`: 1-6 shots whose durations add up to `duration`, or `"shot_type": "intelligence"` with a `prompt`.
 
-The output MP4 includes a full AAC audio track. Audio generation adds approximately 15-30 seconds to processing time. Other models (`veo-2.0-generate-001`, `kling-v3`, `wan2.2-t2v-plus`, etc.) produce silent video by default; Kling renders on this endpoint are always silent.
-:::
+```json
+{"model": "kling-4.0", "duration": 10,
+ "multi_shot": {"shot_type": "customize",
+   "shots": [{"prompt": "wide shot of the harbour", "duration": 4}, {"prompt": "close-up of the captain", "duration": 6}]}}
+```
+
+### Regenerate in 2K
+
+`hailuo-h3-regen` ($0.060783/s) re-renders one of your finished `hailuo-h3` videos within 24 hours: send `source_job_id`.
+
+## Image-to-Video
+
+```bash
+curl -X POST "https://apis.fotohub.app/v1/ai/generate/video" \
+  -H "Authorization: Bearer $FOTOHUB_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model": "veo-3.1-fast", "prompt": "The subject slowly turns their head and smiles", "image_url": "https://example.com/portrait.jpg", "duration": 6, "resolution": "1080p"}'
+```
 
 ---
 
 ## Seedance 2.5 — long clips, video editing
 
-`seedance-2-5` is the only model on the platform that produces a **30-second clip in
-a single request**, and the only one that takes an existing video as input. It is
+`seedance-2-5` produces a **30-second clip in a single request** (as does the newer
+`seedance-2-6`, which also renders 1080p and 4K) and takes an existing video as input. It is
 also the one Seedance tier where **native audio costs nothing extra** — the
 per-second rate is identical with `generate_audio` on or off.
 
@@ -769,7 +289,7 @@ per-second rate is identical with `generate_audio` on or off.
 | **Resolution** | `480p`, `720p` — **1080p and 4K are not supported** and return a 400 |
 | **Frame rate** | 24 fps |
 | **Price** | **$0.0107 per 1000 output tokens**, at either resolution |
-| **Price with a video reference** | **$0.0064 per 1000 tokens** — an edit is *cheaper* than a fresh render |
+| **Price with a video reference** | **$0.0064 per 1000 tokens**, on the seconds of the source clips plus the seconds of the result; see [below](#extend-an-existing-video) |
 | **Audio** | native, **included in the price** |
 | **References** | up to **30 images**, **10 videos**, **10 audio clips** |
 | **Output container** | `mp4` (default) or `mov` |
@@ -783,7 +303,7 @@ token count: `tokens = floor(tokens_per_frame × (24 × seconds + 1))`, where
 |------|-------:|-----:|
 | 30s @ 720p | 648 900 | **$6.943230** |
 | 30s @ 480p | 288 625 | $3.088288 |
-| 30s @ 720p from a source video | 648 900 | $4.152960 |
+| 30s @ 720p from a 30s source video | 1 296 900 | $8.300160 |
 | 5s @ 720p | 108 900 | $1.165230 |
 | 5s @ 480p | 48 437 | $0.518276 |
 
@@ -854,7 +374,7 @@ at the 30-second ceiling and `duration_requested: -1` is echoed back on the `202
 ```python [Python]
 from fotohub import FotoHub
 
-client = FotoHub(api_key="fh_live_your_api_key")
+client = FotoHub(api_key="YOUR_API_KEY")
 
 video = client.generate_seedance(
     prompt=(
@@ -870,13 +390,13 @@ video = client.generate_seedance(
 )
 
 print(video["video_url"])       # already finished — submit + poll handled for you
-print(video["cost_usd"])        # 6.94323
+print(video["duration"])         # 30
 ```
 
 ```typescript [TypeScript]
 import { FotoHub } from "fotohub";
 
-const client = new FotoHub({ apiKey: "fh_live_your_api_key" });
+const client = new FotoHub({ apiKey: "YOUR_API_KEY" });
 
 const video = await client.generateSeedance({
   prompt:
@@ -891,13 +411,13 @@ const video = await client.generateSeedance({
 });
 
 console.log(video.video_url);    // already finished
-console.log(video.cost_usd);     // 6.94323
+console.log(video.duration);     // 30
 ```
 
 ```bash [cURL]
 # Submit — returns 202 with a job_id and poll_url
 curl -X POST "https://apis.fotohub.app/v1/ai/generate/video" \
-  -H "Authorization: Bearer fh_live_your_api_key" \
+  -H "Authorization: Bearer YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "prompt": "A chef plates a dish in a warm restaurant kitchen, steam rising, camera pushes in slowly",
@@ -909,8 +429,8 @@ curl -X POST "https://apis.fotohub.app/v1/ai/generate/video" \
   }'
 
 # Poll until status is "completed"
-curl "https://apis.fotohub.app/v1/ai/generate/video/vj_abc123def456" \
-  -H "Authorization: Bearer fh_live_your_api_key"
+curl "https://apis.fotohub.app/v1/ai/generate/video/$JOB_ID" \
+  -H "Authorization: Bearer YOUR_API_KEY"
 ```
 
 :::
@@ -960,7 +480,7 @@ geometry and length, so `aspect_ratio` and `duration` are resolved for you.
 
 ```bash
 curl -X POST "https://apis.fotohub.app/v1/ai/generate/video" \
-  -H "Authorization: Bearer fh_live_your_api_key" \
+  -H "Authorization: Bearer YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "prompt": "Replace the grey sky with a clear blue sky and warm afternoon light",
@@ -979,7 +499,7 @@ Same shape, extension wording instead:
 
 ```bash
 curl -X POST "https://apis.fotohub.app/v1/ai/generate/video" \
-  -H "Authorization: Bearer fh_live_your_api_key" \
+  -H "Authorization: Bearer YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "prompt": "Extend forward: the camera continues past the doorway into a sunlit courtyard",
@@ -990,13 +510,22 @@ curl -X POST "https://apis.fotohub.app/v1/ai/generate/video" \
   }'
 ```
 
-::: info A video reference costs less, not more
-When the request carries a video input, ByteDance charges its input rate instead of
-the output one — **$0.0064 per 1000 tokens rather than $0.0107** — and the token
-count does not change. So the same 30-second 720p clip is $4.152960 as an edit
-against $6.943230 as a fresh render. Image and audio references do not change the
-rate. The `video_input: true` flag in `billing.breakdown` is what tells you the
-lower rate applied.
+::: warning The source clip is charged as well
+With a video reference the rate drops from $0.0107 to **$0.0064 per 1000 tokens**, but the seconds
+of the source clips count as well: `tokens = floor(tokens_per_frame × (24 × (source + output seconds) + 1))`.
+
+| 10-second result at 720p | Tokens | Cost |
+|---|---:|---:|
+| No source video | 216 900 | $2.320830 |
+| With a source video, counted as 30 s | 864 900 | $5.535360 |
+
+All source clips together count as 30 seconds, so an edit on this model usually costs more than a fresh render. Image and audio references do not change the price.
+`billing.breakdown` shows `video_input` and the `input_video_seconds` that were charged.
+
+`seedance-2-6` counts the source in the same way, at $0.0070 (720p), $0.0077 (1080p) or $0.0032 (4K) per 1000 tokens;
+the source counts as at least 4 seconds, and source and result together as at least 9. On `seedance-2-0-pro` ($0.0043)
+and `seedance-2-0-fast` ($0.0033) only the seconds of the result count, so a video reference makes the render cheaper.
+`seedance-2-0-mini` costs the same with or without one.
 :::
 
 ### Face consistency (asset IDs)
@@ -1007,13 +536,13 @@ in every clip:
 ```bash
 # 1. Register (free — returns {asset_id, uri, status, retention_hours, expires_at})
 curl -X POST "https://apis.fotohub.app/v1/ai/assets/register" \
-  -H "Authorization: Bearer fh_live_your_api_key" \
+  -H "Authorization: Bearer YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"image_url": "https://s1.fotohub.app/storage/v1/object/public/photos/face.jpg"}'
 
 # 2. Reuse it
 curl -X POST "https://apis.fotohub.app/v1/ai/generate/video" \
-  -H "Authorization: Bearer fh_live_your_api_key" \
+  -H "Authorization: Bearer YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "prompt": "The same woman walks through a night market, neon reflections on wet pavement",
@@ -1049,7 +578,7 @@ to remember to call `DELETE` yourself:
 
 ```bash
 curl -X POST "https://apis.fotohub.app/v1/ai/assets/register" \
-  -H "Authorization: Bearer fh_live_your_api_key" \
+  -H "Authorization: Bearer YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "image_url": "https://s1.fotohub.app/storage/v1/object/public/photos/face.jpg",
@@ -1082,7 +611,7 @@ GET /v1/ai/assets?limit=50&offset=0
 
 ```bash
 curl "https://apis.fotohub.app/v1/ai/assets" \
-  -H "Authorization: Bearer fh_live_your_api_key"
+  -H "Authorization: Bearer YOUR_API_KEY"
 ```
 
 ```json
@@ -1121,7 +650,7 @@ DELETE /v1/ai/assets/{asset_id}
 
 ```bash
 curl -X DELETE "https://apis.fotohub.app/v1/ai/assets/as_9f3c1a2b" \
-  -H "Authorization: Bearer fh_live_your_api_key"
+  -H "Authorization: Bearer YOUR_API_KEY"
 ```
 
 Use this to honour an erasure request immediately, rather than waiting on
@@ -1151,584 +680,150 @@ first.
 
 ## Asynchronous Jobs
 
-Video generation is computationally intensive and may take 30 seconds to several minutes depending on model, duration, and resolution. When a generation is still in progress, the API returns a `job_id` with status `"processing"`. You can either poll for completion or use webhooks.
-
 ### Poll Endpoint
 
 ```
 GET /v1/ai/generate/video/{job_id}
 ```
 
-`status` is one of `processing`, `completed`, or `failed` — the same three values for every provider, so you do not have to know which backend rendered your clip.
-
-A `failed` response also carries `refunded`:
+`status` moves from `queued` / `processing` to `completed` or `failed`. Video takes from about 30 seconds to several minutes. A failed answer looks like this:
 
 ```json
 {
   "job_id": "1218d1a9-19ea-48cd-ba2c-f60568d41a50",
-  "model": "wan2.2-i2v-flash",
+  "model": "seedance-2-0-mini",
   "status": "failed",
-  "error": "Image height or width is too small than 240",
+  "error": "Video generation failed.",
   "refunded": true
 }
 ```
 
-`"refunded": true` means the charge for this job is back in your wallet. On every later poll of the same job it reads `false`, because the reversal already happened — see [Failures do not cost money](#failures-do-not-cost-money).
-
 ### Submit and Poll Pattern
-
-The recommended pattern is: submit the generation request, receive a `job_id`, then poll until completion. This avoids HTTP timeouts on long-running generations.
 
 ::: code-group
 
 ```python [Python]
-import requests
+import os
 import time
+import requests
 
-# Step 1: Submit generation request
-response = requests.post(
+headers = {"Authorization": f"Bearer {os.environ['FOTOHUB_API_KEY']}"}
+
+submit = requests.post(
     "https://apis.fotohub.app/v1/ai/generate/video",
-    headers={
-        "Authorization": "Bearer fh_live_your_api_key",
-        "Content-Type": "application/json"
-    },
-    json={
-        "prompt": "Cinematic aerial shot of a mountain range at sunrise, "
-                  "volumetric fog in valleys, golden light on peaks, drone flyover",
-        "model": "veo-3.1-generate-001",
-        "duration": 8,
-        "resolution": "4k"
-    }
+    headers=headers,
+    json={"model": "veo-3.1", "prompt": "Aerial shot of mountains at sunrise", "duration": 8, "resolution": "1080p"},
 )
+submit.raise_for_status()
+job = submit.json()
 
-result = response.json()
-job_id = result["job_id"]
-# The charge is on the SUBMIT response, not the poll — the wallet was debited
-# when the job was accepted.
-print(f"Job submitted: {job_id} — charged ${result['cost_usd']}")
-
-# Step 2: Poll for completion
 while True:
-    status_response = requests.get(
-        f"https://apis.fotohub.app/v1/ai/generate/video/{job_id}",
-        headers={"Authorization": "Bearer fh_live_your_api_key"}
-    )
-    job = status_response.json()
-
-    if job["status"] == "completed":
-        print(f"Video ready: {job['video_url']}")
+    status = requests.get(job["poll_url"], headers=headers).json()
+    if status["status"] == "completed":
+        print(status["video_url"])
         break
-    elif job["status"] == "failed":
-        refunded = job.get("refunded")
-        print(f"Generation failed: {job['error']} (refunded: {refunded})")
-        break
-    else:
-        print(f"Still processing... ({job.get('progress', 0)}%)")
-        time.sleep(3)
+    if status["status"] == "failed":
+        raise RuntimeError(status.get("error"))
+    time.sleep(10)
 ```
 
 ```typescript [TypeScript]
-// Step 1: Submit generation request
-const submitResponse = await fetch(
-  "https://apis.fotohub.app/v1/ai/generate/video",
-  {
-    method: "POST",
-    headers: {
-      "Authorization": "Bearer fh_live_your_api_key",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      prompt: "Cinematic aerial shot of a mountain range at sunrise, " +
-              "volumetric fog in valleys, golden light on peaks, drone flyover",
-      model: "veo-3.1-generate-001",
-      duration: 8,
-      resolution: "4k",
-    }),
-  }
-);
+const headers = {
+  Authorization: `Bearer ${process.env.FOTOHUB_API_KEY}`,
+  "Content-Type": "application/json",
+};
 
-// The charge lands on the SUBMIT response — the wallet was debited when the job
-// was accepted, not when it finished.
-const { job_id: jobId, cost_usd: costUsd } = await submitResponse.json();
-console.log(`Job submitted: ${jobId} — charged $${costUsd}`);
+const submit = await fetch("https://apis.fotohub.app/v1/ai/generate/video", {
+  method: "POST",
+  headers,
+  body: JSON.stringify({ model: "veo-3.1", prompt: "Aerial shot of mountains at sunrise", duration: 8, resolution: "1080p" }),
+});
+if (!submit.ok) throw new Error(await submit.text());
+const job = await submit.json();
 
-// Step 2: Poll for completion
-async function pollJob(id: string): Promise<string> {
-  while (true) {
-    const res = await fetch(
-      `https://apis.fotohub.app/v1/ai/generate/video/${id}`,
-      { headers: { "Authorization": "Bearer fh_live_your_api_key" } }
-    );
-    const job = await res.json();
-
-    if (job.status === "completed") {
-      return job.video_url;
-    } else if (job.status === "failed") {
-      throw new Error(`${job.error} (refunded: ${job.refunded})`);
-    }
-
-    console.log(`Processing... ${job.progress ?? 0}%`);
-    await new Promise((r) => setTimeout(r, 3000));
-  }
+for (;;) {
+  const status = await (await fetch(job.poll_url, { headers })).json();
+  if (status.status === "completed") { console.log(status.video_url); break; }
+  if (status.status === "failed") throw new Error(status.error);
+  await new Promise((r) => setTimeout(r, 10_000));
 }
-
-const videoUrl = await pollJob(jobId);
-console.log("Video ready:", videoUrl);
-```
-
-```go [Go]
-package main
-
-import (
-	"bytes"
-	"encoding/json"
-	"fmt"
-	"net/http"
-	"time"
-)
-
-type JobResponse struct {
-	JobID    string  `json:"job_id"`
-	Status   string  `json:"status"`
-	VideoURL string  `json:"video_url"`
-	CostUSD  float64 `json:"cost_usd"`
-	Progress int     `json:"progress"`
-	Refunded bool    `json:"refunded"`
-	Error    string  `json:"error"`
-}
-
-func main() {
-	// Step 1: Submit generation request
-	payload := map[string]interface{}{
-		"prompt":     "Cinematic aerial shot of a mountain range at sunrise, volumetric fog in valleys, golden light on peaks, drone flyover",
-		"model":      "veo-3.1-generate-001",
-		"duration":   8,
-		"resolution": "4k",
-	}
-	body, _ := json.Marshal(payload)
-
-	req, _ := http.NewRequest("POST", "https://apis.fotohub.app/v1/ai/generate/video", bytes.NewBuffer(body))
-	req.Header.Set("Authorization", "Bearer fh_live_your_api_key")
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		panic(err)
-	}
-	defer resp.Body.Close()
-
-	var submitResult JobResponse
-	json.NewDecoder(resp.Body).Decode(&submitResult)
-	// The charge is on the submit response, not the poll.
-	fmt.Printf("Job submitted: %s — charged $%v\n", submitResult.JobID, submitResult.CostUSD)
-
-	// Step 2: Poll with goroutine using time.NewTicker
-	done := make(chan JobResponse)
-	go func() {
-		ticker := time.NewTicker(3 * time.Second)
-		defer ticker.Stop()
-
-		for range ticker.C {
-			pollReq, _ := http.NewRequest("GET",
-				fmt.Sprintf("https://apis.fotohub.app/v1/ai/generate/video/%s", submitResult.JobID), nil)
-			pollReq.Header.Set("Authorization", "Bearer fh_live_your_api_key")
-
-			pollResp, err := http.DefaultClient.Do(pollReq)
-			if err != nil {
-				continue
-			}
-
-			var job JobResponse
-			json.NewDecoder(pollResp.Body).Decode(&job)
-			pollResp.Body.Close()
-
-			if job.Status == "completed" || job.Status == "failed" {
-				done <- job
-				return
-			}
-			fmt.Printf("Processing... %d%%\n", job.Progress)
-		}
-	}()
-
-	// Wait for result
-	finalJob := <-done
-	if finalJob.Status == "completed" {
-		fmt.Printf("Video ready: %s\n", finalJob.VideoURL)
-	} else {
-		fmt.Printf("Generation failed: %s (refunded: %v)\n", finalJob.Error, finalJob.Refunded)
-	}
-}
-```
-
-```bash [cURL]
-# Step 1: Submit generation request
-curl -X POST "https://apis.fotohub.app/v1/ai/generate/video" \
-  -H "Authorization: Bearer fh_live_your_api_key" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "prompt": "Cinematic aerial shot of a mountain range at sunrise, volumetric fog in valleys, golden light on peaks, drone flyover",
-    "model": "veo-3.1-generate-001",
-    "duration": 8,
-    "resolution": "4k"
-  }'
-
-# Response: {"job_id": "vj_abc123def456", "status": "processing", "cost_usd": 1.6, ...}
-
-# Step 2: Poll for completion (repeat every 3 seconds)
-curl -X GET "https://apis.fotohub.app/v1/ai/generate/video/vj_abc123def456" \
-  -H "Authorization: Bearer fh_live_your_api_key"
-
-# Response when completed:
-# {
-#   "job_id": "vj_abc123def456",
-#   "status": "completed",
-#   "progress": 100,
-#   "video_url": "https://s1.fotohub.app/storage/v1/object/public/generations/videos/vj_abc123def456.mp4",
-#   "duration": 8
-# }
-#
-# The money is on the SUBMIT response, not here. Seedance jobs are the exception:
-# their poll also carries cost_usd, because a `duration: -1` edit can be settled
-# down to the delivered length once the source clip has been decoded.
 ```
 
 :::
 
 ### Job Status Values
 
-| Status | Description |
-|--------|-------------|
-| `processing` | Video is being generated. Poll again in 3 seconds. |
-| `completed` | Video is ready. The `video_url` field contains the download link. |
-| `failed` | Generation failed. The `error` field contains the reason. |
+| Status | Meaning |
+|--------|---------|
+| `queued`, `processing` | Still working. Keep polling. |
+| `completed` | `video_url` is set. |
+| `failed` | `error` is set; see `refunded`. |
 
 ## Webhook Notifications
 
-Instead of polling, you can receive real-time notifications when video generation completes. Configure a webhook endpoint in your [account settings](https://fotohub.app/settings/api) or pass `webhook_url` in the request body.
-
 ### Webhook Setup
 
-::: code-group
-
-```python [Python]
-import requests
-
-# Submit video with webhook URL
-response = requests.post(
-    "https://apis.fotohub.app/v1/ai/generate/video",
-    headers={
-        "Authorization": "Bearer fh_live_your_api_key",
-        "Content-Type": "application/json"
-    },
-    json={
-        "prompt": "A futuristic city skyline at night, neon reflections on wet streets",
-        "model": "veo-3.1-generate-001",
-        "duration": 10,
-        "webhook_url": "https://your-server.com/webhooks/fotohub"
-    }
-)
-
-result = response.json()
-print(f"Job submitted: {result['job_id']}")
-print("You will receive a POST to your webhook when ready")
-```
-
-```typescript [TypeScript]
-// Submit video with webhook URL
-const response = await fetch(
-  "https://apis.fotohub.app/v1/ai/generate/video",
-  {
-    method: "POST",
-    headers: {
-      "Authorization": "Bearer fh_live_your_api_key",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      prompt: "A futuristic city skyline at night, neon reflections on wet streets",
-      model: "veo-3.1-generate-001",
-      duration: 10,
-      webhook_url: "https://your-server.com/webhooks/fotohub",
-    }),
-  }
-);
-
-const result = await response.json();
-console.log(`Job submitted: ${result.job_id}`);
-console.log("You will receive a POST to your webhook when ready");
-```
-
-```go [Go]
-payload := map[string]interface{}{
-	"prompt":      "A futuristic city skyline at night, neon reflections on wet streets",
-	"model":       "veo-3.1-generate-001",
-	"duration":    10,
-	"webhook_url": "https://your-server.com/webhooks/fotohub",
-}
-body, _ := json.Marshal(payload)
-
-req, _ := http.NewRequest("POST", "https://apis.fotohub.app/v1/ai/generate/video", bytes.NewBuffer(body))
-req.Header.Set("Authorization", "Bearer fh_live_your_api_key")
-req.Header.Set("Content-Type", "application/json")
-
-resp, _ := http.DefaultClient.Do(req)
-defer resp.Body.Close()
-
-var result map[string]interface{}
-json.NewDecoder(resp.Body).Decode(&result)
-fmt.Printf("Job submitted: %s\n", result["job_id"])
-fmt.Println("You will receive a POST to your webhook when ready")
-```
-
-```bash [cURL]
-curl -X POST "https://apis.fotohub.app/v1/ai/generate/video" \
-  -H "Authorization: Bearer fh_live_your_api_key" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "prompt": "A futuristic city skyline at night, neon reflections on wet streets",
-    "model": "veo-3.1-generate-001",
-    "duration": 10,
-    "webhook_url": "https://your-server.com/webhooks/fotohub"
-  }'
-```
-
-:::
+For **Seedance** jobs only, pass `callback_url` (alias `webhook_url`) in the request. When the job ends, FOTOhub POSTs the job record to it; a non-2xx answer is retried (3 attempts, 1 and 2 seconds apart). Producer models refuse `callback_url` with a `400`, and `grok-imagine-video-1.5` ignores it: poll those.
 
 ### Webhook Payload
 
-When the video is ready (or fails), FOTOhub sends a `POST` request to your
-`webhook_url`. The body is the job record itself — there is **no** `event` /
-`timestamp` envelope and **no** `billing` block:
+The body is the job itself, without an event envelope:
 
 ```json
 {
-  "job_id": "vj_abc123def456",
+  "job_id": "8f1c2d3e-4b5a-6c7d-8e9f-0a1b2c3d4e5f",
   "status": "completed",
   "progress": 100,
-  "model": "veo-3.1-generate-001",
-  "video_url": "https://s1.fotohub.app/storage/v1/object/public/generations/videos/vj_abc123def456.mp4",
-  "duration": 10,
-  "completed_at": "2026-07-23T14:30:00Z"
+  "model": "seedance-2-0-mini",
+  "video_url": "https://s1.fotohub.app/storage/v1/object/sign/...",
+  "duration": 5,
+  "completed_at": "2026-12-27T14:30:00Z"
 }
 ```
 
-On failure the same shape arrives with `"status": "failed"` and an `error`
-string instead of `video_url`.
+A failed job carries `"status": "failed"`, `error` and `refunded`.
 
-::: warning Branch on `status`, not on an event name
-There is no `event` key to switch on. `video.ready` and `video.progress` are
-**not** real events — `POST /v1/console/webhooks` rejects both with
-`400 Invalid events`. See [Webhook Events](#webhook-events) for the events you
-can actually subscribe to.
-
-Billing figures are not delivered by the callback either. Read them from the
-generation response at submit time, or from `GET /v1/tiers/usage`.
-:::
-
-::: tip Only `https` callbacks to public hosts
-The worker refuses any non-`https` callback URL, and any URL resolving to a
-private IP range, so `http://localhost:...` will never be called. Use a tunnel
-(ngrok, Cloudflare Tunnel) when testing locally.
+::: warning This callback is not signed
+It has no signature header. Treat it as a hint: take the `job_id` and confirm with `GET /v1/ai/generate/video/{job_id}` before acting. Only public `https` URLs are called.
 :::
 
 ### Handling Webhooks
 
-::: code-group
-
-```python [Python]
-from flask import Flask, request, jsonify
-import hmac
-import hashlib
+```python
+import os
+import requests
+from flask import Flask, request
 
 app = Flask(__name__)
-WEBHOOK_SECRET = "whsec_your_webhook_secret"
 
-@app.route("/webhooks/fotohub", methods=["POST"])
-def handle_webhook():
-    # Verify signature
-    signature = request.headers.get("X-FotoHub-Signature")
-    payload = request.get_data()
-    expected = hmac.new(
-        WEBHOOK_SECRET.encode(), payload, hashlib.sha256
-    ).hexdigest()
-
-    if not hmac.compare_digest(signature, expected):
-        return jsonify({"error": "Invalid signature"}), 401
-
-    # The body IS the job record -- no event/data envelope.
-    job = request.json
+@app.post("/webhooks/fotohub")
+def handle():
+    job_id = request.json["job_id"]
+    job = requests.get(
+        f"https://apis.fotohub.app/v1/ai/generate/video/{job_id}",
+        headers={"Authorization": f"Bearer {os.environ['FOTOHUB_API_KEY']}"},
+    ).json()
     if job["status"] == "completed":
-        print(f"Video ready: {job['video_url']}")
-        # Process the completed video (download, store, notify user...)
-    elif job["status"] == "failed":
-        print(f"Video failed: {job.get('error')}")
-
-    return jsonify({"received": True}), 200
+        print(job["video_url"])
+    return {"received": True}
 ```
-
-```typescript [TypeScript]
-import { createHmac, timingSafeEqual } from "crypto";
-import express from "express";
-
-const app = express();
-const WEBHOOK_SECRET = "whsec_your_webhook_secret";
-
-app.post("/webhooks/fotohub", express.raw({ type: "application/json" }), (req, res) => {
-  // Verify signature
-  const signature = req.headers["x-fotohub-signature"] as string;
-  const expected = createHmac("sha256", WEBHOOK_SECRET)
-    .update(req.body)
-    .digest("hex");
-
-  if (!timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) {
-    return res.status(401).json({ error: "Invalid signature" });
-  }
-
-  // The body IS the job record -- no event/data envelope.
-  const { status, video_url, error } = JSON.parse(req.body.toString());
-  if (status === "completed") {
-    console.log(`Video ready: ${video_url}`);
-    // Process the completed video...
-  } else if (status === "failed") {
-    console.error(`Video failed: ${error}`);
-  }
-
-  res.json({ received: true });
-});
-
-app.listen(3000);
-```
-
-```go [Go]
-package main
-
-import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
-	"fmt"
-	"io"
-	"net/http"
-)
-
-const webhookSecret = "whsec_your_webhook_secret"
-
-// The callback body IS the job record -- no event/data envelope.
-type WebhookJob struct {
-	JobID       string  `json:"job_id"`
-	Status      string  `json:"status"`
-	Progress    int     `json:"progress"`
-	Model       string  `json:"model"`
-	VideoURL    string  `json:"video_url"`
-	Duration    float64 `json:"duration"`
-	CompletedAt string  `json:"completed_at"`
-	Error       string  `json:"error"`
-}
-
-func webhookHandler(w http.ResponseWriter, r *http.Request) {
-	body, _ := io.ReadAll(r.Body)
-
-	// Verify signature
-	signature := r.Header.Get("X-FotoHub-Signature")
-	mac := hmac.New(sha256.New, []byte(webhookSecret))
-	mac.Write(body)
-	expected := hex.EncodeToString(mac.Sum(nil))
-
-	if !hmac.Equal([]byte(signature), []byte(expected)) {
-		http.Error(w, "Invalid signature", http.StatusUnauthorized)
-		return
-	}
-
-	var job WebhookJob
-	json.Unmarshal(body, &job)
-
-	switch job.Status {
-	case "completed":
-		fmt.Printf("Video ready: %s\n", job.VideoURL)
-		// Process the completed video...
-	case "failed":
-		fmt.Printf("Video failed: %s\n", job.Error)
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	w.Write([]byte(`{"received": true}`))
-}
-
-func main() {
-	http.HandleFunc("/webhooks/fotohub", webhookHandler)
-	http.ListenAndServe(":3000", nil)
-}
-```
-
-```bash [cURL]
-# Test your webhook endpoint locally with a sample payload:
-curl -X POST "http://localhost:3000/webhooks/fotohub" \
-  -H "Content-Type: application/json" \
-  -H "X-FotoHub-Signature: your_computed_signature" \
-  -d '{
-    "job_id": "vj_abc123def456",
-    "status": "completed",
-    "progress": 100,
-    "model": "veo-3.1-generate-001",
-    "video_url": "https://s1.fotohub.app/storage/v1/object/public/generations/videos/vj_abc123def456.mp4",
-    "duration": 10,
-    "completed_at": "2026-07-23T14:30:00Z"
-  }'
-```
-
-:::
 
 ### Webhook Events
 
-These are the events accepted by `POST /v1/console/webhooks`. Any other value —
-including `video.ready` and `video.progress`, which older revisions of this page
-documented — is rejected with `400 Invalid events`.
-
-These are the ones that matter for video:
-
-| Event | Description |
-|-------|-------------|
-| `generation.started` | A job was accepted and handed to the provider. |
-| `generation.completed` | A generation finished successfully, video included. |
-| `generation.failed` | A generation failed. |
-| `generation.refunded` | A failed job's charge was returned to your wallet. Carries `cost_usd` and `job_id`, so it reconciles against the `billing.charged` that preceded it. |
-| `billing.charged` | A wallet charge was settled. |
-| `billing.refunded` | A wallet charge was reversed. |
-| `billing.insufficient_funds` | A request was refused for lack of funds. Carries `required_usd` and `balance_usd`, so you learn your wallet stopped a request without parsing the 402 of the request that was refused. |
-
-Subscribe to `generation.refunded` alongside `billing.charged` if you keep your
-own ledger — the debit and its reversal are separate events, and taking only the
-first leaves your books over-counting spend on every failed job.
-
-There is no progress event for video. Poll `GET /v1/ai/generate/video/{job_id}`
-for intermediate progress.
-
-`GET /v1/console/webhooks/events` lists the full set of subscribable events,
-which also covers image batches, background editing, vision, video editing and
-compute jobs. Every listed event is actually delivered; names nothing emits
-(such as `key.used`) are refused with `400`.
-
-::: warning Webhook Security
-- Always verify the `X-FotoHub-Signature` header using HMAC-SHA256 with your webhook secret
-- The secret is returned **once**, in the `201` response to `POST /v1/console/webhooks`. It is deliberately absent from every later read, including `PATCH`, so store it when you create the webhook — if you lose it, delete the webhook and create a new one
-- Respond with a 2xx or the delivery is retried, up to 3 attempts total
-- Retries back off exponentially and quickly: roughly 0.5s, then 1s, then 2s. This is not a queue that will keep trying for hours — an endpoint that is down for a minute misses the event, so treat webhooks as a fast path and reconcile against `GET /v1/tiers/usage` for anything you must not lose
-:::
+Account webhooks (`POST /v1/console/webhooks`) are a separate, signed channel with an `{event, timestamp, data}` body; see [Webhooks](/api/webhooks). `generation.failed`, `generation.refunded`, `billing.charged` and `billing.refunded` are useful for video bookkeeping. Do not wait for `generation.completed` to learn that a queued video is ready: poll the job.
 
 ## Error Responses
 
 | Status | Code | Description |
 |:------:|------|-------------|
-| `400` | `bad_request` | Invalid parameters. `duration` must be a positive number — it is then snapped to what the model renders, so you never need to guess its accepted set. `model` must be a known ID (the message lists them all) and `aspect_ratio` a supported format. |
+| `400` | `bad_request` | Invalid parameters. A `duration` or `resolution` outside what the model renders is a `400` for producer models. `model` must be a known ID and `aspect_ratio` a supported format. A switched-off model answers `400` with `model_not_available` and alternatives. |
 | `401` | `unauthorized` | Missing or invalid API key. Ensure your `Authorization` header contains a valid `Bearer fh_live_...` token. |
 | `402` | `insufficient_funds` | Your wallet cannot cover this render. The body carries `required_usd`, `balance_usd` and `shortfall_usd`, so you can size the top-up exactly. Nothing was charged — no provider was called. |
 | `402` | `spend_limit_reached` | The wallet has the money but your own monthly cap does not allow the spend. Raise or clear the cap in the console; `spent_usd` and `limit_usd` are in the body. Distinct from `insufficient_funds` because topping up will not fix it. |
 | `400` | `url_blocked` | `image_url` is not a public `https` URL (port 443, no credentials, public host). `detail.field` names it; nothing was charged. See [URL refused](/api/errors#url-refused-400). |
 | `424` | — | The provider failed after the request was accepted. The charge is reversed and `detail` (a string) ends with `Your wallet was not charged for this request.`; if the reversal could not be made, the text says so instead. When `detail` contains `PRICING_NOT_CONFIGURED`, the model has no video price configured on our side: use another model or retry later. |
 | `429` | `rate_limit_exceeded` | Submitting video is limited to **5 requests per minute**; polling a job you already paid for has its own 60/min budget, so a normal poll loop cannot exhaust the submit allowance. `Retry-After` tells you when to retry. |
-| `501` | — | The model ID is real and priced but not yet routed on the public API. |
 | `503` | `PRICING_NOT_CONFIGURED` | MCP (OAuth) connections only: the model has no video price configured on our side. Refused before any charge; sent as `detail.code`. With an API key the same condition is the refunded `424` above. Use another model or retry later. |
-| `504` | `gateway_timeout` | The generation exceeded the synchronous wait. Long durations and 4K normally return a `job_id` for polling instead of blocking, so this is rare — retry with a shorter duration or lower resolution. |
 
 ### Error Response Example
 
@@ -1740,15 +835,15 @@ you never have to parse the sentence:
   "detail": {
     "error": "insufficient_funds",
     "code": "insufficient_funds",
-    "message": "Insufficient funds: this request costs $0.800000 but your balance is $0.120000. Top up your wallet with at least $0.680000 to continue. The FOTOhub API is prepaid: no credits or subscription plan can pay for API usage.",
-    "required_usd": 0.8,
+    "message": "Insufficient funds: this request costs $0.950000 but your balance is $0.120000. Top up your wallet with at least $0.830000 to continue. The FOTOhub API is prepaid: no credits or subscription plan can pay for API usage.",
+    "required_usd": 0.95,
     "balance_usd": 0.12,
-    "shortfall_usd": 0.68,
+    "shortfall_usd": 0.83,
     "currency": "USD",
     "charged": false,
     "charged_usd": 0,
     "topup_url": "https://fotohub.app/console/wallet",
-    "operation": "generate_video:veo-3.1-generate-001"
+    "operation": "generate_video:kling-4.0"
   }
 }
 ```
@@ -1772,47 +867,18 @@ higher submit throughput.
 ## Tips and Best Practices
 
 ::: tip Prompt Engineering for Video
-For best results, include these elements in your prompt:
-- **Subject** - What appears in the video (person, animal, landscape)
-- **Action** - What is happening (running, flying, dissolving)
-- **Style** - Visual aesthetic (cinematic, anime, documentary)
-- **Camera** - Movement and framing (dolly zoom, aerial pan, close-up)
-- **Lighting** - Time of day and mood (golden hour, neon-lit, overcast)
+Name the subject, the action, the visual style, the camera movement and the lighting.
 :::
 
 ::: tip Image-to-Video Best Practices
-When using `image_url` for image-to-video generation:
-- Use high-resolution source images (at least 1024x1024)
-- Ensure the image is publicly accessible or hosted on FOTOhub storage
-- Keep the prompt consistent with what is visible in the source image
-- Kling and Hailuo models tend to produce the most natural animations from still images
+Use a sharp source image on a public HTTPS URL and keep the prompt consistent with what is visible in it.
 :::
 
 ::: warning Video is the most expensive thing you can call
-Nothing else in the API moves this much money per request. The upper end, at each
-model's own maximum duration:
-
-| Worst case | Cost |
-|-----------|-----:|
-| `sora-2-pro`, 25s at 1080p ($0.70/s) | $17.50 |
-| `seedance-2-0-pro`, 15s at 4K | $11.70 |
-| `seedance-2-5`, 30s at 720p | $6.94 |
-| `veo-3.1-generate-001`, 8s (its longest) | $1.60 |
-
-No video model renders 60 seconds — the longest anything reaches is Seedance 2.5
-at 30s, then `sora-2-pro` at 25s and Grok at 15s. Everything in the Veo, Kling,
-Hailuo and Wan families tops out at 8 or 10 seconds.
-
-Read `cost_usd` and `billing.balance_usd` off every response and keep your own
-running total: a loop that submits without checking the balance discovers the
-wallet is empty as a 402, not as a warning. Draft on `wan2.2-t2v-plus` ($0.02/s)
-or Seedance at 480p, then re-render only the shot you keep on the model you
-actually want.
+A 30-second `seedance-2-5` clip at 720p costs $6.94, and a 30-second `kling-4.0` clip at 1080p about $8.49. Draft short and at low resolution (`seedance-2-0-mini` at 480p, `hailuo-h3-lite`), then re-render only the shot you keep. Check `billing.balance_usd` in loops.
 :::
 
-::: info Output Format
-All generated videos are delivered in MP4 format (H.264 codec) with AAC audio track (silent). Videos are stored for 30 days and accessible via the returned `video_url`. Download and save videos to your own storage for permanent retention.
-:::
+Download finished videos to your own storage, or use [bucket delivery](/guides/bucket-delivery); signed URLs expire.
 
 ---
 
@@ -1823,6 +889,6 @@ Looking for more video capabilities? See these related endpoints:
 | API | Description | Link |
 |-----|-------------|------|
 | **Video Editing** | Transcode, merge, stabilize, upscale, effects, watermarks, AI Director | [Video Editing →](/api/video-editing) |
-| **Shorts & Clips** | Auto-generate short-form content from long videos (WhisperX + YOLOv8 + LLM scoring) | [Shorts & Clips →](/api/shorts-clips) |
+| **Shorts & Clips** | Auto-generate short-form content from long videos  | [Shorts & Clips →](/api/shorts-clips) |
 | **Story Studio** | Multi-scene AI story generation with characters, storyboards, and narration | [Story Studio →](/api/story-studio) |
-| **Lip-Sync** | Sync lips to audio using MuseTalk, LatentSync, or FaceFusion | [Lip-Sync →](/api/lip-sync) |
+| **Lip-Sync** | Sync lips to audio | [Lip-Sync →](/api/lip-sync) |

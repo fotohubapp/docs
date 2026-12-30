@@ -1,6 +1,6 @@
 # S3 Cloud Storage
 
-FOTOhub provides three tiers of object storage — from simple managed buckets to S3-compatible enterprise buckets stored in the EU.
+FOTOhub provides three tiers of object storage — from simple managed buckets to S3-compatible enterprise buckets.
 
 **Base URL:** `https://apis.fotohub.app`
 
@@ -13,7 +13,7 @@ FOTOhub provides three tiers of object storage — from simple managed buckets t
 | Tier | Prefix | Backend | Best For |
 |------|--------|---------|----------|
 | Simple Buckets | `/v1/buckets` | Supabase Storage | Quick file storage, small projects |
-| S3 Enterprise | `/v1/storage/s3/*` (e.g. `/v1/storage/s3/buckets`) | S3-compatible object storage, EU (Poland), via `s3point.fotohub.app` | Production apps, large-scale storage |
+| S3 Enterprise | `/v1/storage/s3/*` (e.g. `/v1/storage/s3/buckets`) | S3-compatible object storage via `s3point.fotohub.app` | Production apps, large-scale storage |
 | Rental Packages | `/v1/storage` | Managed S3 | Teams, shared workspaces |
 
 ---
@@ -66,11 +66,10 @@ POST /v1/buckets
 Bucket names are sanitized to `[a-zA-Z0-9_-]` and limited to 50 characters.
 :::
 
-::: warning Simple Buckets are EU-only
+::: warning Simple Buckets accept one region value
 `region` is accepted on create, but `"eu"` is the only value FOTOhub-managed
 storage accepts — it defaults to `"eu"` when omitted, and anything else is a
-`400`. These buckets physically live in `eu-central-1`; there is no managed
-option in another region.
+`400`. `region` is a label and does not choose where the data is stored; ask support for the storage location if you need it.
 
 For output that must land somewhere else, do not use `region` — create an
 [output destination](/guides/bucket-delivery) pointing at your own bucket in
@@ -153,7 +152,7 @@ S3-compatible buckets with FOTOhub keys, presigned URLs and multipart upload. Ma
 ### Storage location and S3 compatibility {#s3-compatibility}
 
 Since **20 December 2026** every S3 Enterprise bucket, new or created earlier, is
-stored on FOTOhub-operated object storage in the EU (Poland, zone-redundant). You
+stored on FOTOhub-operated object storage. You
 reach it exactly as before: the S3 endpoint `https://s3point.fotohub.app`, your
 existing `fhk_live_*` keys, the same bucket names, object keys, content types and
 custom metadata. Data is encrypted at rest (AES-256, platform-managed keys).
@@ -173,7 +172,7 @@ v3 work without any change.
 | Versioning | Not available. Only the current version of each object was carried over; earlier versions and delete markers were not. | Keep your own copies (e.g. a dated key prefix) if you need history. |
 | Bucket options at creation | `versioning_enabled`, `mfa_delete_enabled`, `object_lock_enabled`, SSE-KMS encryption, `lifecycle_rules` and `cors_rules` are refused with `409 STORAGE_OPERATION_UNSUPPORTED` (the response lists the refused fields) before the bucket is created. | Create the bucket without them. Default encryption (AES-256) is always on. |
 | Bucket configuration | Bucket policy, CORS, public access block, ownership, versioning, encryption, object lock, tags, access logging, transfer acceleration, request payment, intelligent tiering, lifecycle, website hosting, notifications, access points, replication, CDN, inventory and metrics: reads return the "nothing configured" view (encryption reports `AES256`); every change returns `409 STORAGE_OPERATION_UNSUPPORTED`, through the gateway S3 error `NotImplemented`. | Use [public aliases](#public-custom-domain-aliases-s3point-fotohub-app) to serve files publicly; set `Cache-Control` and `Content-Type` per object. |
-| `region` | A label kept for compatibility. It does not change where data is stored. | Use any value from `GET /v1/storage/s3/regions`; your data stays in the EU. |
+| `region` | A label kept for compatibility. It does not change where data is stored. | Use any value from `GET /v1/storage/s3/regions`. |
 | Presigned URLs | Always on `s3point.fotohub.app`, valid for at most 3600 seconds. Only **Signature Version 4** presigned URLs are accepted; legacy SigV2 links (`?AWSAccessKeyId=…&Signature=…&Expires=…`, e.g. from `s3cmd signurl`) are refused. | Request a new URL instead of a long-lived one. Presign with SigV4: `aws s3 presign`, the presigner of any current S3 SDK (boto3 `generate_presigned_url`, `@aws-sdk/s3-request-presigner`), or the REST endpoints `presign-upload` / `presign-download`. |
 | Multipart copy (`UploadPartCopy`) | Supported, including above 8 MB. The response carries the part checksum (`Checksum<ALG>` element and `x-amz-checksum-<alg>` header) in the upload's checksum algorithm, so SDKs that checksum every part complete a mixed upload/copy multipart without workarounds. CRC32C and CRC64NVME are computed more slowly on copied parts than CRC32 or SHA. | Prefer CRC32 (the SDK default) for large copied parts. |
 | Custom metadata names | Letters, digits and underscores only, starting with a letter or underscore; other names return `400 STORAGE_METADATA_KEY_UNSUPPORTED`. | Use `x-amz-meta-my_key` instead of `x-amz-meta-my-key`. |
@@ -247,7 +246,7 @@ Creates a bucket and a FOTOhub access key pair for `s3point.fotohub.app`. Requir
 |-------|------|----------|---------|-------------|
 | `display_name` | string | Yes | — | Bucket display name (1-100 chars) |
 | `description` | string | No | `null` | Optional description |
-| `region` | string | No | `eu-central-1` | Region label (see [Available Regions](#available-regions)); data is stored in the EU whatever the value |
+| `region` | string | No | `eu-central-1` | Region label (see [Available Regions](#available-regions)); it does not choose where data is stored |
 | `default_storage_class` | string | No | `STANDARD` | Default storage class for objects |
 | `quota_gb` | integer | No | `null` | Storage quota (1 - 1,048,576 GB) |
 | `versioning_enabled` | boolean | No | `false` | Must be `false`; `true` returns 409 `STORAGE_OPERATION_UNSUPPORTED` |
@@ -567,9 +566,9 @@ per-component amounts live in `line_items[]`.
 GET /v1/storage/s3/regions
 ```
 
-Regions open for bucket creation, in the order the console offers them (EU
-first). This is the authoritative list: a region absent from it, or present with
-`"available": false`, will be rejected by `POST /v1/storage/s3/buckets`.
+Regions open for bucket creation, in the order the console offers them (European
+labels first). This is the authoritative list: a region absent from it, or present with
+`"available": false`, will be rejected by `POST /v1/storage/s3/buy`.
 
 **Response:**
 ```json
@@ -597,10 +596,10 @@ first). This is the authoritative list: a region absent from it, or present with
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `region` | string | Region code — pass this as `region` when creating a bucket. It is a label; data is stored in the EU (Poland) |
+| `region` | string | Region code — pass this as `region` when creating a bucket. It is a label and does not choose where data is stored |
 | `available` | boolean | `false` means temporarily closed to new buckets |
 | `continent` | string | `Europe`, `North America`, `Asia Pacific`, `South America` |
-| `gdpr_compliant` | boolean | `true` only for EEA regions (see [Available Regions](#available-regions)) |
+| `gdpr_compliant` | boolean | Flag on the region label (`true` for EEA codes). It says nothing about where data is stored |
 
 ---
 
@@ -2022,43 +2021,38 @@ await fetch(`${API}/buckets/${bucketId}/intelligent-tiering`, {
 
 ::: warning Region is a label
 Since 20 December 2026 the `region` of a bucket is a label kept for
-compatibility with existing integrations and price lists. **Every bucket's data
-is stored in the EU (Poland)**, whichever region code it carries.
+compatibility with existing integrations and price lists. It does not choose
+where the data is stored; ask support for the storage location if you need it.
 :::
 
 16 region codes. `GET /v1/storage/s3/regions` is the
 authoritative list — it returns only regions currently open for new buckets, so
 prefer it over this table if you build a region picker.
 
-| Region | Code | Continent | EEA |
-|--------|------|-----------|-----|
-| Frankfurt | `eu-central-1` | Europe | Yes |
-| Ireland | `eu-west-1` | Europe | Yes |
-| Paris | `eu-west-3` | Europe | Yes |
-| Stockholm | `eu-north-1` | Europe | Yes |
-| London | `eu-west-2` | Europe | No |
-| N. Virginia | `us-east-1` | North America | No |
-| Ohio | `us-east-2` | North America | No |
-| N. California | `us-west-1` | North America | No |
-| Oregon | `us-west-2` | North America | No |
-| Canada (Central) | `ca-central-1` | North America | No |
-| Tokyo | `ap-northeast-1` | Asia Pacific | No |
-| Seoul | `ap-northeast-2` | Asia Pacific | No |
-| Singapore | `ap-southeast-1` | Asia Pacific | No |
-| Sydney | `ap-southeast-2` | Asia Pacific | No |
-| Mumbai | `ap-south-1` | Asia Pacific | No |
-| São Paulo | `sa-east-1` | South America | No |
-
-The **EEA** column is about where personal data legally rests, not where the
-servers are: London is in Europe but the UK is a third country post-Brexit, so
-transfers there rely on an adequacy decision rather than being intra-EEA.
+| Region | Code | Continent |
+|--------|------|-----------|
+| Frankfurt | `eu-central-1` | Europe |
+| Ireland | `eu-west-1` | Europe |
+| Paris | `eu-west-3` | Europe |
+| Stockholm | `eu-north-1` | Europe |
+| London | `eu-west-2` | Europe |
+| N. Virginia | `us-east-1` | North America |
+| Ohio | `us-east-2` | North America |
+| N. California | `us-west-1` | North America |
+| Oregon | `us-west-2` | North America |
+| Canada (Central) | `ca-central-1` | North America |
+| Tokyo | `ap-northeast-1` | Asia Pacific |
+| Seoul | `ap-northeast-2` | Asia Pacific |
+| Singapore | `ap-southeast-1` | Asia Pacific |
+| Sydney | `ap-southeast-2` | Asia Pacific |
+| Mumbai | `ap-south-1` | Asia Pacific |
+| São Paulo | `sa-east-1` | South America |
 
 ::: tip Choosing a region
-Pick the region closest to the application that will **read** the files. Storage,
-request and egress prices are per-region and differ substantially — Frankfurt
-storage is $0.0245/GB against Oregon's $0.023, and São Paulo egress is $0.15/GB
-against Europe's $0.09. Call `POST /v1/storage/s3/estimate` with a candidate
-region for the exact figures before you provision.
+Storage, request and egress prices differ by region label: Frankfurt storage is
+$0.0245/GB against Oregon's $0.023, and São Paulo egress is $0.15/GB against
+Frankfurt's $0.09. Call `POST /v1/storage/s3/estimate` with a candidate region
+for the exact figures before you provision.
 :::
 
 ---

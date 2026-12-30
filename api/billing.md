@@ -40,13 +40,9 @@ Request → Authentication → require_funds() (before calling the provider)
 4. **Response** — every billed response includes a `billing` block with the
    exact USD amount taken and the resulting balance.
 
-::: warning A handful of routes still bill after the provider call
-Six routes historically billed *after* the provider answered rather than
-before (BytePlus images, Dreamina extras, Seedance submit, Grok STT top-up,
-chat completions, Polly/Azure TTS). Chat is billed this way by necessity — the
-price depends on tokens the provider hasn't generated yet — and is still
-gated by a pre-flight balance check so a $0 wallet is refused before any
-tokens are spent. The rest are a known ordering gap, not the intended design.
+::: tip
+Chat is charged after the answer, because the price depends on the tokens generated. It is still
+gated by a balance check before the call.
 :::
 
 ## The `billing` Object
@@ -55,10 +51,10 @@ Every billed response includes a `billing` block:
 
 ```json
 {
-  "cost_usd": 0.0563,
+  "cost_usd": 0.0315,
   "currency": "USD",
   "billing": {
-    "cost_usd": 0.0563,
+    "cost_usd": 0.0315,
     "balance_usd": 34.1237,
     "currency": "USD",
     "method": "wallet",
@@ -76,7 +72,7 @@ If the charge succeeded but the balance could not be read afterwards, the
 response carries `"balance_usd": null` with `"balance_known": false` — the
 balance is **unknown**, not zero, and the operation was still paid. Read it
 again from `GET /v1/billing/balance`. The same applies to
-`POST /v1/billing/estimate`, where `sufficient` is then `null`.
+[`POST /v1/billing/estimate`](#post-v1-billing-estimate), where `sufficient` is then `null`.
 
 On token-billed endpoints (chat), `billing` additionally carries a `legs`
 array breaking the charge into input/output token lines — see
@@ -99,10 +95,10 @@ A refused request returns a single error shape everywhere in the API:
   "detail": {
     "error": "insufficient_funds",
     "code": "insufficient_funds",
-    "message": "Insufficient funds: this request costs $0.0563 but your balance is $0.0000. Top up your wallet with at least $0.0563 to continue. The FOTOhub API is prepaid: no credits or subscription plan can pay for API usage.",
-    "required_usd": 0.0563,
+    "message": "Insufficient funds: this request costs $0.0315 but your balance is $0.0000. Top up your wallet with at least $0.0315 to continue. The FOTOhub API is prepaid: no credits or subscription plan can pay for API usage.",
+    "required_usd": 0.0315,
     "balance_usd": 0.0,
-    "shortfall_usd": 0.0563,
+    "shortfall_usd": 0.0315,
     "currency": "USD",
     "charged": false,
     "charged_usd": 0,
@@ -215,8 +211,7 @@ storage packages.
       "unit": "per image",
       "currency": "USD",
       "models": {
-        "imagen-3-fast": { "name": "Imagen 3 Fast (512px)", "price": 0.0322 },
-        "seedream-5-0-260128": { "name": "SeedDream 5.0 Lite (2K-4K)", "price": 0.0563 }
+        "seedream-5-0-260128": { "name": "SeedDream 5.0 Lite (2K-4K)", "price": 0.0506 }
       }
     }
   },
@@ -228,9 +223,9 @@ storage packages.
 
 ::: warning This is a display catalog, not the biller
 `GET /v1/billing/pricing` is a legacy PLN catalog converted to USD at the live
-NBP mid rate on every call, so its `price` figures can drift slightly from the
-actual charge and move day to day with the exchange rate. It is not what
-`bill_operation` charges against. For the number that will actually be
+NBP mid rate on every call, so its `price` figures differ from the actual
+charge (the Seedream image above costs $0.0315, not $0.0506) and move day to day
+with the exchange rate. It is not what `bill_operation` charges against. For the number that will actually be
 charged — quoted directly in USD, per leg, with a `verified` flag — use
 [`GET /v1/pricing`](/api/models#pricing-notes), which is the source of truth.
 :::
@@ -377,7 +372,7 @@ Paginated wallet ledger — charges, refunds, top-ups.
       "created_at": "2026-08-06T09:14:22Z",
       "type": "deduction",
       "amount_pln": null,
-      "amount_usd": -0.0563,
+      "amount_usd": -0.0315,
       "description": "generate_image (seedream-5-0-260128)",
       "metadata": { "operation": "generate_image" }
     },
@@ -409,9 +404,62 @@ rows than `page_size`.
 
 ### POST /v1/billing/estimate
 
-Price a batch of operations in USD before running them — see
-[SDK: Estimate Cost](/sdk/typescript#estimate-cost) for the full request/response
-shape and worked examples.
+Price up to 100 operations in USD without running them. **Authentication:** API key.
+
+```bash
+curl -s -X POST https://apis.fotohub.app/v1/billing/estimate \
+  -H "Authorization: Bearer $FOTOHUB_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"operations": [
+        {"type": "generate_image", "model": "seedream-5-0-260128", "count": 10},
+        {"type": "generate_video", "model": "seedance-2-0-mini", "duration": 5}
+      ]}'
+```
+
+The answer has `total_usd`, `balance_usd`, `sufficient`, `priced` and a `breakdown` with one entry
+per operation. An operation without a published rate comes back `priced: false` with
+`amount_usd: null` and a `reason`; `total_usd` then covers only the rest.
+
+`sufficient` says whether your wallet covers the batch. It has three values:
+
+| `sufficient` | Meaning |
+|---|---|
+| `true` | Every operation has a price and the balance covers the total (a balance equal to the total is enough) |
+| `false` | The wallet is empty, or the priced operations alone already cost more than it holds |
+| `null` | Not known: the balance could not be read (`balance_known: false`), or an operation has no price (`priced: false`) and the priced ones fit |
+
+`null` is not a yes. Decode the field into a nullable type, and start a batch only when `sufficient` and
+`priced` are both `true`:
+
+```python
+import os
+import requests
+
+est = requests.post(
+    "https://apis.fotohub.app/v1/billing/estimate",
+    headers={"Authorization": f"Bearer {os.environ['FOTOHUB_API_KEY']}"},
+    json={"operations": [{"type": "generate_image", "model": "seedream-5-0-260128", "count": 10}]},
+).json()
+
+if not (est["sufficient"] and est["priced"]):
+    raise SystemExit(f"do not start: {est}")
+print(f"OK to spend ${est['total_usd']}")
+```
+
+```typescript
+const res = await fetch("https://apis.fotohub.app/v1/billing/estimate", {
+  method: "POST",
+  headers: {
+    Authorization: `Bearer ${process.env.FOTOHUB_API_KEY}`,
+    "Content-Type": "application/json",
+  },
+  body: JSON.stringify({
+    operations: [{ type: "generate_image", model: "seedream-5-0-260128", count: 10 }],
+  }),
+});
+const est = await res.json();
+if (!(est.sufficient && est.priced)) throw new Error(`do not start: ${JSON.stringify(est)}`);
+```
 
 ## Hard Spending Limits
 
@@ -422,24 +470,19 @@ credit line above it.
 
 ```bash
 curl -X PUT "https://apis.fotohub.app/v1/billing/overage-limit" \
-  -H "Authorization: Bearer YOUR_SESSION_JWT" \
+  -H "Authorization: Bearer $FOTOHUB_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"hard_limit_usd": 120}'
 
 # Cap a single project instead
 curl -X PUT "https://apis.fotohub.app/v1/billing/overage-limit" \
-  -H "Authorization: Bearer YOUR_SESSION_JWT" \
+  -H "Authorization: Bearer $FOTOHUB_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"project_id": "YOUR_PROJECT_ID", "hard_limit_usd": 120}'
 ```
 
-::: warning This endpoint needs a session JWT, not an API key
-Unlike the rest of the billing endpoints, `PUT /v1/billing/overage-limit`
-authenticates with your dashboard session token. An `fh_live_*` API key
-is rejected with `401` — changing your own spending cap is an
-account-level action, not delegated to API keys. (There is no `fh_test_*`
-prefix — every FOTOhub API key is `fh_live_*`; see [Authentication](/api/authentication).)
-:::
+This endpoint takes a session token or an API key with write access (`write` or `admin`); a
+read-only key is refused with `403`.
 
 A project-level limit takes precedence over the account-level one when the
 request is attributed to that project. Pass `0` or `null` to disable — the
@@ -456,7 +499,7 @@ is kept one release so an SDK still reading `overage.spent_this_month`
 doesn't break.
 :::
 
-## API Plans — retired
+## API Plans — retired {#api-plans}
 
 **Paid API subscription plans were retired on 2026-08-13.**
 `POST /v1/tiers/subscribe` now answers `410` with
@@ -534,31 +577,26 @@ console.log(`Spent this month: $${balance.spend.this_month_usd.toFixed(2)}`);
 
 ### Get Pricing Catalog
 
+`GET /v1/pricing` is public and keyed by model id. Each model has `legs`; image models price the
+`output` leg per piece.
+
 ::: code-group
 
 ```bash [cURL]
-# Public endpoint — no auth required
-curl -X GET "https://apis.fotohub.app/v1/billing/pricing"
+curl -s "https://apis.fotohub.app/v1/pricing"
 ```
 
 ```python [Python]
 import requests
 
-response = requests.get("https://apis.fotohub.app/v1/billing/pricing")
-pricing = response.json()
-
-for model_id, info in pricing["pricing"]["image_generation"]["models"].items():
-    print(f"{model_id}: ${info['price']}")
+prices = requests.get("https://apis.fotohub.app/v1/pricing").json()["models"]
+print(prices["seedream-5-0-260128"]["legs"]["output"]["price_usd"])
 ```
 
 ```typescript [TypeScript]
-const response = await fetch("https://apis.fotohub.app/v1/billing/pricing");
-const pricing = await response.json();
-
-const imageModels = pricing.pricing.image_generation.models;
-for (const [modelId, info] of Object.entries(imageModels)) {
-  console.log(`${modelId}: $${info.price}`);
-}
+const res = await fetch("https://apis.fotohub.app/v1/pricing");
+const { models } = await res.json();
+console.log(models["seedream-5-0-260128"].legs.output.price_usd);
 ```
 
 :::
@@ -706,8 +744,8 @@ Fired whenever a wallet USD charge succeeds.
   "timestamp": "2026-08-06T14:30:00Z",
   "attempt": 1,
   "data": {
-    "operation": "generate_image",
-    "amount_usd": 0.0563,
+    "operation": "generate_image:seedream-5-0-260128",
+    "amount_usd": 0.0315,
     "method": "wallet"
   }
 }
@@ -745,5 +783,5 @@ above instead; `GET /v1/console/webhooks/events` lists every accepted name.
 ::: tip Webhook Configuration
 Configure webhook endpoints in your dashboard under **Settings > Webhooks**.
 All webhook payloads are signed with your webhook secret for verification.
-See the [Webhooks documentation](/api/webhooks) for setup details.
+See [Webhooks](/api/webhooks) for setup details.
 :::

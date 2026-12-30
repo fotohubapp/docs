@@ -6,8 +6,8 @@ Multi-scene narrative video from one prompt. Story Studio writes the story, desi
 `POST /v1/story/generate` runs the whole pipeline and streams progress as Server-Sent Events. The `/v1/story/step/*` endpoints run the same six steps one at a time, so your users can approve a concept, redraw a character or swap a video model before you pay for the expensive part.
 :::
 
-::: warning Scene renders are priced per model, per second — changed 2026-09-02
-Step 4 used to cost one flat $0.535906 no matter what it rendered. It now costs what the clips cost: each scene is charged at its model's own per-second rate, the same rate `/v1/ai/generate/video` bills, and only for the scenes that are actually submitted. A four-scene story ranges from **$0.52** to **$4.66** depending on the model you pick, so `video_model` is now the field that decides your bill. See [What it costs](#what-it-costs).
+::: warning Scene renders are priced per model, per second
+Step 4 charges each submitted scene at its model's own per-second rate, so `video_model` is the field that decides your bill. See [What it costs](#what-it-costs).
 :::
 
 ## Pipeline
@@ -59,10 +59,7 @@ Events.
 
 ### Video models
 
-`seedance-2-0-mini` (default, cheapest), `seedance-2-0-fast`,
-`seedance-2-0-pro`, `seedance-2-5` (up to 30 s), `seedance-1-5`,
-`veo-3-1-fast`, `veo-3-1`, `wan` (Alibaba Wan 2.6) and `happyhorse`
-(Alibaba HappyHorse 1.1).
+`seedance-2-0-mini` (default, cheapest), `seedance-2-0-fast`, `seedance-2-0-pro` and `seedance-2-5` (up to 30 s). `seedance` is an alias of `seedance-2-0-mini`.
 
 ## The step endpoints
 
@@ -93,8 +90,7 @@ feeding each value to `frame_index` silently regenerates the wrong scene.
 
 Scene rendering is charged **per model, per second** — the same rate
 `/v1/ai/generate/video` bills — and only for the scenes actually submitted.
-It is not a flat fee, and the spread is wide: a four-scene story runs from
-about **$0.52** to **$4.66** depending on `video_model`.
+It is not a flat fee.
 
 Price the run before you make it with `GET /v1/pricing`, which is the table the
 biller reads. The other five steps are small next to the clips.

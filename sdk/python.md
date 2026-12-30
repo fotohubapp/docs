@@ -137,15 +137,17 @@ result = client.generate_image(
     seed=42,
 )
 
-for url in result["images"]:  # list of URLs
-    print(url)
+for image in result["images"]:
+    print(image["url"] if isinstance(image, dict) else image)
 print(result["cost_usd"], result["currency"])
 ```
 
 `generate_image(prompt, *, model, width, height, aspect_ratio, num_images, image_size,
 negative_prompt, style, seed, output)`. Prefer `aspect_ratio` over `width` / `height`: the API
 then picks dimensions the model supports. You pay per image the provider actually delivers; if a
-model caps `num_images` lower, the difference is refunded. The result has `images`, `model`,
+model caps `num_images` lower, the difference is refunded. Some models (`nano-banana-*`, `kling-image-*`,
+`midjourney-*`, `vega-image-*`, `hunyuan-image-3.5`) are queued instead: the call returns a `job_id`,
+and you poll `GET /v1/ai/generate/image/{job_id}` until `status` is `completed`, when `images` holds URLs. The result has `images`, `model`,
 `cost_usd`, `currency` and `billing`. The API is a prepaid USD wallet, so there is no
 `credits_used`.
 
@@ -161,21 +163,18 @@ from fotohub import FotoHub
 
 client = FotoHub()
 
-q1 = client.generate_ida_q("Portrait in soft morning light", aspect_ratio="4:3", image_size="1.5K")
-print(q1["images"][0], q1["job_id"])
-
-q2 = client.generate_ida_q2(
+image = client.generate_ida_q2(
     "A jazz night poster, bold typography",
     size_tier="HD",          # "1K" | "HD" | "FULL"
     preset="balanced",       # "fast" | "balanced" | "max"
     aspect_ratio="4:5",
 )
-print(q2["images"][0], q2["cost_usd"])
+print(image["images"][0], image["cost_usd"])
 ```
 
 | Method | Notes |
 |---|---|
-| `generate_ida_q(prompt, *, aspect_ratio, image_size, num_images, seed, poll_interval=3.0, timeout=300.0, output)` | IDA Q 1.0: about 30 s at `1K`, up to about 3.5 min at `2K` |
+| `generate_ida_q(prompt, *, aspect_ratio, image_size, num_images, seed, poll_interval=3.0, timeout=300.0, output)` | Calls the earlier `ida-q-image` model, which is switched off (`503`). Use `generate_ida_q2` |
 | `generate_ida_q2(prompt, *, size_tier, preset, aspect_ratio, num_images, transparent, seed, style, palette, layout, job_id, poll_interval=5.0, timeout=900.0, output)` | IDA Q Image 2. `job_id` is the idempotency key, minted when omitted |
 
 Refusals keep their status class and carry the server code in `exc.code`: `QUEUE_FULL`,
@@ -195,11 +194,12 @@ edited = client.edit_image(
     mode="inpaint",
     mask_url="https://example.com/sofa-mask.png",
 )
-cutout = client.remove_background("https://example.com/shoe.jpg")
-bigger = client.upscale_image("https://example.com/shoe.jpg", scale=4)
 ```
 
-`remove_background()` and `upscale_image()` are shortcuts for `edit_image()`. For generative 4K
+`remove_background()` and `upscale_image()` do not work in 1.14.3: they send an edit mode that the API
+refuses with `400`. Nothing is charged. Use `stability_remove_background()` and `stability_upscale()`
+([base64 tools](#image-tools-base64-in-base64-out)) or call
+[`POST /v1/images/remove-background`](/api/background-removal#remove-background). For generative 4K
 upscaling of images and videos use [`client.upscale_pro`](#upscale-pro).
 
 ### Image analysis and prompt help
@@ -237,56 +237,51 @@ with open("photo.png", "rb") as f:
 for tool in client.stability_tools():  # the catalogue, with prices
     print(tool["id"], tool["price_usd"])
 
-up = client.stability_upscale(image_b64, type="fast")
-nobg = client.stability_remove_background(image_b64)
-wider = client.stability_outpaint(image_b64, left=256, right=256)
-swapped = client.stability_search_replace(image_b64, "red car", "blue bicycle")
-recolored = client.stability_recolor(image_b64, "the jacket", "olive green")
+up = client.stability_upscale(image_b64, type="fast")  # $0.160772, as "creative" and "conservative"
+nobg = client.stability_remove_background(image_b64)  # $0.107181
 ```
 
-Also available: `stability_erase(image_base64, mask_base64)`,
-`stability_inpaint(image_base64, mask_base64, prompt)`,
-`stability_style_transfer(image_base64, reference_base64)` and the generic
+Also available: `stability_erase(image_base64, mask_base64)` ($0.214362) and the generic
 `stability_run(tool_id, image_base64, *, mask, prompt, reference, seed, negative_prompt, output_format="png")`.
+
+::: warning Retired tools
+`stability_inpaint`, `stability_outpaint`, `stability_search_replace`, `stability_recolor` and
+`stability_style_transfer` call tools that are switched off: the API answers `410`, names the replacement and
+charges nothing. Call [`POST /v1/images/instruct-edit`](/api/image-editing#instruction-edit-extend-and-variations)
+instead, and [`POST /v1/images/extend`](/api/image-editing#extend) for `stability_outpaint`.
+:::
 
 ## Video
 
 ### Generate a video
 
-`generate_video()` returns the finished video. Most models render inside the request; the ones
-that queue answer with a `job_id`, and the method polls that job for you until it completes.
+Every current video model is queued: the API answers `202` with a `job_id`, and you poll until the
+job finishes. `generate_seedance()` does the submit and the polling for any of these models, not only
+Seedance, so use it for all video:
 
 ```python
 from fotohub import FotoHub
 
-client = FotoHub(timeout=600.0)  # renders can hold the request open for minutes
+client = FotoHub()
 
-result = client.generate_video(
+result = client.generate_seedance(
     "A drone shot over a tropical beach at sunrise",
-    model="veo-3.1-generate-001",
+    model="veo-3.1-fast",
     duration=8,
+    resolution="720p",
     aspect_ratio="16:9",
+    generate_audio=True,
 )
-print(result["video_url"], result["duration"], result["cost_usd"])
-
-# Image-to-video
-clip = client.generate_video(
-    "Camera slowly zooms in, subtle parallax",
-    image_url="https://example.com/photo.jpg",
-)
-
-# Kling V3: mode picks the output ("standard" 720p, "pro" 1080p); duration 5 or 10 s
-kling = client.generate_video("A fox in the snow", model="kling-v3", mode="pro", duration=5)
+print(result["video_url"], result["duration"])
 ```
 
-`generate_video(prompt, *, model="veo-2", duration=5, aspect_ratio="16:9", image_url,
-resolution="1080p", mode, poll_interval=5.0, timeout=900.0, output)`.
-`duration` is snapped to a length the model renders (Veo 4/6/8 s, Kling 5/10 s) and you pay for
-the snapped value, so read `duration` on the result. A failed video raises `FotoHubError` and is
-refunded automatically; `fotohub.TimeoutError` means polling gave up and the job may still finish.
-Seedance models are not served by this method: use `generate_seedance()`.
+`generate_video()` only waits for jobs whose status is `processing`, so for a queued model it hands
+back the submit response (`job_id`, `status: "queued"`) without a `video_url`. It also defaults to a
+switched-off model, so pass `model` if you call it. `wait_for_video()` is deprecated: it returns the
+dict you pass it unchanged.
 
-`wait_for_video()` is deprecated: it returns the dict you pass it unchanged.
+Lengths and resolutions differ per model (Veo renders 4, 6 or 8 seconds); a value a model does not
+render answers `400` and nothing is charged. See [Video Generation](/api/video-generation).
 
 ### Seedance (long clips, video editing)
 
@@ -321,6 +316,9 @@ same_face = client.generate_seedance(
     duration=10,
 )
 ```
+
+With `reference_videos` on `seedance-2-5` the source is
+[charged as 30 s](/api/video-generation#extend-an-existing-video).
 
 Other arguments: `aspect_ratio`, `image_url`, `last_frame_url`, `reference_images`,
 `reference_audios`, `output_format`, `negative_prompt`, `seed`, `callback_url`, `smart_ratio`,
@@ -447,7 +445,7 @@ See [Music Edits](/api/music-edit) for the response fields.
 
 ## 3D
 
-`generate_3d()` is synchronous: it returns the finished mesh. The image is base64, not a URL.
+With `fh-lite-3d` and `fh-text-3d`, `generate_3d()` returns the finished mesh. The image is base64, not a URL.
 
 ```python
 import base64
@@ -459,7 +457,7 @@ client = FotoHub(timeout=180.0)
 with open("chair.png", "rb") as f:
     image_b64 = base64.b64encode(f.read()).decode()
 
-mesh = client.generate_3d("image-to-3d", "fh-lite-3d", image=image_b64, format="glb")
+mesh = client.generate_3d(mode="image-to-3d", model="fh-lite-3d", image=image_b64, format="glb")
 print(mesh["file_id"], mesh["url"], mesh["cost_usd"])  # url is signed for 2 hours
 
 text_mesh = client.generate_3d("text-to-3d", "fh-text-3d", prompt="A low-poly wooden chair")
@@ -470,8 +468,13 @@ for m in client.list_3d_models():
 ```
 
 `generate_3d(mode, model, *, image, prompt, quality="standard", format="glb", options)`.
-`format` is `glb`, `obj`, `stl` or `usdz`; `quality` does not change the price.
-`wait_for_3d()` is kept for old code only: there is nothing to wait for.
+`format` is `glb`, `obj` or `stl` (`usdz` is refused with `422`). `quality` sets the price of `fh-lite-3d`:
+`draft` and `standard` $0.160772, `high` $0.96463, `ultra` $1.87567.
+
+`hunyuan-3d-3.6`, `hunyuan-3d-3.1` and `fh-fast-3d` are jobs: `generate_3d()` returns a `job_id` and a
+`poll_url`. Poll that URL with your key (`get_3d_status()` reads finished models only); see
+[Hunyuan 3D](/api/3d-generation#hunyuan-3d-3-1) for the options, prices and limits.
+`wait_for_3d()` is kept for old code only.
 
 ## Virtual try-on
 
@@ -532,7 +535,7 @@ client = FotoHub()
 created = client.characters.create("Mia", source="prompt", prompt="Freckled barista, red beanie")
 client.characters.wait_for_job(created["job"]["job_id"])
 gen = client.characters.generate(created["character"]["id"], "Mia pouring latte art",
-                                 model="seedream-5-0-260128", aspect_ratio="4:5")
+                                 model="seedream-5-0-260128", aspect_ratio="3:4")
 image = client.characters.wait_for_job(gen["job"]["job_id"])
 print(image["result"]["image"]["url"])
 
@@ -630,7 +633,7 @@ from fotohub import FotoHub
 
 client = FotoHub()
 
-with client.chat([{"role": "user", "content": "Write a haiku about the sea."}], stream=True) as stream:
+with client.chat([{"role": "user", "content": "Write a short poem about the sea."}], stream=True) as stream:
     for chunk in stream:
         if chunk.delta_content:
             print(chunk.delta_content, end="", flush=True)
@@ -720,8 +723,7 @@ Most methods return finished results. The ones that queue either poll for you or
 
 | Operation | Starts with | Wait with | Defaults (`poll_interval` / `timeout`) |
 |---|---|---|---|
-| Video (queued models) | `generate_video()` | built in | 5.0 / 900.0 |
-| Seedance | `generate_seedance()` | built in | 10.0 / 1800.0 |
+| Video | `generate_seedance()` | built in | 10.0 / 1800.0 |
 | IDA Q 1.0 / Image 2 | `generate_ida_q()` / `generate_ida_q2()` | built in | 3.0 / 300.0 and 5.0 / 900.0 |
 | Try-on | `tryon()` | `wait_for_tryon(job_id)` | 3.0 / 120.0 |
 | Timeline render, capture, auto-edit | `render_video_project()`, ... | `wait_for_video_job(job_id)` | 3.0 / 1800.0 |
@@ -854,13 +856,10 @@ print(balance["wallet"]["balance_usd"], balance["spend"]["this_month_usd"])
 estimate = client.estimate_cost([
     {"type": "generate_image", "model": "seedream-5-0-260128", "count": 10},
 ])
-print(estimate["total_usd"], estimate["sufficient"])
+print(estimate["total_usd"], estimate["sufficient"] and estimate["priced"])
 
 for pkg in client.get_topup_packages():
     print(pkg["slug"], pkg["amount_usd"], pkg["bonus_usd"])
-checkout = client.topup_wallet(40.0)              # any amount; returns a checkout URL
-print(checkout["checkout_url"])
-
 client.set_overage_limit(200.0)                   # hard monthly cap in USD, 0 disables
 ```
 
@@ -869,15 +868,17 @@ client.set_overage_limit(200.0)                   # hard monthly cap in USD, 0 d
 | `get_balance()` | `wallet` (`balance_usd`, `pending_usd`, `total_topped_up_usd`, `currency`), `spend`, `billing_model` |
 | `get_wallet()` / `get_credits()` | Wallet state / the per-operation price breakdown |
 | `get_pricing()` / `get_plans()` / `list_models(category)` | Public price catalogue, plans, models with prices |
-| `estimate_cost(operations)` | `total_usd`, `breakdown`, `sufficient` (can the wallet cover it) |
-| `get_topup_packages()` / `get_topup_package_list()` / `create_topup(package)` | Top-up packages and a checkout for one |
-| `topup_wallet(amount_usd, *, pay_currency)` | Checkout for any amount; `pay_currency="pln"` pays in PLN, the wallet stays in USD |
-| `get_transactions(*, page, page_size, type_filter)` / `get_invoices()` | History |
+| `estimate_cost(operations)` | `total_usd`, `breakdown`, `sufficient` (`True`, `False`, or `None` when [not known](/api/billing#post-v1-billing-estimate)), `priced` |
+| `get_topup_packages()` / `get_topup_package_list()` | The top-up packages |
+| `get_transactions(*, page, page_size, type_filter)` | History |
 | `set_overage_limit(hard_limit_usd, *, project_id)` | Monthly cap |
-| `get_tier_catalog()` / `get_current_tier()` / `compare_tiers()` / `subscribe_tier(tier_slug)` | API tiers |
-| `apply_enterprise(company_name, contact_email, expected_usage, use_case, *, notes)` | Enterprise enquiry |
+| `get_tier_catalog()` / `get_current_tier()` / `compare_tiers()` | API tiers |
 
 Read `amount_usd` on a top-up package, never the number in its slug.
+
+Topping up, subscribing and invoices need a signed-in browser session, so `create_topup()`,
+`topup_wallet()`, `subscribe_tier()`, `apply_enterprise()` and `get_invoices()` answer `401` when
+called with an API key. Do those in the [Console](https://fotohub.app/console/wallet).
 
 ## Pagination
 
@@ -1080,7 +1081,7 @@ All methods below exist on `FotoHub` and, as coroutines, on `AsyncFotoHub`.
 | Area | Methods |
 |---|---|
 | Images | `generate_image`, `generate_ida_q`, `generate_ida_q2`, `edit_image`, `remove_background`, `upscale_image`, `analyze_image`, `enhance_prompt` |
-| Image tools (base64) | `stability_tools`, `stability_run`, `stability_upscale`, `stability_remove_background`, `stability_erase`, `stability_inpaint`, `stability_outpaint`, `stability_search_replace`, `stability_recolor`, `stability_style_transfer` |
+| Image tools (base64) | `stability_tools`, `stability_run`, `stability_upscale`, `stability_remove_background`, `stability_erase`; retired (`410`): `stability_inpaint`, `stability_outpaint`, `stability_search_replace`, `stability_recolor`, `stability_style_transfer` |
 | Video | `generate_video`, `generate_seedance`, `register_video_asset`, `list_video_assets`, `get_video_asset`, `delete_video_asset`, `wait_for_video` (deprecated) |
 | Video timeline | `create_video_project`, `get_video_project`, `list_video_projects`, `delete_video_project`, `apply_video_ops`, `digest_video_project`, `lint_video_project`, `capture_video_project`, `render_video_project`, `auto_edit_video_project`, `apply_video_auto_edit`, `get_video_job`, `wait_for_video_job`, `get_video_ops_catalog`, `detect_video_scenes`, `detect_video_silence`, `detect_video_beats`, `transcribe_video`, `get_video_transcription` |
 | Audio and text | `generate_music`, `generate_sfx`, `generate_speech`, `transcribe`, `translate` |

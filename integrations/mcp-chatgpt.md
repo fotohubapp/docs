@@ -17,7 +17,7 @@ billing behave correctly (see below).
 
 ::: tip Prefer to connect it by URL?
 You can add it as a custom connector instead, pointing at
-`https://apis.fotohub.app/mcp/`. Same server, same 57 tools. The directory app
+`https://apis.fotohub.app/mcp/`. Same server, same tools. The directory app
 is easier and gets you the inline widgets and starter prompts; the manual route
 is there if your workspace restricts directory apps.
 :::
@@ -53,7 +53,7 @@ rather than a wall of text:
 | Widget | Used by |
 |---|---|
 | **Gallery** | `generate_image`, `edit_image`, `inpaint_image`, `style_transfer`, `remove_background`, `replace_background`, `blur_background`, `add_shadow`, `enhance_image`, `denoise_image`, `restore_faces`, `depth_map`, `list_generations` |
-| **Player** | `generate_video`, `image_to_video`, `extend_video`, `generate_story`, `add_subtitles`, `upscale_video`, `transcode_video`, `add_watermark`, `change_video_speed`, `text_to_speech`, `generate_music`, `generate_sfx`, `get_job_status` |
+| **Player** | `generate_video`, `image_to_video`, `generate_story`, `add_subtitles`, `upscale_video`, `transcode_video`, `add_watermark`, `change_video_speed`, `text_to_speech`, `generate_music`, `generate_sfx`, `get_job_status` |
 | **Price table** | `compare_prices` |
 
 The plain-text answer is always sent alongside the widget, so nothing is lost if
@@ -102,31 +102,30 @@ fresh — `save_to_storage` copies it into your own bucket, and
 
 ## Long jobs
 
-Video and 3D are asynchronous: the first call returns a `job_id`, and ChatGPT
-polls `get_job_status` until it is done. A 10-second clip is typically a minute
-or two. You can keep talking while it runs; ask for the status and it will check.
+Video is asynchronous: the first call returns a job id, and ChatGPT checks it with
+`get_job_status` until it is done. A 10-second clip is typically a minute or two.
+You can keep talking while it runs; ask for the status and it will check.
+
+Music, speech and 3D answer in the same call. There is no job to ask about: wait
+for the reply. Other long jobs, such as shorts or UGC ads, are checked with
+[their own tool](/api/mcp#async-operations).
 
 ## Three tools you will not see
 
-The server defines 60 tools and registers 57. These three are switched off
-because the service behind them is not deployed, and a tool that appears and
-then fails is worse than one that is absent:
+These are described in the reference but are not registered in production:
 
-- `generate_shorts`
 - `create_training_job`
 - `get_training_status`
+- `voice_clone`
 
-Two more are registered but **inert** — `voice_clone` and `separate_stems`
-answer with a "not yet available" message rather than doing the work. Both
-capabilities exist in the FOTOhub web app; neither has a public endpoint behind
-it yet.
+Voice cloning is available in the FOTOhub web app.
 
 ## If something goes wrong
 
 | Symptom | Cause |
 |---|---|
 | "Insufficient funds" | Credits and wallet are both empty. Top up at [fotohub.app/console](https://fotohub.app/console). |
-| A tool is missing | It is one of the three gated tools above. |
+| A tool is missing | It is one of the three tools above. |
 | A result link 404s | The signed URL expired. Re-generate, or use `get_download_link` if it was saved. |
 | Sign-in loops | Sign out of the app in **Settings → Apps & Connectors** and reconnect. |
 

@@ -162,7 +162,7 @@ In Windsurf, open **Settings → Windsurf Settings → Cascade → MCP Servers**
 
 ## The FOTOhub Tool Catalog
 
-**57 tools are active** (`GET /mcp/health` is authoritative). Two of those are registered but currently inert (`voice_clone`, `separate_stems` — they answer with a fixed "not yet available via MCP" message and call no backend). Three more are defined but not registered in production because their backing engine is not deployed (`generate_shorts`, `create_training_job`, `get_training_status`). Full per-tool parameters: [MCP API Reference](/api/mcp).
+These are the core tools; `tools/list` shows everything your connection can use. Three tools are not registered in production (`create_training_job`, `get_training_status`, `voice_clone`). Full per-tool parameters, and which tool checks which job: [MCP API Reference](/api/mcp#async-operations).
 
 ### Image Tools (8)
 `generate_image` · `edit_image` · `upscale_image` · `remove_background` · `enhance_prompt` · `analyze_image` · `style_transfer` · `inpaint_image`
@@ -170,11 +170,11 @@ In Windsurf, open **Settings → Windsurf Settings → Cascade → MCP Servers**
 ### Editing Tools (11)
 `replace_background` · `blur_background` · `add_shadow` · `enhance_image` · `denoise_image` · `restore_faces` · `depth_map` · `upscale_video` · `transcode_video` · `add_watermark` · `change_video_speed`
 
-### Video Tools (6 active, 1 gated)
-`generate_video` · `image_to_video` · `extend_video` · `generate_story` · `get_job_status` · `add_subtitles` — plus `generate_shorts` ⚠️ (not registered in production)
+### Video Tools (7)
+`generate_video` · `image_to_video` · `generate_story` · `generate_shorts` · `get_shorts_job` · `get_job_status` · `add_subtitles`
 
-### Audio Tools (4 working, 2 inert)
-`text_to_speech` · `generate_music` · `generate_sfx` · `transcribe_audio` — plus `voice_clone` ⚠️ and `separate_stems` ⚠️ (registered but inert, see above)
+### Audio Tools (7)
+`text_to_speech` · `generate_music` · `generate_sfx` · `transcribe_audio` · `separate_stems` · `master_audio` · `get_audio_job`
 
 ### 3D Tools (4)
 `generate_3d_from_text` · `generate_3d_from_image` · `list_3d_models` · `get_3d_result`
@@ -193,9 +193,6 @@ In Windsurf, open **Settings → Windsurf Settings → Cascade → MCP Servers**
 
 ### Utility Tools (6)
 `check_balance` · `list_models` · `list_generations` · `get_usage_summary` · `get_transactions` · `search_photos`
-
-### Training Tools (0 active, 2 gated)
-`create_training_job` ⚠️ and `get_training_status` ⚠️ are defined but not registered in production (their backing training-engine is not deployed).
 
 ---
 
@@ -238,7 +235,7 @@ Full argument lists: [MCP API Reference](/api/mcp).
 
 Two credential types work, and they bill differently:
 
-- A raw `fh_live_*` API key (from [fotohub.app/settings/api](https://fotohub.app/settings/api)) spends only the account's prepaid **USD wallet**.
+- A raw `fh_live_*` API key (from [fotohub.app/console](https://fotohub.app/console)) spends only the account's prepaid **USD wallet**.
 - A key minted through **OAuth 2.1** (dynamic client registration at `https://apis.fotohub.app/mcp/oauth/register`) spends the account's **subscription credits first**, then falls back to the USD wallet.
 
 There is no separate sandbox/test key prefix — `fh_live_*` is the only kind issued. Full OAuth endpoint details: [MCP API Reference](/api/mcp#authentication).

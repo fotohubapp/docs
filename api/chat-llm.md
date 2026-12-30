@@ -39,7 +39,7 @@ A request with any other model ID, for example `claude-*` or `nova-*`, returns `
 ```json
 {
   "error": {
-    "message": "Model 'gpt-5.6-terra' is no longer available. Available chat models: gpt-5.6-sol, gpt-5.6-terra, gpt-5.6-luna, gpt-5.4, gpt-5.4-mini.",
+    "message": "Model 'MODEL_ID' is no longer available. Available chat models: gpt-6.2-sol, gpt-6.1-terra, gpt-6-luna, gpt-5.6-sol, gpt-5.6-terra, gpt-5.6-luna, gpt-5.4, gpt-5.4-mini.",
     "type": "invalid_request_error",
     "param": "model",
     "code": "model_not_available"
@@ -317,7 +317,7 @@ import json
 
 url = "https://apis.fotohub.app/v1/ai/agent/stream"
 headers = {
-    "Authorization": "Bearer fh_live_your_api_key",
+    "Authorization": "Bearer YOUR_API_KEY",
     "Content-Type": "application/json"
 }
 payload = {
@@ -346,8 +346,7 @@ for line in response.iter_lines():
         print(f"\n[tool] {frame['name']}({frame['input']})")
     elif frame["type"] == "done":
         print(f"\nstop_reason={frame['stop_reason']} "
-              f"cost=${frame['billing']['cost_usd']} "
-              f"usd={frame['billing']['cost_usd']}")
+              f"cost=${frame['billing']['cost_usd']}")
     elif frame["type"] == "error":
         raise RuntimeError(frame["message"])
 ```
@@ -356,7 +355,7 @@ for line in response.iter_lines():
 const response = await fetch("https://apis.fotohub.app/v1/ai/agent/stream", {
   method: "POST",
   headers: {
-    "Authorization": "Bearer fh_live_your_api_key",
+    "Authorization": "Bearer YOUR_API_KEY",
     "Content-Type": "application/json",
   },
   body: JSON.stringify({
@@ -420,7 +419,7 @@ func main() {
 	body, _ := json.Marshal(payload)
 
 	req, _ := http.NewRequest("POST", "https://apis.fotohub.app/v1/ai/agent/stream", bytes.NewReader(body))
-	req.Header.Set("Authorization", "Bearer fh_live_your_api_key")
+	req.Header.Set("Authorization", "Bearer YOUR_API_KEY")
 	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := http.DefaultClient.Do(req)
@@ -467,7 +466,7 @@ func main() {
 
 ```bash [cURL]
 curl -X POST "https://apis.fotohub.app/v1/ai/agent/stream" \
-  -H "Authorization: Bearer fh_live_your_api_key" \
+  -H "Authorization: Bearer YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -N \
   -d '{
@@ -488,7 +487,7 @@ Tokens are the fundamental unit of text processing for LLMs. A token is approxim
 
 ### Token-Based USD Wallet Billing
 
-- Per-token pricing in USD (input and output rated separately at 1:1 provider cost)
+- Per-token pricing in USD, input and output rated separately
 - Billed directly from your prepaid USD wallet balance
 - Billed **after** the completion, from the token counts the model reports, because they are not knowable before the call
 - A pre-flight check validates that your wallet has available funds before dispatching to the provider
@@ -508,893 +507,179 @@ A typical conversational exchange (100-word prompt, 200-word response) uses appr
 ::: code-group
 
 ```python [Python]
-import requests
+from fotohub import FotoHub
 
-url = "https://apis.fotohub.app/v1/ai/chat/completions"
-headers = {
-    "Authorization": "Bearer fh_live_your_api_key",
-    "Content-Type": "application/json"
-}
-
-response = requests.post(url, json={
-    "model": "gpt-5.6-luna",
-    "messages": [
-        {"role": "user", "content": "What is the capital of France?"}
-    ],
-    "temperature": 0.3,
-    "max_tokens": 256
-}, headers=headers)
-
-data = response.json()
-print(data["choices"][0]["message"]["content"])
-print(f"Tokens used: {data['usage']['total_tokens']}")
-print(f"Cost (USD): {data['cost_usd']}")
+client = FotoHub(api_key="YOUR_API_KEY")
+reply = client.chat(
+    [{"role": "user", "content": "Explain REST APIs in 3 sentences."}],
+    model="gpt-5.6-terra",
+)
+print(reply["choices"][0]["message"]["content"])
+print(reply["cost_usd"])
 ```
 
 ```typescript [TypeScript]
-const response = await fetch("https://apis.fotohub.app/v1/ai/chat/completions", {
-  method: "POST",
-  headers: {
-    "Authorization": "Bearer fh_live_your_api_key",
-    "Content-Type": "application/json",
-  },
-  body: JSON.stringify({
-    model: "gpt-5.6-luna",
-    messages: [
-      { role: "user", content: "What is the capital of France?" }
-    ],
-    temperature: 0.3,
-    max_tokens: 256,
-  }),
+import { FotoHub } from "fotohub";
+
+const client = new FotoHub({ apiKey: "YOUR_API_KEY" });
+const reply = await client.chat({
+  model: "gpt-5.6-terra",
+  messages: [{ role: "user", content: "Explain REST APIs in 3 sentences." }],
 });
-
-const data = await response.json();
-console.log(data.choices[0].message.content);
-console.log(`Tokens used: ${data.usage.total_tokens}`);
-console.log(`Cost (USD): ${data.cost_usd}`);
-```
-
-```go [Go]
-package main
-
-import (
-	"bytes"
-	"encoding/json"
-	"fmt"
-	"io"
-	"net/http"
-)
-
-func main() {
-	payload := map[string]interface{}{
-		"model":       "gpt-5.6-luna",
-		"messages":    []map[string]string{{"role": "user", "content": "What is the capital of France?"}},
-		"temperature": 0.3,
-		"max_tokens":  256,
-	}
-	body, _ := json.Marshal(payload)
-
-	req, _ := http.NewRequest("POST", "https://apis.fotohub.app/v1/ai/chat/completions", bytes.NewReader(body))
-	req.Header.Set("Authorization", "Bearer fh_live_your_api_key")
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		panic(err)
-	}
-	defer resp.Body.Close()
-
-	respBody, _ := io.ReadAll(resp.Body)
-	var data map[string]interface{}
-	json.Unmarshal(respBody, &data)
-
-	choices := data["choices"].([]interface{})
-	message := choices[0].(map[string]interface{})["message"].(map[string]interface{})
-	fmt.Println(message["content"])
-
-	usage := data["usage"].(map[string]interface{})
-	fmt.Printf("Tokens used: %.0f\n", usage["total_tokens"])
-	if b, ok := data["billing"].(map[string]interface{}); ok {
-		fmt.Printf("Cost: $%.6f\n", b["cost_usd"])
-	}
-}
+console.log(reply.choices[0].message.content);
 ```
 
 ```bash [cURL]
-curl -X POST "https://apis.fotohub.app/v1/ai/chat/completions" \
-  -H "Authorization: Bearer fh_live_your_api_key" \
+curl -X POST https://apis.fotohub.app/v1/ai/chat/completions \
+  -H "Authorization: Bearer $FOTOHUB_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{
-    "model": "gpt-5.6-luna",
-    "messages": [
-      {"role": "user", "content": "What is the capital of France?"}
-    ],
-    "temperature": 0.3,
-    "max_tokens": 256
-  }'
+  -d '{"model": "gpt-5.6-terra", "messages": [{"role": "user", "content": "Explain REST APIs in 3 sentences."}]}'
 ```
 
 :::
+
+Streaming with the Python SDK:
+
+```python
+from fotohub import FotoHub
+
+client = FotoHub(api_key="YOUR_API_KEY")
+for chunk in client.chat([{"role": "user", "content": "Hi"}], model="gpt-5.6-terra", stream=True):
+    if chunk.delta_content:
+        print(chunk.delta_content, end="", flush=True)
+```
+
+The TypeScript SDK 1.10.0 does not stream chat; use the OpenAI SDK (below) or `fetch`.
 
 ### Multi-Turn Conversation
 
-Build multi-turn conversations by including the full message history in each request. The model uses previous messages as context to maintain coherent dialogue.
+The API keeps no conversation state. Send the whole history each time.
 
-::: code-group
+```python
+from fotohub import FotoHub
 
-```python [Python]
-import requests
+client = FotoHub(api_key="YOUR_API_KEY")
+history = [{"role": "system", "content": "You are a concise assistant."}]
 
-url = "https://apis.fotohub.app/v1/ai/chat/completions"
-headers = {
-    "Authorization": "Bearer fh_live_your_api_key",
-    "Content-Type": "application/json"
-}
-
-# Build conversation history
-messages = [
-    {"role": "system", "content": "You are a helpful coding assistant. Be concise."},
-    {"role": "user", "content": "How do I read a file in Python?"},
-    {"role": "assistant", "content": "Use open() with a context manager:\n\nwith open('file.txt', 'r') as f:\n    content = f.read()"},
-    {"role": "user", "content": "What about reading it line by line?"}
-]
-
-response = requests.post(url, json={
-    "model": "gpt-5.6-terra",
-    "messages": messages,
-    "temperature": 0.5,
-    "max_tokens": 512
-}, headers=headers)
-
-data = response.json()
-print(data["choices"][0]["message"]["content"])
-
-# Append assistant response for next turn
-messages.append(data["choices"][0]["message"])
-
-# Continue the conversation
-messages.append({"role": "user", "content": "Now show me how to write to a file"})
-response = requests.post(url, json={
-    "model": "gpt-5.6-terra",
-    "messages": messages,
-    "temperature": 0.5,
-    "max_tokens": 512
-}, headers=headers)
-
-data = response.json()
-print(data["choices"][0]["message"]["content"])
+for question in ["What is a webhook?", "And how do I verify one?"]:
+    history.append({"role": "user", "content": question})
+    reply = client.chat(history, model="gpt-5.6-terra")
+    answer = reply["choices"][0]["message"]["content"]
+    history.append({"role": "assistant", "content": answer})
+    print(answer)
 ```
-
-```typescript [TypeScript]
-interface Message {
-  role: "system" | "user" | "assistant";
-  content: string;
-}
-
-const url = "https://apis.fotohub.app/v1/ai/chat/completions";
-const headers = {
-  "Authorization": "Bearer fh_live_your_api_key",
-  "Content-Type": "application/json",
-};
-
-const messages: Message[] = [
-  { role: "system", content: "You are a helpful coding assistant. Be concise." },
-  { role: "user", content: "How do I read a file in Python?" },
-  { role: "assistant", content: "Use open() with a context manager:\n\nwith open('file.txt', 'r') as f:\n    content = f.read()" },
-  { role: "user", content: "What about reading it line by line?" },
-];
-
-let response = await fetch(url, {
-  method: "POST",
-  headers,
-  body: JSON.stringify({
-    model: "gpt-5.6-terra",
-    messages,
-    temperature: 0.5,
-    max_tokens: 512,
-  }),
-});
-
-let data = await response.json();
-console.log(data.choices[0].message.content);
-
-// Append for next turn
-messages.push(data.choices[0].message);
-messages.push({ role: "user", content: "Now show me how to write to a file" });
-
-response = await fetch(url, {
-  method: "POST",
-  headers,
-  body: JSON.stringify({
-    model: "gpt-5.6-terra",
-    messages,
-    temperature: 0.5,
-    max_tokens: 512,
-  }),
-});
-
-data = await response.json();
-console.log(data.choices[0].message.content);
-```
-
-```go [Go]
-package main
-
-import (
-	"bytes"
-	"encoding/json"
-	"fmt"
-	"io"
-	"net/http"
-)
-
-type Message struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
-}
-
-type ChatRequest struct {
-	Model       string    `json:"model"`
-	Messages    []Message `json:"messages"`
-	Temperature float64   `json:"temperature"`
-	MaxTokens   int       `json:"max_tokens"`
-}
-
-func chat(messages []Message) (string, error) {
-	payload := ChatRequest{
-		Model:       "gpt-5.6-terra",
-		Messages:    messages,
-		Temperature: 0.5,
-		MaxTokens:   512,
-	}
-	body, _ := json.Marshal(payload)
-
-	req, _ := http.NewRequest("POST", "https://apis.fotohub.app/v1/ai/chat/completions", bytes.NewReader(body))
-	req.Header.Set("Authorization", "Bearer fh_live_your_api_key")
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-
-	respBody, _ := io.ReadAll(resp.Body)
-	var data map[string]interface{}
-	json.Unmarshal(respBody, &data)
-
-	choices := data["choices"].([]interface{})
-	message := choices[0].(map[string]interface{})["message"].(map[string]interface{})
-	return message["content"].(string), nil
-}
-
-func main() {
-	messages := []Message{
-		{Role: "system", Content: "You are a helpful coding assistant. Be concise."},
-		{Role: "user", Content: "How do I read a file in Python?"},
-		{Role: "assistant", Content: "Use open() with a context manager:\n\nwith open('file.txt', 'r') as f:\n    content = f.read()"},
-		{Role: "user", Content: "What about reading it line by line?"},
-	}
-
-	reply, _ := chat(messages)
-	fmt.Println(reply)
-
-	// Continue conversation
-	messages = append(messages, Message{Role: "assistant", Content: reply})
-	messages = append(messages, Message{Role: "user", Content: "Now show me how to write to a file"})
-
-	reply, _ = chat(messages)
-	fmt.Println(reply)
-}
-```
-
-```bash [cURL]
-curl -X POST "https://apis.fotohub.app/v1/ai/chat/completions" \
-  -H "Authorization: Bearer fh_live_your_api_key" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "model": "gpt-5.6-terra",
-    "messages": [
-      {"role": "system", "content": "You are a helpful coding assistant."},
-      {"role": "user", "content": "How do I read a file in Python?"},
-      {"role": "assistant", "content": "Use open() with a context manager."},
-      {"role": "user", "content": "What about reading it line by line?"}
-    ],
-    "temperature": 0.5,
-    "max_tokens": 512
-  }'
-```
-
-:::
 
 ### Token-based chat with a system prompt
 
-Use the premium endpoint for token-based billing with precise cost control. The `system` parameter is passed separately from messages.
+```python
+from fotohub import FotoHub
 
-::: code-group
-
-```python [Python]
-import requests
-
-url = "https://apis.fotohub.app/v1/ai/chat/claude"
-headers = {
-    "Authorization": "Bearer fh_live_your_api_key",
-    "Content-Type": "application/json"
-}
-
-response = requests.post(url, json={
-    "model": "gpt-5.6-terra",
-    "system": """You are a senior software architect. Provide detailed,
-production-ready advice. Include code examples when relevant.
-Consider scalability, maintainability, and security in all recommendations.""",
-    "messages": [
-        {"role": "user", "content": "Design a rate limiting system for a REST API that handles 10K req/s"}
-    ],
-    "temperature": 0.4,
-    "max_tokens": 4096
-}, headers=headers)
-
-data = response.json()
-content = data["choices"][0]["message"]["content"]
-billing = data["billing"]
-
-print(content)
-print(f"\n--- Billing ---")
-print(f"Method: {billing['method']}")
-print(f"Input tokens: {billing['cost_breakdown']['input_tokens']}")
-print(f"Output tokens: {billing['cost_breakdown']['output_tokens']}")
-print(f"Token cost: {billing['cost_breakdown']['cost_usd']} USD")
-print(f"Wallet charge: {billing['cost_usd']} USD")
-```
-
-```typescript [TypeScript]
-const response = await fetch("https://apis.fotohub.app/v1/ai/chat/claude", {
-  method: "POST",
-  headers: {
-    "Authorization": "Bearer fh_live_your_api_key",
-    "Content-Type": "application/json",
-  },
-  body: JSON.stringify({
-    model: "gpt-5.6-terra",
-    system: `You are a senior software architect. Provide detailed,
-production-ready advice. Include code examples when relevant.
-Consider scalability, maintainability, and security.`,
-    messages: [
-      { role: "user", content: "Design a rate limiting system for a REST API that handles 10K req/s" }
-    ],
-    temperature: 0.4,
-    max_tokens: 4096,
-  }),
-});
-
-const data = await response.json();
-const content = data.choices[0].message.content;
-const billing = data.billing;
-
-console.log(content);
-console.log("\n--- Billing ---");
-console.log(`Method: ${billing.method}`);
-console.log(`Input tokens: ${billing.cost_breakdown.input_tokens}`);
-console.log(`Output tokens: ${billing.cost_breakdown.output_tokens}`);
-console.log(`Token cost: ${billing.cost_breakdown.cost_usd} USD`);
-console.log(`Wallet charge: ${billing.cost_usd} USD`);
-```
-
-```go [Go]
-package main
-
-import (
-	"bytes"
-	"encoding/json"
-	"fmt"
-	"io"
-	"net/http"
+client = FotoHub(api_key="YOUR_API_KEY")
+data = client.chat_claude(
+    [{"role": "user", "content": "Design a rate limiter for a REST API."}],
+    model="gpt-5.6-terra",
+    system="You are a senior software architect.",
+    max_tokens=2048,
 )
-
-func main() {
-	payload := map[string]interface{}{
-		"model":  "gpt-5.6-terra",
-		"system": "You are a senior software architect. Provide detailed, production-ready advice. Include code examples when relevant. Consider scalability, maintainability, and security.",
-		"messages": []map[string]string{
-			{"role": "user", "content": "Design a rate limiting system for a REST API that handles 10K req/s"},
-		},
-		"temperature": 0.4,
-		"max_tokens":  4096,
-	}
-	body, _ := json.Marshal(payload)
-
-	req, _ := http.NewRequest("POST", "https://apis.fotohub.app/v1/ai/chat/claude", bytes.NewReader(body))
-	req.Header.Set("Authorization", "Bearer fh_live_your_api_key")
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		panic(err)
-	}
-	defer resp.Body.Close()
-
-	respBody, _ := io.ReadAll(resp.Body)
-	var data map[string]interface{}
-	json.Unmarshal(respBody, &data)
-
-	choices := data["choices"].([]interface{})
-	message := choices[0].(map[string]interface{})["message"].(map[string]interface{})
-	fmt.Println(message["content"])
-
-	billing := data["billing"].(map[string]interface{})
-	fmt.Println("\n--- Billing ---")
-	fmt.Printf("Method: %s\n", billing["method"])
-
-	breakdown := billing["cost_breakdown"].(map[string]interface{})
-	fmt.Printf("Input tokens: %.0f\n", breakdown["input_tokens"])
-	fmt.Printf("Output tokens: %.0f\n", breakdown["output_tokens"])
-	fmt.Printf("Token cost: %v USD\n", breakdown["cost_usd"])
-	fmt.Printf("Wallet charge: %v USD\n", billing["cost_usd"])
-}
+print(data["choices"][0]["message"]["content"])
+for leg in data["billing"]["legs"]:
+    print(leg["leg"], leg["quantity"], leg["amount_usd"])
 ```
 
-```bash [cURL]
-curl -X POST "https://apis.fotohub.app/v1/ai/chat/claude" \
-  -H "Authorization: Bearer fh_live_your_api_key" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "model": "gpt-5.6-terra",
-    "system": "You are a senior software architect. Provide production-ready advice.",
-    "messages": [
-      {"role": "user", "content": "Design a rate limiting system for a REST API"}
-    ],
-    "temperature": 0.4,
-    "max_tokens": 4096
-  }'
-```
-
-:::
+The method is named `chat_claude` (`chatClaude` in TypeScript) for backward compatibility; it serves the GPT [chat models](#chat-models) listed above.
 
 ### Vision -- Analyzing Images
 
-Send images to vision-capable models by passing a content array with both text and image URL objects. Supported on the GPT-5.6 and GPT-5.4 chat models.
+Pass `content` as an array with a `text` part and an `image_url` part.
 
-::: code-group
-
-```python [Python]
-import requests
-
-url = "https://apis.fotohub.app/v1/ai/chat/completions"
-headers = {
-    "Authorization": "Bearer fh_live_your_api_key",
-    "Content-Type": "application/json"
-}
-
-response = requests.post(url, json={
-    "model": "gpt-5.4",
-    "messages": [
-        {
-            "role": "user",
-            "content": [
-                {"type": "text", "text": "Describe this image in detail. What objects are visible?"},
-                {
-                    "type": "image_url",
-                    "image_url": {
-                        "url": "https://example.com/photo.jpg"
-                    }
-                }
-            ]
-        }
-    ],
-    "max_tokens": 1024
-}, headers=headers)
-
-data = response.json()
-print(data["choices"][0]["message"]["content"])
-print(f"Cost (USD): {data['cost_usd']}")
-```
-
-```typescript [TypeScript]
-const response = await fetch("https://apis.fotohub.app/v1/ai/chat/completions", {
-  method: "POST",
-  headers: {
-    "Authorization": "Bearer fh_live_your_api_key",
-    "Content-Type": "application/json",
-  },
-  body: JSON.stringify({
-    model: "gpt-5.4",
-    messages: [
-      {
-        role: "user",
-        content: [
-          { type: "text", text: "Describe this image in detail. What objects are visible?" },
-          {
-            type: "image_url",
-            image_url: {
-              url: "https://example.com/photo.jpg",
-            },
-          },
-        ],
-      },
-    ],
-    max_tokens: 1024,
-  }),
-});
-
-const data = await response.json();
-console.log(data.choices[0].message.content);
-console.log(`Cost (USD): ${data.cost_usd}`);
-```
-
-```go [Go]
-package main
-
-import (
-	"bytes"
-	"encoding/json"
-	"fmt"
-	"io"
-	"net/http"
-)
-
-func main() {
-	payload := map[string]interface{}{
-		"model": "gpt-5.4",
-		"messages": []map[string]interface{}{
-			{
-				"role": "user",
-				"content": []map[string]interface{}{
-					{"type": "text", "text": "Describe this image in detail. What objects are visible?"},
-					{
-						"type": "image_url",
-						"image_url": map[string]string{
-							"url": "https://example.com/photo.jpg",
-						},
-					},
-				},
-			},
-		},
-		"max_tokens": 1024,
-	}
-	body, _ := json.Marshal(payload)
-
-	req, _ := http.NewRequest("POST", "https://apis.fotohub.app/v1/ai/chat/completions", bytes.NewReader(body))
-	req.Header.Set("Authorization", "Bearer fh_live_your_api_key")
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		panic(err)
-	}
-	defer resp.Body.Close()
-
-	respBody, _ := io.ReadAll(resp.Body)
-	var data map[string]interface{}
-	json.Unmarshal(respBody, &data)
-
-	choices := data["choices"].([]interface{})
-	message := choices[0].(map[string]interface{})["message"].(map[string]interface{})
-	fmt.Println(message["content"])
-	fmt.Printf("Cost (USD): %.6f\n", data["cost_usd"])
-}
-```
-
-```bash [cURL]
-curl -X POST "https://apis.fotohub.app/v1/ai/chat/completions" \
-  -H "Authorization: Bearer fh_live_your_api_key" \
+```bash
+curl -X POST https://apis.fotohub.app/v1/ai/chat/completions \
+  -H "Authorization: Bearer $FOTOHUB_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "gpt-5.4",
-    "messages": [
-      {
-        "role": "user",
-        "content": [
-          {"type": "text", "text": "Describe this image in detail. What objects are visible?"},
-          {"type": "image_url", "image_url": {"url": "https://example.com/photo.jpg"}}
-        ]
-      }
-    ],
-    "max_tokens": 1024
+    "model": "gpt-5.6-terra",
+    "messages": [{"role": "user", "content": [
+      {"type": "text", "text": "What objects are visible?"},
+      {"type": "image_url", "image_url": {"url": "https://example.com/photo.jpg"}}
+    ]}],
+    "stream": true
   }'
 ```
-
-:::
-
-::: tip Vision-Capable Models
-Image input is accepted on the chat models. The examples above use `gpt-5.6-terra`.
-:::
-
-### Budget-friendly with GPT-5.6 Luna
-
-::: code-group
-
-```python [Python]
-import requests
-
-url = "https://apis.fotohub.app/v1/ai/chat/claude"
-headers = {
-    "Authorization": "Bearer fh_live_your_api_key",
-    "Content-Type": "application/json"
-}
-
-# GPT-5.6 Luna: cheapest option for simple tasks
-# With margin: $0.0525 per 1M input tokens, $0.21 per 1M output tokens
-response = requests.post(url, json={
-    "model": "gpt-5.6-luna",
-    "messages": [
-        {"role": "user", "content": "Classify this review as positive/negative: 'Great product, fast shipping!'"}
-    ],
-    "temperature": 0.1,  # Low temp for classification
-    "max_tokens": 10
-}, headers=headers)
-
-data = response.json()
-print(data["choices"][0]["message"]["content"])  # "positive"
-print(f"Cost: {data['billing']['cost_breakdown']['cost_usd']} USD")  # ~$0.000002
-```
-
-```typescript [TypeScript]
-// GPT-5.6 Luna: $0.20 per 1M input tokens, $1.20 per 1M output
-const response = await fetch("https://apis.fotohub.app/v1/ai/chat/claude", {
-  method: "POST",
-  headers: {
-    "Authorization": "Bearer fh_live_your_api_key",
-    "Content-Type": "application/json",
-  },
-  body: JSON.stringify({
-    model: "gpt-5.6-luna",
-    messages: [
-      { role: "user", content: "Classify this review as positive/negative: 'Great product, fast shipping!'" }
-    ],
-    temperature: 0.1,
-    max_tokens: 10,
-  }),
-});
-
-const data = await response.json();
-console.log(data.choices[0].message.content); // "positive"
-console.log(`Cost: ${data.billing.cost_breakdown.cost_usd} USD`);
-```
-
-```go [Go]
-package main
-
-import (
-	"bytes"
-	"encoding/json"
-	"fmt"
-	"io"
-	"net/http"
-)
-
-func main() {
-	// GPT-5.6 Luna: for classification, extraction, simple tasks
-	payload := map[string]interface{}{
-		"model": "gpt-5.6-luna",
-		"messages": []map[string]string{
-			{"role": "user", "content": "Classify this review as positive/negative: 'Great product, fast shipping!'"},
-		},
-		"temperature": 0.1,
-		"max_tokens":  10,
-	}
-	body, _ := json.Marshal(payload)
-
-	req, _ := http.NewRequest("POST", "https://apis.fotohub.app/v1/ai/chat/claude", bytes.NewReader(body))
-	req.Header.Set("Authorization", "Bearer fh_live_your_api_key")
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		panic(err)
-	}
-	defer resp.Body.Close()
-
-	respBody, _ := io.ReadAll(resp.Body)
-	var data map[string]interface{}
-	json.Unmarshal(respBody, &data)
-
-	choices := data["choices"].([]interface{})
-	message := choices[0].(map[string]interface{})["message"].(map[string]interface{})
-	fmt.Println(message["content"]) // "positive"
-
-	billing := data["billing"].(map[string]interface{})
-	breakdown := billing["cost_breakdown"].(map[string]interface{})
-	fmt.Printf("Cost: %v USD\n", breakdown["cost_usd"])
-}
-```
-
-```bash [cURL]
-curl -X POST "https://apis.fotohub.app/v1/ai/chat/claude" \
-  -H "Authorization: Bearer fh_live_your_api_key" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "model": "gpt-5.6-luna",
-    "messages": [
-      {"role": "user", "content": "Classify: positive or negative? Great product!"}
-    ],
-    "temperature": 0.1,
-    "max_tokens": 10
-  }'
-```
-
-:::
 
 ---
 
 ## OpenAI SDK Compatibility {#openai-sdk-compatibility}
 
-The `/v1/ai/chat/completions` endpoint is a drop-in replacement for the OpenAI API. Use the official OpenAI SDK with your FOTOhub API key and base URL -- no code changes required beyond configuration.
+Point an official OpenAI SDK at `https://apis.fotohub.app/v1/ai`.
 
 ::: code-group
 
 ```python [Python]
 from openai import OpenAI
 
-# Point the OpenAI client at FOTOhub
-client = OpenAI(
-    api_key="fh_live_your_api_key",
-    base_url="https://apis.fotohub.app/v1/ai"
-)
-
-# Use exactly like the OpenAI API
+client = OpenAI(api_key="YOUR_API_KEY", base_url="https://apis.fotohub.app/v1/ai")
 response = client.chat.completions.create(
-    model="gpt-5.6-luna",          # Any FOTOhub model ID
-    messages=[
-        {"role": "system", "content": "You are a helpful assistant."},
-        {"role": "user", "content": "Explain REST APIs in 3 sentences."}
-    ],
-    temperature=0.7,
+    model="gpt-5.6-terra",
+    messages=[{"role": "user", "content": "Explain REST APIs in 3 sentences."}],
     max_tokens=256,
-    stream=False
 )
-
 print(response.choices[0].message.content)
-print(f"Model: {response.model}")
-print(f"Tokens: {response.usage.total_tokens}")
 ```
 
 ```typescript [TypeScript]
 import OpenAI from "openai";
 
-// Point the OpenAI client at FOTOhub
-const client = new OpenAI({
-  apiKey: "fh_live_your_api_key",
-  baseURL: "https://apis.fotohub.app/v1/ai",
+const client = new OpenAI({ apiKey: "YOUR_API_KEY", baseURL: "https://apis.fotohub.app/v1/ai" });
+const stream = await client.chat.completions.create({
+  model: "gpt-5.6-terra",
+  messages: [{ role: "user", content: "Explain REST APIs in 3 sentences." }],
+  stream: true,
 });
-
-// Use exactly like the OpenAI API
-const response = await client.chat.completions.create({
-  model: "gpt-5.6-luna",          // Any FOTOhub model ID
-  messages: [
-    { role: "system", content: "You are a helpful assistant." },
-    { role: "user", content: "Explain REST APIs in 3 sentences." },
-  ],
-  temperature: 0.7,
-  max_tokens: 256,
-  stream: false,
-});
-
-console.log(response.choices[0].message.content);
-console.log(`Model: ${response.model}`);
-console.log(`Tokens: ${response.usage?.total_tokens}`);
-```
-
-```go [Go]
-package main
-
-import (
-	"bytes"
-	"encoding/json"
-	"fmt"
-	"io"
-	"net/http"
-)
-
-// FOTOhub is OpenAI-compatible — use any HTTP client with the same payload format.
-// For Go, use github.com/sashabaranov/go-openai or plain HTTP:
-func main() {
-	payload := map[string]interface{}{
-		"model": "gpt-5.6-luna",
-		"messages": []map[string]string{
-			{"role": "system", "content": "You are a helpful assistant."},
-			{"role": "user", "content": "Explain REST APIs in 3 sentences."},
-		},
-		"temperature": 0.7,
-		"max_tokens":  256,
-	}
-	body, _ := json.Marshal(payload)
-
-	// Same endpoint as OpenAI — just change the base URL
-	req, _ := http.NewRequest("POST", "https://apis.fotohub.app/v1/ai/chat/completions", bytes.NewReader(body))
-	req.Header.Set("Authorization", "Bearer fh_live_your_api_key")
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, _ := http.DefaultClient.Do(req)
-	defer resp.Body.Close()
-
-	respBody, _ := io.ReadAll(resp.Body)
-	var data map[string]interface{}
-	json.Unmarshal(respBody, &data)
-
-	choices := data["choices"].([]interface{})
-	message := choices[0].(map[string]interface{})["message"].(map[string]interface{})
-	fmt.Println(message["content"])
+for await (const chunk of stream) {
+  process.stdout.write(chunk.choices[0]?.delta?.content ?? "");
 }
 ```
 
-```bash [cURL]
-# Same format as OpenAI — just change the URL and API key
-curl -X POST "https://apis.fotohub.app/v1/ai/chat/completions" \
-  -H "Authorization: Bearer fh_live_your_api_key" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "model": "gpt-5.6-luna",
-    "messages": [
-      {"role": "system", "content": "You are a helpful assistant."},
-      {"role": "user", "content": "Explain REST APIs in 3 sentences."}
-    ],
-    "temperature": 0.7,
-    "max_tokens": 256
-  }'
-```
-
 :::
 
-::: info Migration from OpenAI
-To migrate existing OpenAI integrations to FOTOhub:
-1. Change `base_url` / `baseURL` to `https://apis.fotohub.app/v1/ai`
-2. Replace your OpenAI API key with your FOTOhub key (`fh_live_...`)
-3. Optionally change the `model` parameter to a FOTOhub model ID (`gpt-4o` still works: it is served and billed as `gpt-5.4`)
-
-Standard OpenAI request bodies work as they are, including `stream` and `tools`. Model IDs outside the
-[chat models](#chat-models) list return `400` with `model_not_available`, so replace any `claude-*`, `nova-*` or other provider IDs.
-:::
+Sampling parameters such as `temperature` are accepted but not applied: the GPT models run at their default. Model IDs outside the [chat models](#chat-models) list return `400`, so replace `claude-*`, `nova-*` or other provider IDs.
 
 ---
 
 ## Error Responses
 
+Errors use the HTTP status. Most carry a `detail` field (a string or an object); a retired model ID returns the OpenAI-style `error` object shown under [Chat models](#chat-models).
+
 ### 400 -- Invalid Request
 
 ```json
-{
-  "error": {
-    "type": "invalid_request",
-    "message": "messages array is required and must contain at least one message",
-    "code": "missing_messages"
-  }
-}
+{ "detail": "messages are required" }
 ```
 
 ### 402 -- Insufficient Funds
 
+The API is prepaid from your USD wallet. Nothing is charged for a refused request.
+
 ```json
 {
-  "error": {
-    "type": "billing_error",
-    "message": "Insufficient credits. Required: 2, available: 0",
+  "detail": {
+    "error": "insufficient_funds",
     "code": "insufficient_funds",
-    "credits_required": 2,
-    "credits_available": 0
+    "message": "Insufficient funds: this request costs $0.01 but your balance is $0.00. ...",
+    "required_usd": 0.01,
+    "balance_usd": 0,
+    "shortfall_usd": 0.01,
+    "currency": "USD"
   }
 }
 ```
 
 ### 429 -- Rate Limited
 
-```json
-{
-  "error": {
-    "type": "rate_limit",
-    "message": "Rate limit exceeded. Please retry after 2 seconds.",
-    "code": "rate_limited",
-    "retry_after": 2
-  }
-}
-```
+Wait and retry with backoff. See [Rate Limits](/api/rate-limits).
 
 ---
 
 ## Rate Limits
 
-::: danger Rate Limits by Tier
-- **Free tier:** 10 requests/minute, 100 requests/day
-- **Pro tier:** 60 requests/minute, 5,000 requests/day
-- **Enterprise:** Custom limits -- contact support
-- Streaming requests count as 1 request regardless of duration
-:::
+Request limits are described on the [Rate Limits](/api/rate-limits) page. A streaming request counts as one request.

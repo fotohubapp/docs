@@ -30,7 +30,8 @@ result = client.generate_image(
     model="seedream-5-0-260128",  # Better quality, lower cost
     aspect_ratio="1:1"
 )
-url = result["images"][0]
+image = result["images"][0]
+url = image if isinstance(image, str) else image["url"]
 ```
 
 :::
@@ -59,10 +60,10 @@ client = FotoHub(api_key="fh_live_...")
 # Same message format. chat() returns a plain dict -- index it.
 response = client.chat(
     messages=[{"role": "user", "content": "Hello!"}],
-    model="gpt-5.6-luna",  # or "gpt-5.6-terra", "gpt-5.6-sol", "gpt-5.4", "gpt-5.4-mini"
+    model="gpt-5.6-luna",  # other ids: see Chat & LLM Models
 )
 print(response["choices"][0]["message"]["content"])
-print(response["credits_used"])
+print(response["cost_usd"])
 ```
 
 :::
@@ -70,7 +71,7 @@ print(response["credits_used"])
 ::: tip Streaming and tools carry over
 `/v1/ai/chat/completions` supports `stream=True` (OpenAI `chat.completion.chunk` events, a final usage chunk, then `[DONE]`) and `tools` / `tool_choice`, so an OpenAI-style `for chunk in stream:` loop works unchanged.
 
-The model list is narrower than the OpenAI catalogue: `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-5.4` and `gpt-5.4-mini`. An ID outside that list returns `400` with `model_not_available`, except `gpt-4o`, which is redirected: it is served and billed as `gpt-5.4`. See the [Streaming Guide](/guides/streaming).
+The model list is narrower than the OpenAI catalogue: `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-5.4` and `gpt-5.4-mini`. An ID outside that list returns `400` with `model_not_available`, except `gpt-4o`, which is redirected: it is served and billed as `gpt-5.4`. See the [Streaming Guide](/guides/streaming).
 :::
 
 ## From Stability AI
@@ -92,7 +93,7 @@ response = requests.post(
 from fotohub import FotoHub
 client = FotoHub(api_key="fh_live_...")
 
-# Stability tools available natively + 20+ other image models
+# Any FOTOhub image model
 result = client.generate_image(
     prompt="A lighthouse at dusk",
     model="seedream-5-0-260128"  # or "flux-2-pro"
@@ -104,8 +105,15 @@ result = client.generate_image(
 ### Background Removal
 
 ```python
-# Stability API → FOTOhub (same underlying model, lower price)
-result = client.stability_remove_background(image_base64)
+import httpx
+
+result = httpx.post(
+    "https://apis.fotohub.app/v1/images/remove-background",
+    headers={"Authorization": "Bearer fh_live_..."},
+    json={"image_url": "https://example.com/product.jpg"},
+    timeout=120,
+).json()
+print(result["output_url"])
 ```
 
 ## From Replicate
@@ -129,7 +137,7 @@ result = client.generate_image(
     prompt="A cat in space",
     model="flux-2-pro"
 )
-# Same FLUX model, unified billing, no cold starts
+# FLUX family, billed from the same wallet
 ```
 
 :::
@@ -137,44 +145,41 @@ result = client.generate_image(
 ## From ElevenLabs (TTS)
 
 ```python
-# FOTOhub wraps multiple TTS providers under one interface
+from fotohub import FotoHub
+
+client = FotoHub(api_key="fh_live_...")
 result = client.generate_speech(
     text="Welcome to FOTOhub!",
-    model="google",       # or "elevenlabs"
-    voice_id="alloy",
-    language="en"
+    model="grok",
+    language="en",
 )
 print(result["audio_url"])
 ```
 
+Voice ids are not shared between providers; pick one from [Music and Audio](/api/music-audio).
+
 ## Key Differences
 
-| Feature | Other Providers | FOTOhub |
+| Feature | Single-model providers | FOTOhub |
 |---------|----------------|---------|
-| Billing | Per-provider accounts | Single wallet, credits or tokens |
-| Models | 1 provider = 1 SDK | 100+ models across 10+ providers, 1 SDK |
-| Failover | Manual | Manual — pick another model ID and retry |
-| Rate limits | Per-model | Tier-based, shared across all |
-| Video polling | Custom implementation | Built-in `wait_for_video()` |
-| Model selection | You decide | You decide, or ask `POST /v1/ai/gabriel` for a recommendation |
+| Billing | Per-provider accounts | One prepaid USD wallet |
+| Models | One SDK per provider | Many providers, one SDK (`GET /v1/models`) |
+| Failover | Manual | Manual: pick another model id and retry |
+| Rate limits | Per provider | Per key, endpoint and tier |
+| Video polling | Custom | `generate_seedance()` waits for the result |
+| Model selection | You decide | You decide, or ask `POST /v1/ai/gabriel` |
 
 ::: warning There is no automatic failover
-Earlier revisions of this table promised an automatic model chain. The public API
-does not retry a failed generation against a different model — a provider outage
-surfaces as an error on that request. Build retry/fallback into your own client
-if you need it.
-
-Gabriel returns a routing *decision* (which model to use); it does not run the
-generation. See [Cost Optimization](/guides/cost-optimization) for the real
-request shape.
+A failed generation is not retried on a different model. Build the fallback into your client if you
+need it. Gabriel returns a recommendation; it does not run the generation.
 :::
 
 ## Migration Checklist
 
 - [ ] Create FOTOhub account at [fotohub.app](https://fotohub.app)
-- [ ] Generate an API key in Console → Keys
+- [ ] Generate an API key in Console → Keys and top up the wallet
 - [ ] Install SDK: `pip install fotohub` or `npm install fotohub`
 - [ ] Replace provider-specific API calls with FOTOhub equivalents
-- [ ] Set up webhooks for the async operations — video and try-on. Image, 3D, chat, speech and music all return their result on the same request.
+- [ ] Handle async jobs: video, try-on and some image, music and 3D models answer `202` with a `job_id` to poll
 - [ ] Configure spending limits in Console → Billing
 - [ ] Rehearse on the cheapest model in each category — there is no sandbox or mock mode, every call spends real wallet balance

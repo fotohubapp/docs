@@ -39,7 +39,7 @@ Product Shot is rolled out in stages. Until it is enabled for your account, ever
 | POST / GET | `/v1/aiwave/product-shot/batches/{batch_id}/archive` | no | Build / fetch the results zip |
 
 **Base URL:** `https://apis.fotohub.app`
-**Authentication:** `Authorization: Bearer fh_live_your_api_key` (see [Authentication](/api/authentication))
+**Authentication:** `Authorization: Bearer YOUR_API_KEY` (see [Authentication](/api/authentication))
 
 ## Pricing
 
@@ -51,7 +51,7 @@ Prices are not hard-coded in this page. They come from the API:
 
 ## Processing location and consent (read this first)
 
-**Two steps of Product Shot run in the United States.** Background removal runs on FOTOhub AI servers (Google Cloud, us-central1), and the image review (a quality check) sends a reduced-size (768 px) preview of each finished image to an AI vision model hosted in the United States. Your product photo is sent there for processing only, and the finished images are stored in the EU (FOTOhub storage, Poland). Generated backgrounds are created by FOTOhub AI image models, which may also run outside the EU (in the EU, Switzerland or the United States, or at a partner provider).
+**Two steps of Product Shot run in the United States.** Background removal runs on FOTOhub AI servers (Google Cloud, us-central1), and the image review (a quality check) sends a reduced-size (768 px) preview of each finished image to an AI vision model hosted in the United States. Your product photo is sent there for processing only. Generated backgrounds are created by FOTOhub AI image models or a partner provider, which may also run in the United States.
 
 Because of that, creating jobs requires an explicit consent flag. `GET /config` returns it as `residency`:
 
@@ -60,7 +60,7 @@ Because of that, creating jobs requires an explicit consent flag. `GET /config` 
   "consent_version": "2026-10-05",
   "cutout":  {"region": "US", "location": "Google Cloud us-central1 (United States)"},
   "review":  {"region": "US", "location": "AI vision model hosted in the United States"},
-  "storage": {"region": "EU", "location": "Azure Poland Central"},
+  "storage": {"region": "...", "location": "..."},
   "text": "Two steps of Product Shot run in the United States ..."
 }
 ```
@@ -71,8 +71,7 @@ Show `text` to whoever decides, then send `consent_us_processing: true` and `con
 |---|---|
 | Background removal (cut-out) | **United States** (Google Cloud us-central1) |
 | Image review (768 px preview) | **United States** (AI vision model hosted in the United States) |
-| Background generation | FOTOhub AI image models (EU, Switzerland or United States) or a partner provider |
-| Storage of photos and results | EU (FOTOhub storage, Poland) |
+| Background generation | FOTOhub AI image models or a partner provider |
 
 ## Create images
 
@@ -103,22 +102,35 @@ for j in created["jobs"]:
     print(j["aspect"], done["result"]["outputs"]["delivery"]["url"])
 ```
 
-```typescript [TypeScript SDK]
-import { FotoHub } from "fotohub";
+```typescript [TypeScript]
+// The published TypeScript SDK has no Product Shot methods: use fetch.
+const base = "https://apis.fotohub.app/v1/aiwave/product-shot";
+const headers = {
+  Authorization: `Bearer ${process.env.FOTOHUB_API_KEY}`,
+  "Content-Type": "application/json",
+};
 
-const client = new FotoHub({ apiKey: process.env.FOTOHUB_API_KEY! });
+const cfg = await (await fetch(`${base}/config`, { headers })).json();
+const created = await (await fetch(`${base}/jobs`, {
+  method: "POST",
+  headers,
+  body: JSON.stringify({
+    image_path: "photos/<your-user-id>/shoe.jpg",
+    preset_id: "studio_white",
+    aspects: ["1:1", "4:5"],
+    consent_us_processing: true,
+    consent_version: cfg.residency.consent_version,
+    request_id: crypto.randomUUID(),
+  }),
+})).json();
 
-const cfg = (await client.productShot.config()) as any;
-const created = (await client.productShot.create({
-  imagePath: "photos/<your-user-id>/shoe.jpg",
-  presetId: "studio_white",
-  aspects: ["1:1", "4:5"],
-  consentUsProcessing: true,
-  consentVersion: cfg.residency.consent_version,
-})) as any;
 for (const j of created.jobs) {
-  const done = await client.productShot.waitForJob(j.job_id);
-  console.log(j.aspect, (done.result as any).outputs.delivery.url);
+  let job;
+  do {
+    await new Promise((r) => setTimeout(r, 5000));
+    job = await (await fetch(`${base}/jobs/${j.job_id}`, { headers })).json();
+  } while (job.status === "queued" || job.status === "running");
+  console.log(j.aspect, job.result?.outputs.delivery.url ?? job.error);
 }
 ```
 
@@ -169,7 +181,7 @@ A succeeded job's `result` is:
   "qa": {"passed": true, "reasons": [], "warnings": []},
   "compliance": {"...": "marketplace main-image checks, for presets that have a marketplace"},
   "metrics": {"ssim_product": 0.99},
-  "residency": {"cutout": "US", "storage": "EU"}
+  "residency": {"cutout": "US"}
 }
 ```
 
@@ -212,18 +224,23 @@ if final["counts"].get("failed"):
     client.product_shot.batches.retry_failed(batch["batch_id"])
 ```
 
-```typescript [TypeScript SDK]
-const batch = (await client.productShot.batches.create({
-  items: [
-    { image_path: "photos/<your-user-id>/a.jpg", sku: "SKU-1" },
-    { image_url: "https://shop.example.com/b.jpg", sku: "SKU-2" },
-  ],
-  name: "Autumn range",
-  presetId: "studio_white",
-  consentUsProcessing: true,
-  consentVersion: cfg.residency.consent_version,
-})) as any;
-const final = await client.productShot.batches.wait(batch.batch_id);
+```typescript [TypeScript]
+const batch = await (await fetch(`${base}/batches`, {
+  method: "POST",
+  headers,
+  body: JSON.stringify({
+    items: [
+      { image_path: "photos/<your-user-id>/a.jpg", sku: "SKU-1" },
+      { image_url: "https://shop.example.com/b.jpg", sku: "SKU-2" },
+    ],
+    name: "Autumn range",
+    preset_id: "studio_white",
+    consent_us_processing: true,
+    consent_version: cfg.residency.consent_version,
+  }),
+})).json();
+const status = await (await fetch(`${base}/batches/${batch.batch_id}`, { headers })).json();
+console.log(status.status, status.counts);
 ```
 
 :::

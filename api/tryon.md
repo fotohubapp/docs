@@ -5,10 +5,10 @@ The Try-On API dresses a photo of a person in a photo of a garment. You supply o
 ::: info Capabilities
 - **One garment per call** — a top, a bottom, or a one-piece dress/suit
 - **Outfits** — send a top *and* a bottom in one call and the API chains the passes
-- **1–4 renders per request**, billed per output image
+- **1-4 renders per request**, billed per output image
 - **Flat-lay packshots or on-model references** both work, and you tell the API which one you sent
 - **Reproducible output** via `seed`
-- **Garment catalogue** — 188 shared garments referenced by `garment_id`, plus your own
+- **Garment ids** — catalogue garments can be referenced by `garment_id`
 - **Person photos are not kept** — an upload is purged within 24 h; only the render is stored permanently
 :::
 
@@ -20,31 +20,24 @@ The Try-On API dresses a photo of a person in a photo of a garment. You supply o
 | GET | `/v1/ai/tryon/{job_id}` | API key | Poll the job until it completes or fails |
 
 **Base URL:** `https://apis.fotohub.app`
-**Authentication:** `Authorization: Bearer fh_live_your_api_key`
+**Authentication:** `Authorization: Bearer YOUR_API_KEY`
 **Model:** `virtual-try-on-001`
+**Price:** $0.064309 per output image; $0.128617 for an outfit
 
 ---
 
-## Latency: about 11 seconds per image
+## Timing
 
-Measured on production, not estimated: **p50 10.7 s, p95 11.9 s** for a single image, across all three garment categories. Add 2-4 s if you poll on a 3-second interval, so budget **~12-15 s** from submit to a URL you can display. Four images in one request take roughly four times as long.
-
-`estimated_seconds` on the submit and poll responses is a conservative 8 s per image and is deliberately lower than the measured figure — treat it as a hint for a progress bar, not a deadline. Size your own timeouts off the numbers above.
-
-::: warning This is not a realtime effect — plan your UI around it
-No hosted try-on API returns in under ~5 seconds, ours included. Anyone promising you a live camera overlay is doing something else.
-
-If you are building a storefront widget, **pre-render your popular SKUs** against a small set of model photos and serve those from your own CDN. Reserve live calls for the long tail, and always show a progress state while the job runs. Treating try-on as an instant filter produces abandoned carts, support tickets, and refund requests over "the button is broken" — it is not broken, it is thinking.
-:::
+A render takes seconds, not milliseconds, so this is not a live camera effect. `estimated_seconds` in the responses is a hint for a progress bar, not a deadline: poll until the status is final and allow a generous timeout. For a storefront, pre-render your popular products and show a progress state for the rest.
 
 ## Why the API is asynchronous
 
-Holding an HTTP connection open for ten-plus seconds is a bad deal for everyone: proxies and load balancers time it out, mobile networks drop it, and a retry after a timeout re-runs work you already paid for. So try-on is a job. You submit, get a `job_id` and a `poll_url` back immediately, and poll until the render is ready.
+Holding an HTTP connection open for a whole render is a bad deal for everyone: proxies and load balancers time it out, mobile networks drop it, and a retry after a timeout re-runs work you already paid for. So try-on is a job. You submit, get a `job_id` and a `poll_url` back immediately, and poll until the render is ready.
 
 ```
   POST /v1/ai/tryon
         │
-        │  credits charged here, before the job exists
+        │  wallet charged here, before the job exists
         ▼
    ┌──────────┐
    │  queued  │
@@ -63,7 +56,7 @@ Holding an HTTP connection open for ten-plus seconds is a bad deal for everyone:
 └───────────┘ └────────┘
 ```
 
-Billing happens at submit time, before the job row is created — so the credits are spent whether or not you ever poll. If the job cannot be queued, the charge is reversed automatically (credits refunded, or USD returned to the wallet if the request was billed as overage).
+Billing happens at submit time. If the job cannot be queued, or the render fails, the charge is returned to your wallet.
 
 ---
 
@@ -80,7 +73,7 @@ Submit a try-on job.
 | `garment_id` | uuid | Conditional | — | A garment from the catalogue. Used only when `garment_image_url` is absent. Supplies the garment image, and overrides `category` and `garment_photo_type`. |
 | `category` | string | No | `"tops"` | `"tops"`, `"bottoms"` or `"one-pieces"`. Any other value is rejected with `400`. |
 | `garment_photo_type` | string | No | `"flat-lay"` | How the garment reference was shot: `"flat-lay"`, `"model"` or `"auto"`. |
-| `num_images` | integer | No | `1` | Renders to produce, 1–4. Values outside the range are clamped, not rejected. Credits are charged per image. Forced to `1` for an outfit. |
+| `num_images` | integer | No | `1` | Renders to produce, 1–4. Values outside the range are clamped, not rejected. Charged per image. Forced to `1` for an outfit. |
 | `seed` | integer | No | random | Fixed seed for reproducible output. Same inputs plus same seed give the same render. |
 | `garments` | array | No | — | Two garments to apply in one job — a top and a bottom. See [Outfits](#outfits-a-top-and-a-bottom-in-one-call). When present with more than one entry, the single-garment fields above are ignored. |
 
@@ -94,12 +87,9 @@ Only `person_image_url` plus one of `garment_image_url` / `garment_id` are stric
   "job_id": "7c1e9f42-3a5b-4d8e-9f01-2b3c4d5e6f70",
   "status": "queued",
   "category": "tops",
-  "usd_charged": 0.1286,
-    "balance_usd": 49.8714,
-  "billing": {
-    "method": "wallet",
-    "usd_charged": 0,
-  },
+  "cost_usd": 0.064309,
+  "currency": "USD",
+  "billing": { "method": "wallet", "cost_usd": 0.064309, "balance_usd": 49.87, "currency": "USD" },
   "estimated_seconds": 8,
   "poll_url": "https://apis.fotohub.app/v1/ai/tryon/7c1e9f42-3a5b-4d8e-9f01-2b3c4d5e6f70"
 }
@@ -107,25 +97,9 @@ Only `person_image_url` plus one of `garment_image_url` / `garment_id` are stric
 
 `category` is echoed back because a `garment_id` may have changed it. Use the returned value, not the one you sent.
 
-`billing.method` is `"credits"` when the cost came out of your credit balance, or `"wallet"` when credits were exhausted and the request was billed as USD overage — in which case `usd_charged` is non-zero. `pln_charged` is a legacy mirror of the same charge; read `usd_charged`.
-
 ### Response — 402 Payment Required
 
-Credits are checked and charged before the job is created, so a short balance fails the submit outright and nothing is queued.
-
-```json
-{
-  "detail": "Insufficient wallet balance. Need $0.10. Credits exhausted, wallet empty. Top up to continue."
-}
-```
-
-The same status is returned when a monthly overage limit is in the way:
-
-```json
-{
-  "detail": "Monthly overage limit reached ($50.00/$50.00). Top up your wallet or increase the limit."
-}
-```
+The wallet is charged before the job is created, so a short balance fails the submit and nothing is queued. Top up and resubmit.
 
 ---
 
@@ -135,7 +109,7 @@ The underlying model transfers exactly one garment per pass. An outfit is theref
 
 ```bash
 curl -X POST https://apis.fotohub.app/v1/ai/tryon \
-  -H "Authorization: Bearer fh_live_your_api_key" \
+  -H "Authorization: Bearer YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "person_image_url": "https://example.com/person.jpg",
@@ -155,10 +129,10 @@ Each entry takes the same fields as a single-garment call: `garment_image_url` *
 | Exactly two garments | One `tops` and one `bottoms`. Anything else — two tops, three entries, a `one-pieces` in the array — is rejected with `400`. |
 | One-pieces cannot combine | A dress or jumpsuit already covers the body. Send it as a normal single-garment call. |
 | `num_images` is forced to `1` | Two chained passes with four renders each would multiply cost and latency for a result nobody asked for. |
-| Cost is 3 credits, not 4 | Two passes for less than two separate calls. Registered as `tryon_outfit_virtual-try-on-001`. |
-| `estimated_seconds` doubles | 16 instead of 8, because there are two provider round-trips. Measured end to end: about 20 s. |
+| Cost is $0.128617 | The price of two passes, charged once. |
+| `estimated_seconds` doubles | 16 instead of 8, because there are two passes. |
 
-A single entry in `garments[]` is treated as an ordinary single-garment request and billed at the normal 2 credits — the outfit price applies only when there are genuinely two.
+A single entry in `garments[]` is treated as an ordinary single-garment request and billed at the single-image price — the outfit price applies only when there are genuinely two.
 
 ### Response
 
@@ -170,8 +144,9 @@ Identical in shape to a single-garment submit, with the outfit's cost and estima
   "job_id": "381e0971-c3e9-499c-b927-4bced6103160",
   "status": "queued",
   "category": "tops",
-  "usd_charged": 3.0,
-  "billing": { "method": "wallet", "usd_charged": 0 },
+  "cost_usd": 0.128617,
+  "currency": "USD",
+  "billing": { "method": "wallet", "cost_usd": 0.128617, "balance_usd": 49.74, "currency": "USD" },
   "estimated_seconds": 16,
   "poll_url": "https://apis.fotohub.app/v1/ai/tryon/381e0971-c3e9-499c-b927-4bced6103160"
 }
@@ -181,21 +156,7 @@ Poll it exactly like any other job. `progress` moves through both passes — rou
 
 ### If the second pass fails
 
-The first pass is real, paid-for work, so a failure in the second one does not throw it away. The job completes rather than failing: you get the top-only render, and **one credit of the three is refunded** — so a half-finished outfit costs you the same 2 credits as the single try-on you effectively received.
-
-Check `metadata.partial_failure` on the job to detect this:
-
-```json
-{
-  "status": "completed",
-  "images": ["https://.../top-only-render.png"],
-  "metadata": {
-    "partial_failure": { "slot": "bottom", "reason": "..." }
-  }
-}
-```
-
-`slot` tells you which half is missing. Treat its presence as "this is not the outfit I asked for" — show the render, but do not present it as the complete look.
+The first pass is real work, so a failure in the second one does not throw it away. The job completes with the top-only render and half of the outfit price is refunded. The poll response does not flag this case, so look at the result before presenting it as the complete outfit.
 
 ::: warning No accessories
 `tops`, `bottoms` and `one-pieces` are the only categories the model understands. Hats and shoes were tested and do **not** work: a cap passed as `tops` lands on the head but recolours the whole outfit, and sneakers passed as `bottoms` are ignored outright — and both return `200`, so only looking at the image reveals it. Do not build a footwear or headwear feature on this endpoint.
@@ -264,19 +225,9 @@ The most common failure is a safety filter rejecting the person photo. Retry wit
 
 ## The garment catalogue
 
-A garment can be referenced instead of uploaded. Pass `garment_id` with no `garment_image_url`, and the API looks the garment up and uses its stored image.
+A garment can be referenced instead of uploaded: pass `garment_id` with no `garment_image_url`. The stored garment then **overrides the `category` you sent, and supplies `garment_photo_type` if you did not send one**.
 
-A catalogue garment also **overrides the `category` you sent, and supplies `garment_photo_type` if you did not send one.** That is deliberate, not a quirk: those two fields drive output quality more than any other input, and a stored garment knows its own answer. A caller guessing `tops` for a jumpsuit produces a visibly worse render than the catalogue's own `one-pieces`. If you disagree with a stored garment's classification, fix the garment rather than fighting it per request — the override always wins.
-
-An unknown `garment_id` returns `404 Garment not found`. `garment_image_url` takes precedence: if you pass both, the URL is used and the ID is ignored.
-
-::: tip 188 shared garments are ready to use
-The shared catalogue is populated and readable by every account, so `garment_id` works without creating anything first. Examples on this page use `garment_image_url` because a URL is self-contained and needs no lookup to read.
-:::
-
-Garments are stored per account on top of the shared library of system garments readable by everyone. Each entry carries a name, a category, a photo type, an image URL and an optional thumbnail — so a picker UI can render the catalogue without touching the try-on API at all.
-
-System garments also carry a `vertical` (`fashion`, `streetwear`, `business`, `sports`, `outerwear`, `outdoor`, `loungewear`, `occasion`). It is a merchandising label, not an API parameter — the try-on call never takes it, but it is what a catalogue UI groups by.
+An unknown `garment_id` returns `404 Garment not found`. `garment_image_url` takes precedence: if you pass both, the URL is used. The public API has no route that lists garments, so API integrations normally send `garment_image_url`.
 
 ---
 
@@ -316,14 +267,13 @@ A single garment field dresses one garment. To put on a top **and** a bottom, se
 
 ## Pricing
 
-| Item | Credits | Notes |
-|------|:-------:|-------|
-| One output image | **2** | `virtual-try-on-001` |
-| A request with `num_images: 4` | **8** | 2 credits × 4 images |
+| Item | USD |
+|------|----:|
+| One output image (`virtual-try-on-001`) | 0.064309 |
+| A request with `num_images: 4` | 0.257236 |
+| Outfit (top and bottom) | 0.128617 |
 
-When your credit balance is exhausted, the request falls through to USD wallet billing at **$0.0965 per output image** (an outfit job is priced as `virtual-try-on-001-outfit`, $0.1929). Credits are the cheaper path — see [Billing](/api/billing) for balance, top-ups and overage limits.
-
-Credits are charged at submit, not at completion. A job that fails after being queued is **not** automatically refunded — check the `status` on your poll and treat a `failed` job as a support case if it was not your input's fault.
+Charged from your wallet at submit. A job that fails is refunded. See [Billing](/api/billing).
 
 ---
 
@@ -356,13 +306,13 @@ def try_on(person_url: str, garment_url: str, category: str = "tops") -> list[st
         "seed": 42,
     })
     if submit.status_code == 402:
-        raise RuntimeError(f"out of credits: {submit.json()['detail']}")
+        raise RuntimeError(f"wallet too low: {submit.json()['detail']}")
     submit.raise_for_status()
 
     job = submit.json()
-    print(f"queued {job['job_id']}, ~{job['estimated_seconds']}s, {job['usd_charged']:.4f} USD")
+    print(f"queued {job['job_id']}, ~{job['estimated_seconds']}s, {job['cost_usd']:.4f} USD")
 
-    # ~11s per image, so poll rather than hold the connection open.
+    # Rendering takes a while, so poll rather than hold the connection open.
     deadline = time.time() + job["estimated_seconds"] * 4 + 30
     while time.time() < deadline:
         time.sleep(2)
@@ -417,12 +367,12 @@ async function tryOn(personUrl: string, garmentUrl: string, category = "tops") {
   });
 
   const job = await submit.json();
-  if (submit.status === 402) throw new Error(`out of credits: ${job.detail}`);
+  if (submit.status === 402) throw new Error(`wallet too low: ${JSON.stringify(job.detail)}`);
   if (!submit.ok) throw new Error(`submit failed: ${submit.status}`);
 
-  console.log(`queued ${job.job_id}, ~${job.estimated_seconds}s, ${job.usd_charged} USD charged`);
+  console.log(`queued ${job.job_id}, ~${job.estimated_seconds}s, ${job.cost_usd} USD charged`);
 
-  // ~11s per image, so poll rather than hold the connection open.
+  // Rendering takes a while, so poll rather than hold the connection open.
   const deadline = Date.now() + job.estimated_seconds * 4000 + 30_000;
   let status;
   while (Date.now() < deadline) {
@@ -467,9 +417,9 @@ const base = "https://apis.fotohub.app/v1/ai"
 
 type submitResp struct {
 	JobID            string  `json:"job_id"`
-	CreditsUsed      float64 `json:"usd_charged"`
+	CostUSD          float64 `json:"cost_usd"`
 	EstimatedSeconds int     `json:"estimated_seconds"`
-	Detail           string  `json:"detail"`
+	Detail           any     `json:"detail"`
 }
 
 type statusResp struct {
@@ -505,14 +455,14 @@ func tryOn(personURL, garmentURL, category string) ([]string, error) {
 	resp.Body.Close()
 
 	if resp.StatusCode == http.StatusPaymentRequired {
-		return nil, fmt.Errorf("out of credits: %s", job.Detail)
+		return nil, fmt.Errorf("wallet too low: %v", job.Detail)
 	}
 	if resp.StatusCode != http.StatusAccepted {
 		return nil, fmt.Errorf("submit failed: %d", resp.StatusCode)
 	}
-	fmt.Printf("queued %s, ~%ds, %.0f credits\n", job.JobID, job.EstimatedSeconds, job.CreditsUsed)
+	fmt.Printf("queued %s, ~%ds, $%.4f\n", job.JobID, job.EstimatedSeconds, job.CostUSD)
 
-	// ~11s per image, so poll rather than hold the connection open.
+	// Rendering takes a while, so poll rather than hold the connection open.
 	deadline := time.Now().Add(time.Duration(job.EstimatedSeconds*4+30) * time.Second)
 	for time.Now().Before(deadline) {
 		time.Sleep(2 * time.Second)
@@ -563,7 +513,7 @@ func main() {
 ```
 
 ```bash [cURL]
-AUTH="Authorization: Bearer fh_live_your_api_key"
+AUTH="Authorization: Bearer YOUR_API_KEY"
 
 # 1. submit — returns 202 with a job_id and a poll_url
 JOB=$(curl -sX POST https://apis.fotohub.app/v1/ai/tryon \
@@ -579,7 +529,7 @@ JOB=$(curl -sX POST https://apis.fotohub.app/v1/ai/tryon \
 
 echo "queued $JOB"
 
-# 2. poll every 2s until the job leaves the running states (~11s per image)
+# 2. poll every 2s until the job leaves the running states
 for _ in $(seq 1 30); do
   sleep 2
   STATE=$(curl -s "https://apis.fotohub.app/v1/ai/tryon/$JOB" -H "$AUTH")
@@ -640,7 +590,7 @@ A try-on image is a generated depiction, not a photograph of that person in that
 | `400` | POST | Neither `garment_image_url` nor `garment_id` supplied | Send one of them |
 | `400` | POST | `category` is not `tops`, `bottoms` or `one-pieces` | Use a supported category |
 | `401` | both | Missing, invalid or revoked API key | Check the `Authorization: Bearer fh_live_*` header |
-| `402` | POST | Not enough credits, or the monthly overage limit is reached | Top up, or raise the limit, then resubmit |
+| `402` | POST | The wallet cannot cover the charge | Top up, then resubmit |
 | `403` | GET | Your plan does not include image generation | Upgrade the plan |
 | `404` | POST | `garment_id` does not resolve to a garment | Verify the ID |
 | `404` | GET | No such job for this account, or it is not a try-on job | Verify the `job_id` came from this key |
@@ -657,6 +607,6 @@ A failure inside the render itself does not show up as an HTTP error on submit �
 - [Image editing](/api/image-editing) — masked edits, inpainting and object removal on an existing photo
 - [Background Removal Pro](/api/background-removal) — clean packshots to use as garment references
 - [Commerce Bridge](/integrations/commerce-bridge) — bulk catalog runs across hundreds of products
-- [Billing](/api/billing) — credits, wallet overage and spending limits
+- [Billing](/api/billing) — wallet and spending limits
 - [Rate limits](/api/rate-limits) — per-plan request budgets
 - [Error handling](/api/errors) — platform-wide error conventions

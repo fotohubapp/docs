@@ -3,109 +3,52 @@
 Maximize output quality while minimizing spend. This guide covers model selection strategies, billing mechanics, batch savings, and monitoring tools.
 
 ::: info Key Takeaway
-The API is **prepaid USD from a wallet**. There is one billing layer, not two:
-every request is priced in dollars at the provider's own rate and deducted from
-your balance. Credits belong to a fotohub.app subscription and cannot pay for API
-usage. Choosing the right model per task cuts spend 60-80% with no quality loss.
+The API is paid in USD from a prepaid wallet. Every request has a price you can look up before you send it,
+so most savings come from choosing the model, the resolution and the clip length.
 :::
 
 ---
 
 ## Billing Model Overview
 
-One wallet, one currency, no invoice at month end:
-
-```
-Wallet balance ($) − price of each request = remaining balance
-```
-
 | | |
 |-|-|
-| **Currency** | USD only. No PLN, no FX conversion at request time. |
-| **Model** | Prepaid. You cannot spend money you have not deposited. |
-| **Empty wallet** | `402 insufficient_funds` before the provider is called. Nothing is charged. |
-| **Margin** | `1.0` today — prices are the provider's own rate, 1:1. |
-| **Precision** | 6 decimal places, so a cheap request can legitimately cost $0.000398. |
+| **Currency** | USD |
+| **Model** | Prepaid wallet; a request the wallet cannot cover answers `402` and nothing runs |
+| **Failed jobs** | Refunded to the wallet |
 
-Credits cannot pay for any of it. An account holding 5 000 credits and $0.00 in
-its wallet gets a 402 on every call — `GET /v1/billing/balance` returns
-`billing_model: "prepaid_wallet_usd"` and no credit field at all.
-
-### The meter differs by category
-
-You cannot infer the unit from the model name, so `GET /v1/pricing` publishes it
-per model:
-
-| Category | Meter | Typical range |
-|----------|-------|---------------|
-| Image generation | per delivered image | $0.015 – $0.24 |
-| Video generation | per second of output | $0.017 – $0.70/s |
-| Seedance video | per 1000 **output** tokens | $0.0012 – $0.0107 |
-| Chat / LLM | per 1M tokens, in and out rated separately | $0.30 – $15.00 / 1M |
-| TTS | per 1000 characters | $0.015 – $0.03 |
-| Transcription, music, audio | per minute | $0.001 – $0.08 |
-| Storage | per GB-month, accrued hourly | $0.0245 |
-
-Every entry also carries `verified`: `true` means the figure came off the
-provider's own price list or invoice, `false` means it is our recorded copy and
-has not been reconciled against one. `GET /v1/pricing/audit` lists which is which.
+The unit depends on the category: per image, per second of video, per 1000 output tokens (Seedance), per
+1M tokens (chat), per 1000 characters (speech). [`GET /v1/pricing`](https://apis.fotohub.app/v1/pricing)
+publishes the price and unit of every model; [Pricing](/guides/pricing) explains the tables.
 
 ---
 
 ## Model Selection Decision Tree
 
-Use the cheapest model that meets your quality threshold:
+Prices below are USD. The live pricing endpoint is the figure that counts.
 
 ### Image Generation
 
-```
-Need photorealistic text rendering?
-  → flux-2-pro ($0.03 at 1K — but $0.255 at 4K, so send image_size)
-Need general purpose, fast?
-  → seedream-5-0-260128 ($0.0315, flat at every resolution)   ← DEFAULT
-Need multi-image compose / virtual try-on?
-  → grok-imagine-image-pro ($0.05 at 1K, $0.07 above)
-Budget generation (fastest / cheapest)?
-  → flux-2-klein-4b ($0.015005) or minimax-image-01 ($0.03)
-Need maximum detail?
-  → imagen-4-ultra ($0.160772)
-Need premium quality?
-  → imagen-4-standard ($0.080386)
-```
+| Need | Model | Price per image |
+|------|-------|-----------------|
+| Cheapest drafts | `gpt-image-2` at 1K | $0.006 |
+| General purpose (default in examples) | `seedream-5-0-260128` | $0.0315 |
+| Higher detail | `dola-seedream-5-0-pro-260628` | $0.045 at 1K, $0.09 larger |
 
 ### Video Generation
 
-Prices are per second, so the clip length is a multiplier — and the duration you
-send is snapped to what the model renders before it is billed.
+The price is per second or per token, so clip length multiplies it.
 
-```
-Quick preview / prototype?
-  → wan2.2-t2v-plus ($0.02/s → $0.10 for 5s)
-Budget-conscious bulk video?
-  → hailuo-o2 ($0.017/s, but its shortest render is 6s → $0.102)
-Production quality?
-  → veo-3.1-lite-generate-001 ($0.03/s → $0.15)
-    kling-v3 ($0.084/s → $0.42 in standard 720p; $0.112/s → $0.56 with mode "pro", 1080p)
-    seedance-2-0-pro ($0.7623 for 5s at 720p, token-priced)
-Longest single clip?
-  → seedance-2-5 (up to 30s; $6.94 at 720p, $3.09 at 480p)
-Maximum cinematic quality, native audio?
-  → veo-3.1-generate-001 ($0.20/s → $1.00 for 5s, $1.60 for its 8s maximum)
-```
-
-No video model renders 60 seconds. Veo caps at 8s, Kling/Hailuo/Wan at 10s,
-Sora 2 at 12s (`sora-2-pro` 25s), Grok at 15s, and only `seedance-2-5` reaches 30s.
+| Need | Model | Price |
+|------|-------|-------|
+| Drafts | `seedance-2-0-mini` | about $0.38 for 5 s at 720p |
+| Fixed per-second price | `veo-3.1-fast` | $0.096363/s at 720p |
+| Longest clips | `seedance-2-5`, `kling-4.5-preview` | see [Pricing](/guides/pricing) |
 
 ### Chat / Text AI
 
-```
-Simple classification / extraction?
-  → Gabriel auto-routing (picks cheapest capable model)
-Creative writing / complex reasoning?
-  → Gabriel with quality=high
-Bulk summarization?
-  → Gabriel with quality=economy
-```
+Use `gpt-6-luna` ($0.10 / $0.50 per 1M tokens in/out) or `gpt-5.6-luna` ($0.20 / $1.20) for classification,
+extraction and bulk summaries, and `gpt-5.6-terra` ($2 / $12) when the task needs it.
 
 ---
 
@@ -114,7 +57,7 @@ Bulk summarization?
 Gabriel is FOTOhub's model router. It does **not** run the generation for you —
 `POST /v1/ai/gabriel` classifies your intent and returns a routing *decision*
 (which endpoint and model to use). You then call that endpoint yourself. Ask
-Gabriel first when you don't know which model is cheapest for a task; skip it when
+Gabriel first when you don't know which model fits a task; skip it when
 you already do, since the extra round trip buys nothing.
 
 ::: danger Do not price anything from `credits_estimated`
@@ -218,32 +161,20 @@ curl -X POST https://apis.fotohub.app/v1/ai/gabriel \
 ```
 :::
 
-::: warning There are no routing modes
-Earlier revisions of this page documented a `routing` parameter with `auto` /
-`economy` / `quality` / `balanced` modes and quoted savings percentages for each.
-No such parameter exists on any endpoint. The request body is `prompt`,
-`language`, `context` and `enhance_prompt` — nothing else. Cost control comes
-from picking a cheaper model ID yourself (see the tables above), not from a
-routing mode.
+The request body is `prompt`, `language`, `context` and `enhance_prompt`. There is no routing mode
+parameter. Related: `POST /v1/ai/gabriel/stream` (same decision as SSE).
 
-Related endpoints: `POST /v1/ai/gabriel/stream` (same decision, streamed as SSE),
-`POST /v1/ai/gabriel/suggest` (autocomplete, unauthenticated) and
-`POST /v1/ai/gabriel/recommend`.
+
+::: tip
+A classification call is not charged at the moment, but it counts against your rate limit.
 :::
 
-::: tip Gabriel is currently free
-`/v1/ai/gabriel` enforces rate limits but contains no billing call, so a
-classification costs **$0.00** and your wallet is untouched. It still consumes your
-rate limit. The routing model does cost us tokens, so treat free as subject to
-change rather than a guarantee — don't build a cost model that depends on
-unlimited free classification.
-:::
 
 ---
 
 ## Batch Processing Savings
 
-Processing multiple items together reduces overhead and enables bulk discounts.
+Sending requests in parallel saves time, not money: each item is charged at the normal price.
 
 ### Concurrent Generation
 
@@ -358,61 +289,14 @@ phone case" | xargs -P 4 -I {} curl -s -X POST \
 
 ### Volume Savings
 
-**Top up $500 or more and you get extra dollars.** The volume bonus is the one
-real discount on this API: pay $1,000 and $1,100 lands in the wallet, pay $15,000
-and $18,000 does. It is credited in the same transaction as the payment, spends on
-any operation at the same per-unit price, and does not expire. At the top rung that
-is a 16.7% effective discount on everything you generate.
-
-Below $500 there is no bonus: $25 deposited is $25 spendable. A larger balance also
-buys throughput, since the pay-as-you-go tiers activate off wallet balance or
-lifetime spend at no cost. Above $15,000, Enterprise contracts are priced
-individually ([contact sales](mailto:sales@fotohub.app)).
+Larger wallet top-ups add a bonus in dollars. See
+[Top-up packages and the volume bonus](/guides/pricing#top-up-packages-and-the-volume-bonus).
 
 ---
 
 ## Top-Up Packages
 
-`GET /v1/billing/topup/packages` is the authoritative list:
-
-| Package slug | You pay | Bonus | Credited | Unlocks |
-|-------------|--------:|------:|---------:|---------|
-| `topup-50` | $15 | — | $15 | — |
-| `topup-100` | $25 | — | $25 | PAYG Standard: 120 rpm, 10 concurrent jobs, 100 MB uploads |
-| `topup-250` | $60 | — | $60 | (Standard) |
-| `topup-500` | $120 | — | $120 | PAYG Premium: 500 rpm, 30 concurrent jobs, 500 MB uploads |
-| `scale-500` | $500 | +$25 (5%) | $525 | (Premium) |
-| **`scale-1000`** | **$1,000** | **+$100 (10%)** | **$1,100** | (Premium) |
-| `scale-2000` | $2,000 | +$240 (12%) | $2,240 | (Premium) |
-| `scale-3000` | $3,000 | +$390 (13%) | $3,390 | (Premium) |
-| `scale-5000` | $5,000 | +$750 (15%) | $5,750 | (Premium) |
-| `scale-7500` | $7,500 | +$1,275 (17%) | $8,775 | (Premium) |
-| `scale-10000` | $10,000 | +$1,800 (18%) | $11,800 | (Premium) |
-| **`scale-15000`** | **$15,000** | **+$3,000 (20%)** | **$18,000** | (Premium) |
-
-The two tier thresholds are $25 and $120 of balance, and the small package amounts
-land exactly on them — `topup-100` puts you in Standard, `topup-500` in Premium. A
-lifetime spend of $50 or $500 reaches the same tiers without holding the balance.
-
-The bonus depends on the money, not the package: a custom `amount_usd` of `2500`
-earns the same 13% as any $2,500 preset. Rungs do not stack and the bonus is
-floored to the cent, so a $499 top-up earns nothing — aim at the round numbers, and
-quote from `bonus_tiers` (highest threshold first, first match wins) rather than
-hardcoding the ladder.
-
-::: warning The starter slug names are not their amounts
-`topup-50` charges **$15**, `topup-100` **$25**, `topup-250` **$60**,
-`topup-500` **$120** — historical names from the pre-USD pricing. The `scale-*`
-slugs do match their dollar amounts. Send the **slug** and read `amount_usd` /
-`total_usd` from the packages endpoint rather than parsing a number out of a slug.
-
-`topup-1000` ($225) and `topup-5000` ($1,000) are retired from the list but still
-resolve, and now earn whatever bonus their amount qualifies for.
-
-The bonus is **dollars**, not credits. An earlier revision of this page advertised
-bonus *credits* per package; nothing ever granted those, and this API has no credit
-unit at all. `bonus_usd` is the real thing, and the webhook really does credit it.
-:::
+`GET /v1/billing/topup/packages` lists the current packages and bonus tiers.
 
 ---
 
@@ -429,14 +313,13 @@ Check wallet balance and spend in the [console](https://fotohub.app/console/wall
 ### Programmatic Usage Check
 
 ::: warning `GET /v1/usage`, no SDK helper, no `period` parameter
-The endpoint is `GET /v1/usage` — `/v1/billing/usage` does not exist (`404`).
+The endpoint is `GET /v1/usage`.
 Neither SDK wraps it: there is no `get_usage()` in Python nor `getUsage()` in
 TypeScript, so call it over plain HTTP.
 
 It always returns a fixed **last-30-days** window; `period` is not read. The
 response is `{subscription, keys, totals, daily, topEndpoints, topModels,
-latestEvents}`, where `totals.currency` is a list of `{currency, amount}` pairs
-because rows written before the USD cutover are still stored in PLN.
+latestEvents}`; `totals.currency` is a list of `{currency, amount}` pairs.
 :::
 
 ::: code-group
@@ -534,82 +417,45 @@ See the [Webhooks Guide](/guides/webhooks) for full integration details.
 
 ## Cost Optimization Strategies
 
-### 1. Ask Gabriel which model, don't hardcode a premium one
+### 1. Pick the model per task
 
-Gabriel is free and returns a routing *decision*, not a generation — so the pattern
-is `POST /v1/ai/gabriel` to pick the model, `GET /v1/pricing?model=<id>` to price it,
-then call the generation endpoint yourself. That costs one free round trip and saves
-you from defaulting to `gpt-5.6-terra` for a classification `gpt-5.6-luna` does for
-10x less. Skip it when you already know the model — it buys nothing then.
+Draft on a cheap model and render the final once on a better one. Use
+`POST /v1/billing/estimate` to price a batch before you run it.
 
 ### 2. Reuse results instead of regenerating
 
-`seed` is accepted on the image routes and forwarded to the provider, so the same
-prompt plus the same seed gives you a repeatable render. Store the returned URL
-against `(prompt, model, seed)` and serve the stored one: a cache hit costs $0.00,
-and re-running a `seedream-5-0-260128` render you already have costs $0.0315 to get
-the same picture back.
+Store what you generated and serve the stored copy. Image URLs stay valid; video and audio URLs can be signed
+and expire, so download the file.
 
-Note the asymmetry when you build that cache: image URLs are durable, while **video
-and audio URLs are signed and expire after one hour**. Cache the media, or the
-`job_id`, not the video URL.
+### 3. Send the resolution you want
 
-### 3. Start with Lite Models
+Several models price by resolution (`flux-2-pro`, `gpt-image-2`, the producer models). Set `image_size` or
+`resolution` explicitly and check the tier you will get in [Image Generation](/api/image-generation).
 
-For video, always prototype with `wan2.2-t2v-plus` ($0.10 for 5s) before committing
-to `veo-3.1-generate-001` ($1.00 for 5s). Ten Wan previews cost the same as one Veo
-clip, so the draft pass is effectively free next to the final render.
+### 4. Cap the spend
 
-### 4. Send the resolution you want
+```python
+from fotohub import FotoHub
 
-Twelve image models and `sora-2-pro` price **per resolution**, and this is a real
-trap: omitting the field bills the **top** tier, not the cheapest one. A 1K
-`flux-2-pro` render is $0.03 with `image_size` set and $0.255 without it — an 8.5x
-step for a field you forgot. `sora-2-pro` behaves the same way: $0.30/s at 720p,
-$0.70/s at 1080p, and 1080p is what you get by default.
+client = FotoHub()
+client.set_overage_limit(25)  # at most $25 per calendar month
+client.set_overage_limit(0)   # remove the cap
+```
 
-Everything else is flat-rated: `seedream-5-0-260128` is $0.0315 at every resolution,
-`imagen-4-ultra` $0.160772 at every resolution. Sending `image_size` to a flat model
-costs nothing and saves you from remembering which is which. Seedance video is a
-third case — resolution feeds the **token count** rather than a rate tier, so a 720p
-clip is genuinely ~2x a 480p one.
+### 5. Monitor and adjust
 
-### 5. Batch During Off-Peak
-
-Queues are shorter during off-peak hours (02:00-08:00 CET), resulting in faster
-processing and fewer timeouts. A timed-out job is refunded, but the retry is a new
-charge, so fewer retries is less spend.
-
-### 6. Monitor and Adjust
-
-Review your usage weekly and start with whatever you call most. Note that
-`GET /v1/usage` ranks `topModels` by **call count, not spend** — five `veo-3.1`
-renders outspend a thousand `gpt-5.6-luna` calls, so multiply each model's count by
-its rate before deciding where to optimise. `latestEvents[].cost` carries the per-call
-amount, and the [console](https://fotohub.app/console/wallet) breaks spend down by
-model directly.
+`GET /v1/usage` ranks `topModels` by call count, not by spend: multiply by the price before deciding what to
+change.
 
 ---
 
 ## Cost Comparison Table
 
-Same job, cheapest model that does it against the premium one. Every figure is USD
-off `GET /v1/pricing`.
-
-| Task | Cheap option | Premium option | Saving |
-|------|-------------|---------------|-------:|
-| Product photo | `flux-2-klein-4b` $0.015005 | `imagen-4-ultra` $0.160772 | 91% |
-| Product photo, good default | `seedream-5-0-260128` $0.0315 | `gemini-3-pro-image` $0.134 | 76% |
-| Social video, 5s | `wan2.2-t2v-plus` $0.10 | `veo-3.1-generate-001` $1.00 | 90% |
-| Seedance clip, 5s | `seedance-2-0-mini` $0.38115 (720p) | `seedance-2-5` $1.16523 (720p) | 67% |
-| Chat summary (75 in / 150 out) | `gpt-5.6-luna` $0.000195 | `gpt-5.6-terra` $0.00195 | 90% |
-| TTS, 1000 characters | `tts-google` / `tts-azure` $0.015 | `tts-elevenlabs` $0.03 | 50% |
-| Bulk 100 images | $1.50 on `flux-2-klein-4b` | $16.08 on `imagen-4-ultra` | 91% |
-
-The "premium option" column is not a warning — `imagen-4-ultra` earns its price on a
-hero shot. The point is that the whole batch rarely needs it, and the spread between
-the two columns is roughly 10x on images and video, so choosing per-asset instead of
-per-project is where the money is.
+| Task | Lower-cost option | Higher-end option |
+|------|-------------------|-------------------|
+| Product photo | `seedream-5-0-260128` $0.0315 | `flux-2-pro` 4K $0.255 |
+| Video at 720p, per second | `veo-3.1-fast` $0.096363 | `veo-3.1` $0.240165 |
+| Chat, 1M input tokens | `gpt-5.6-luna` $0.20 | `gpt-5.6-terra` $2.00 |
 
 ---
 

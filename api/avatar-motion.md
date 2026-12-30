@@ -7,7 +7,7 @@ from a driving video onto a static character image. Both are powered by BytePlus
 ::: info Overview
 Both endpoints are asynchronous — submit a job and get back a `job_id` plus a `poll_url`; poll
 that URL until `status` is `completed` or `failed`. Billing is USD, from your prepaid wallet,
-charged per second of input at submit time. See [`GET /v1/pricing`](/api/billing#pricing) for the
+charged per second of input at submit time. See [`GET /v1/pricing`](/api/billing#confirmed-prices) for the
 current rate — the figures below are illustrative and can drift.
 :::
 
@@ -36,7 +36,7 @@ POST /v1/ai/avatar
 ```
 
 **Authentication:** Bearer token (API key)
-**Billing:** Charged in USD at submit time, per second of `duration_seconds` (capped at 15s),
+**Billing:** Charged in USD at submit time, per second of the audio length the server measures (at most 15 s),
 refunded automatically if the job fails to start or later fails upstream.
 **Processing:** Asynchronous — returns `202` with a `job_id` and `poll_url`.
 
@@ -47,7 +47,7 @@ refunded automatically if the job fails to start or later fails upstream.
 | `image_url` | string | **Yes** | — | Public http(s) URL to the portrait. JPEG/PNG/JFIF, ≤5MB, ≤4096×4096. |
 | `audio_url` | string | **Yes** | — | Public http(s) URL to the audio. MP3, ≤15 seconds. |
 | `model` | string | No | `"omnihuman-1-0"` | `"omnihuman-1-0"` or `"omnihuman-1-5"`. |
-| `duration_seconds` | number | No | 15 (full ceiling) | Real length of `audio_url`, used for billing. Omitting it bills the full 15s ceiling; an accurate value only ever lowers the charge. |
+| `duration_seconds` | number | No | — | A cross-check only: the server measures `audio_url` and bills that. A value more than 10% below the measured length is refused with `400`. |
 
 ### Request Example
 
@@ -159,7 +159,7 @@ POST /v1/ai/motion-transfer
 ```
 
 **Authentication:** Bearer token (API key)
-**Billing:** Charged in USD at submit time, per second of `duration_seconds` (3–30s range).
+**Billing:** Charged in USD at submit time, per second of the driving video length the server measures (3–30 s).
 **Processing:** Asynchronous — returns `202` with a `job_id` and `poll_url`.
 
 ### Request Parameters
@@ -168,7 +168,7 @@ POST /v1/ai/motion-transfer
 |-----------|------|----------|---------|-------------|
 | `image_url` | string | **Yes** | — | Public http(s) URL to the character portrait. JPEG/PNG, ≤4.7MB, ≤4096×4096. |
 | `video_url` | string | **Yes** | — | Public http(s) URL to the driving video. MP4/MOV/WEBM, 3–30s, ≤2048×1440. |
-| `duration_seconds` | number | No | 30 (full ceiling) | Real length of `video_url`, used for billing. Clamped to the 3–30s range. |
+| `duration_seconds` | number | No | — | A cross-check only: the server measures `video_url` and bills that. A value more than 10% below the measured length is refused with `400`. |
 | `crop_first_second` | boolean | No | `true` | Trims the 1-second transition BytePlus prepends to the output. |
 
 ### Request Example

@@ -1,138 +1,33 @@
-# IDA Q: Self-Hosted Image Models
+# IDA Q: FOTOhub Image Models
 
-::: warning This page previously described a different product
-Earlier revisions of this page documented **IDA Q** as an interactive "intelligent
-assistant" with its own chat endpoint (`POST /v1/ai/ida-q`), SSE streaming, a
-cost-preflight planner, multi-turn threads, and an embeddable iframe widget. None of
-that exists in production — there is no such endpoint and no such assistant.
+IDA Q is FOTOhub's own image generation family. Use **`ida-q-image-2`**. You submit it through
+`POST /v1/ai/generate/image` like any other image model, but it is **asynchronous**: you get a `job_id`
+back and poll for the result.
 
-**IDA Q is FOTOhub's proprietary, self-hosted image generation family.** Both models
-are submitted like any other image model through `POST /v1/ai/generate/image`, and —
-because they run on our own capacity-limited queue rather than a synchronous provider —
-they are **asynchronous**: you get a `job_id` back and poll for the result.
+::: warning IDA Q 1.0 is switched off
+`ida-q-image` answers `503` with code `MODEL_DISABLED` and charges nothing. Use `ida-q-image-2`.
 :::
 
 ---
 
 ## What it is
 
-IDA Q runs entirely on FOTOhub's own infrastructure rather than reselling a third-party
-image API. Generation goes through a real, capacity-limited queue: expect **minutes, not
-seconds**, depending on size, preset and how many jobs are ahead of yours. Every submit
-response carries `estimated_seconds`, `queue_position` and `queue_depth`.
+IDA Q jobs go through a capacity-limited queue, so allow minutes rather than seconds, depending on size,
+preset and the jobs ahead of yours. Every submit response carries `estimated_seconds`, `queue_position`
+and `queue_depth`.
 
-| | IDA Q 1.0 | IDA Q Image 2 |
-|---|---|---|
-| Model id | `ida-q-image` | `ida-q-image-2` |
-| Submit | `POST /v1/ai/generate/image` | `POST /v1/ai/generate/image` |
-| Poll | `GET /v1/ai/generate/image/ida-q/{job_id}` | `GET /v1/ai/generate/image/ida-q-image-2/{job_id}` |
-| Size | `image_size`: `1K`, `1.5K`, `2K` | `size_tier`: `1K`, `HD`, `FULL` |
-| Presets | — | `fast`, `balanced` (default), `max` |
-| Images per job | 2 at `1K`, 1 above | 1–4, by size tier and preset ([table](#images-per-job)) |
-| Extras | — | `style`, `palette`, `layout` boxes, `transparent` background |
-| Price | per delivered image, by size | per delivered image, by size tier × preset (× transparent) |
+| | IDA Q Image 2 |
+|---|---|
+| Model id | `ida-q-image-2` |
+| Submit | `POST /v1/ai/generate/image` |
+| Poll | `GET /v1/ai/generate/image/ida-q-image-2/{job_id}` |
+| Size | `size_tier`: `1K`, `HD`, `FULL` |
+| Presets | `fast`, `balanced` (default), `max` |
+| Images per job | 1 to 4, by size tier and preset ([table](#images-per-job)) |
+| Extras | `style`, `palette`, `layout` boxes, `transparent` background |
+| Price | per delivered image, by size tier and preset ([Pricing](#pricing)) |
 
-Both are billed from your USD wallet when the job is admitted. Prices are published by
-[`GET /v1/pricing`](#pricing), not on this page.
-
----
-
-## Submitting an IDA Q 1.0 job
-
-Use the standard image generation endpoint and set `model` to `ida-q-image`. Because
-this model is async, the response is a `202` with a `job_id` and a `poll_url` —
-**not** an image.
-
-::: code-group
-
-```python [Python]
-import os
-import requests
-
-API_KEY = os.environ["FOTOHUB_API_KEY"]
-headers = {"Authorization": f"Bearer {API_KEY}", "Content-Type": "application/json"}
-
-payload = {
-    "model": "ida-q-image",
-    "prompt": "Editorial studio macro photograph of a titanium chronograph wristwatch on dark polished slate, soft directional key light, 8k detail",
-    "num_images": 1,
-    "image_size": "1K",
-    "aspect_ratio": "1:1",
-}
-
-res = requests.post("https://apis.fotohub.app/v1/ai/generate/image", headers=headers, json=payload)
-data = res.json()
-print(f"job_id: {data['job_id']}  status: {data['status']}  poll_url: {data['poll_url']}")
-```
-
-```typescript [TypeScript]
-const res = await fetch("https://apis.fotohub.app/v1/ai/generate/image", {
-  method: "POST",
-  headers: {
-    Authorization: `Bearer ${process.env.FOTOHUB_API_KEY}`,
-    "Content-Type": "application/json",
-  },
-  body: JSON.stringify({
-    model: "ida-q-image",
-    prompt: "Editorial studio macro photograph of a titanium chronograph wristwatch on dark polished slate, soft directional key light, 8k detail",
-    num_images: 1,
-    image_size: "1K",
-    aspect_ratio: "1:1",
-  }),
-});
-const data = await res.json();
-console.log(data.job_id, data.status, data.poll_url);
-```
-
-```bash [cURL]
-curl -s -X POST "https://apis.fotohub.app/v1/ai/generate/image" \
-  -H "Authorization: Bearer $FOTOHUB_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "model": "ida-q-image",
-    "prompt": "Editorial studio macro photograph of a titanium chronograph wristwatch on dark polished slate, soft directional key light, 8k detail",
-    "num_images": 1,
-    "image_size": "1K",
-    "aspect_ratio": "1:1"
-  }'
-```
-
-:::
-
-`num_images` above what one job renders at the delivered size (2 at `1K`, 1 at `1.5K`
-and `2K`) is lowered to that cap rather than refused.
-
-### Submit response (`202 Accepted`)
-
-Illustrative values:
-
-```json
-{
-  "model": "ida-q-image",
-  "job_id": "9f8e7d6c-5b4a-4321-8765-abcdef012345",
-  "status": "queued",
-  "duplicate": false,
-  "num_images": 1,
-  "resolution": "standard",
-  "cost_usd": 0.13,
-  "currency": "USD",
-  "billing": {
-    "cost_usd": 0.13,
-    "balance_usd": 48.721,
-    "currency": "USD",
-    "method": "wallet",
-    "model": "prepaid"
-  },
-  "estimated_seconds": 90,
-  "queue_position": 1,
-  "queue_depth": 3,
-  "poll_url": "https://apis.fotohub.app/v1/ai/generate/image/ida-q/9f8e7d6c-5b4a-4321-8765-abcdef012345"
-}
-```
-
-The wallet is debited in the same step that admits the job to the queue. A refusal
-(model off, queue full, a limit reached) writes nothing and charges nothing — see
-[Errors](#errors).
+It is billed from your USD wallet when the job is admitted.
 
 ---
 
@@ -140,6 +35,74 @@ The wallet is debited in the same step that admits the job to the queue. A refus
 
 `ida-q-image-2` is always asynchronous: the submit answers `202`, and you poll
 `GET /v1/ai/generate/image/ida-q-image-2/{job_id}` (also returned as `poll_url`).
+
+::: code-group
+
+```bash [cURL]
+curl -X POST "https://apis.fotohub.app/v1/ai/generate/image" \
+  -H "Authorization: Bearer $FOTOHUB_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "ida-q-image-2",
+    "prompt": "Studio photo of a titanium wristwatch on dark slate, soft side light",
+    "size_tier": "1K",
+    "preset": "balanced",
+    "aspect_ratio": "1:1"
+  }'
+```
+
+```python [Python]
+import os, time
+import httpx
+
+headers = {"Authorization": f"Bearer {os.environ['FOTOHUB_API_KEY']}"}
+api = "https://apis.fotohub.app"
+
+job = httpx.post(f"{api}/v1/ai/generate/image", headers=headers, timeout=60, json={
+    "model": "ida-q-image-2",
+    "prompt": "Studio photo of a titanium wristwatch on dark slate, soft side light",
+    "size_tier": "1K",
+    "preset": "balanced",
+    "aspect_ratio": "1:1",
+}).json()
+
+while True:
+    status = httpx.get(job["poll_url"], headers=headers, timeout=30).json()
+    if status["status"] in ("completed", "failed", "cancelled"):
+        break
+    time.sleep(10)
+
+print(status.get("images") or status.get("error"))
+```
+
+```typescript [TypeScript]
+const headers = {
+  Authorization: `Bearer ${process.env.FOTOHUB_API_KEY}`,
+  "Content-Type": "application/json",
+};
+
+const job = await (await fetch("https://apis.fotohub.app/v1/ai/generate/image", {
+  method: "POST",
+  headers,
+  body: JSON.stringify({
+    model: "ida-q-image-2",
+    prompt: "Studio photo of a titanium wristwatch on dark slate, soft side light",
+    size_tier: "1K",
+    preset: "balanced",
+    aspect_ratio: "1:1",
+  }),
+})).json();
+
+let status: any;
+do {
+  await new Promise((r) => setTimeout(r, 10_000));
+  status = await (await fetch(job.poll_url, { headers })).json();
+} while (!["completed", "failed", "cancelled"].includes(status.status));
+
+console.log(status.images ?? status.error);
+```
+
+:::
 
 ### Parameters
 
@@ -304,16 +267,16 @@ is paid automatically. When the model declines the prompt, the failure also carr
 
 ## Pricing
 
-Both models are priced per delivered image. The full grid is in
-`GET /v1/pricing?model=ida-q-image` and `GET /v1/pricing?model=ida-q-image-2`, under
-`legs.output.tiers_usd`:
+Priced per delivered image. The grid is in `GET /v1/pricing?model=ida-q-image-2`, under
+`legs.output.tiers_usd`, with keys `TIER:PRESET` (`+TRANSPARENT` for a transparent background):
 
-- `ida-q-image`: keys `1K`, `HD`, `FULL` (the delivered size of `1K`, `1.5K`, `2K`).
-- `ida-q-image-2`: keys `TIER:PRESET`, with `+TRANSPARENT` for a transparent background —
-  for example `1K:FAST`, `HD:BALANCED`, `FULL:BALANCED+TRANSPARENT`.
+| | `FAST` | `BALANCED` | `MAX` |
+|---|---:|---:|---:|
+| `1K` | $0.08 | $0.13 | $0.30 |
+| `HD` | $0.18 | $0.29 (transparent $0.30) | $0.70 |
+| `FULL` | $0.38 | $0.61 | not offered |
 
-For these two models `price_usd` is the lowest tier ("from"). A job costs the tier price
-times `num_images`; the submit response's `cost_usd` is the exact amount taken.
+A job costs the tier price times `num_images`; the submit response's `cost_usd` is the exact amount taken.
 
 ---
 
@@ -338,7 +301,7 @@ can show.
 
 | Status | `code` | When | Extra fields |
 |:------:|--------|------|--------------|
-| `400` | `INVALID_REQUEST` | IDA Q 1.0 parameters, a `job_id` that is not a UUID, or a combination the queue does not take (size over the tier, settings not offered, or — IDA Q Image 2 only — too many images). IDA Q 1.0 never refuses for too many images: it lowers `num_images` to the size's maximum. | `max_images` (IDA Q Image 2 only) when too many images were asked for |
+| `400` | `INVALID_REQUEST` | A `job_id` that is not a UUID, or a combination the queue does not take (size over the tier, settings not offered, too many images). | `max_images` when too many images were asked for |
 | `422` | `INVALID_REQUEST` | IDA Q Image 2 parameters (preset, tier, ratio, `num_images`, `layout` and the rest). | — |
 | `422` | `CONTENT_POLICY` | The prompt breaks the content policy. | `categories` |
 | `401` | — | Missing or revoked API key. | — |
@@ -348,7 +311,7 @@ can show.
 | `429` | `TOO_MANY_ACTIVE` | You already have the maximum number of active jobs. | `active_limit` |
 | `429` | `DAILY_LIMIT` | The daily image limit is used up. | `daily_remaining` |
 | `429` | `QUEUE_FULL` | The queue is full. | `eta_seconds`, `retry_after` and a `Retry-After` header (30–3600 s) |
-| `500` | `PRICING_UNAVAILABLE` | The model (IDA Q 1.0 or IDA Q Image 2) has no price for this size or combination. Refused, not run for free. | — |
+| `500` | `PRICING_UNAVAILABLE` | The model has no price for this size or combination. Refused, not run for free. | — |
 | `503` | `MODEL_DISABLED` | The model is switched off, or not available on your account yet. | — |
 | `503` | `MODERATION_UNAVAILABLE` | The content check is unavailable. | `retryable`, `retry_after: 30`, `Retry-After: 30` |
 | `503` | `TEMPORARY_ERROR` | The job could not be queued right now. | `retryable`, `retry_after: 5`, `job_id`, `Retry-After: 5` |
@@ -361,6 +324,6 @@ body): a job that did get queued is answered as a duplicate and never charged tw
 
 ## Related
 
-- **[Image Generation](/api/image-generation)** — the shared `/v1/ai/generate/image` endpoint IDA Q submits through, including the other (synchronous) models available on it.
+- **[Image Generation](/api/image-generation)** — the shared `/v1/ai/generate/image` endpoint IDA Q submits through, with the other models available on it.
 - **[Error Handling](/api/errors)** — the status codes and error bodies shared by every endpoint.
-- **[Gabriel AI](/api/gabriel-ai)** — FOTOhub's actual prompt-routing/classification endpoint, if you were looking for an assistant that decides which model or pipeline to call.
+- **[Gabriel AI](/api/gabriel-ai)** — prompt routing and classification, if you want help choosing a model.

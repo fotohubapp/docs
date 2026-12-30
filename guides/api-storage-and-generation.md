@@ -1,10 +1,12 @@
-FOTOhub API: buy storage, upload files, and send generated media straight to your own bucket
+# Buy Storage and Generate into Your Own Bucket
+
+Buy storage, upload files, and send generated media straight to your own bucket.
 
 Everything in this guide is done with a single API key. You never need to open the web console, except for the one card payment that funds your balance.
 
-What you can build with this
+## What you can build with this
 
-- Buy S3-compatible storage in the EU from the API, paid per hour from your prepaid balance ([what differs from standard S3](/api/storage#s3-compatibility))
+- Buy S3-compatible storage from the API, paid per hour from your prepaid balance ([what differs from standard S3](/api/storage#s3-compatibility))
 - Upload and download your own files, either through presigned URLs or with any S3 client
 - Generate images with Seedream 5.0 and videos with Seedance 2.0 Mini, and have every result land directly in your bucket
 - Register a face once as a reusable asset and use it across many video generations
@@ -127,7 +129,7 @@ Points that matter here:
 - Provisioning runs a multi step saga and can take 30 to 60 seconds. Use a client timeout of at least 120 seconds
 - `quota_gb` is a cap, from 1 to 1048576. You are billed on what you store, not on this number, and `POST .../upgrade` raises it later at no charge
 - `block_public_access: true` is already the default, so you can omit it. It is shown here because it is worth being explicit about
-- 16 region codes are accepted, not just `eu-central-1`. The region is a label: every bucket's data is stored in the EU (Poland). `GET /v1/storage/s3/regions` has the current list
+- 16 region codes are accepted, not just `eu-central-1`. `region` is a label and does not choose where the data is stored; ask support for the storage location if you need it. `GET /v1/storage/s3/regions` has the current list
 - The credentials you receive are FOTOhub virtual keys (`fhk_live_` and `fhk_sec_`). No storage-provider credentials ever leave our servers
 - How many buckets you can own: a funded prepaid balance allows up to 25. Exceeding that returns `403` with `"error": "plan_gate_exceeded"`. That is a count limit, not a money problem, so topping up does not raise it
 
@@ -246,75 +248,11 @@ curl -s -X POST "https://apis.fotohub.app/v1/storage/s3/buckets/$BUCKET_ID/objec
 
 The list response carries `objects` (each with `key`, `size`, `last_modified`, `etag`, `storage_class`), plus `common_prefixes`, `is_truncated` and `next_continuation_token`. Pass that token back as `continuation_token` to page through. Batch delete takes up to 1000 keys per call. There is also `objects/copy` for server side copies.
 
-Step 6: configure the bucket
+Step 6: bucket settings
 
-Four settings are available to an API key. All are optional, and all are readable with `GET` on the same path.
+There is nothing to configure. Public access is blocked by default and data is encrypted at rest. Bucket-level settings (CORS, versioning, lifecycle, policy, replication and similar) are not available: a change returns `409 STORAGE_OPERATION_UNSUPPORTED`. To serve files publicly, use an alias (step 4). See [S3 compatibility](/api/storage#s3-compatibility).
 
-Block public access, recommended for anything private. Already on by default from step 3, so this is only needed if you want to change it:
-
-```bash
-curl -s -X PUT "https://apis.fotohub.app/v1/storage/s3/buckets/$BUCKET_ID/public-access-block" \
-  -H "Authorization: Bearer $FOTOHUB_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"block_public_acls": true, "ignore_public_acls": true,
-       "block_public_policy": true, "restrict_public_buckets": true}'
-```
-
-CORS, if a browser reads or writes objects directly:
-
-```bash
-curl -s -X PUT "https://apis.fotohub.app/v1/storage/s3/buckets/$BUCKET_ID/cors" \
-  -H "Authorization: Bearer $FOTOHUB_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"rules": [{"id": "web",
-                  "allowed_methods": ["GET", "HEAD", "PUT"],
-                  "allowed_origins": ["https://yourapp.com"],
-                  "allowed_headers": ["*"],
-                  "expose_headers": ["ETag"],
-                  "max_age_seconds": 3600}]}'
-```
-
-Versioning, so an overwrite does not lose the previous file:
-
-```bash
-curl -s -X PUT "https://apis.fotohub.app/v1/storage/s3/buckets/$BUCKET_ID/versioning" \
-  -H "Authorization: Bearer $FOTOHUB_API_KEY" \
-  -H "Content-Type: application/json" -d '{"status": "Enabled"}'
-```
-
-Accepted values are `Enabled` and `Suspended`. Old versions keep occupying billable storage, so pair versioning with a lifecycle rule.
-
-Lifecycle, to expire or archive automatically and keep the storage bill flat:
-
-```bash
-curl -s -X PUT "https://apis.fotohub.app/v1/storage/s3/buckets/$BUCKET_ID/lifecycle" \
-  -H "Authorization: Bearer $FOTOHUB_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"rules": [
-        {"id": "expire-temp",
-         "status": "Enabled",
-         "filter": {"prefix": "tmp/"},
-         "expiration": {"days": 7}},
-        {"id": "archive-old-video",
-         "status": "Enabled",
-         "filter": {"prefix": "video/"},
-         "transitions": [{"days": 30, "storage_class": "STANDARD_IA"},
-                         {"days": 180, "storage_class": "GLACIER_IR"}],
-         "abort_incomplete_multipart_upload": {"days_after_initiation": 3}}
-      ]}'
-```
-
-Lifecycle is the most nested body in the API, so a few notes:
-
-- The rule identifier is `id`, and the on/off field is `status`, which is `Enabled` or `Suspended`
-- The prefix goes inside `filter`, and expiry inside `expiration: {"days": N}`, not as flat fields
-- Each transition needs exactly one of `days` or `date`. Sending both, or neither, is a `422`
-- Also available: `noncurrent_version_expiration: {"noncurrent_days": N}` to clean up old versions, and `abort_incomplete_multipart_upload` so an abandoned upload does not bill forever
-- At least one rule is required, up to 200
-
-Other reads and changes available to an API key: `GET .../buckets` to list them all, `GET .../buckets/{id}` for detail, `GET .../buckets/{id}/usage` for bytes and object counts, `GET .../buckets/{id}/metrics`, and `POST .../buckets/{id}/upgrade` to raise `quota_gb` or change the default storage class.
-
-Advanced settings stay in the web console by design: bucket policy, replication, CDN, access points, object lock, encryption keys, ownership and ACL, and bucket deletion. Each of those can expose or destroy data, so they require a signed in session rather than an API key. If you need one of them automated, contact us.
+Other calls available to an API key: `GET .../buckets` to list them all, `GET .../buckets/{id}` for detail, `GET .../buckets/{id}/usage` for bytes and object counts, `GET .../buckets/{id}/metrics`, and `POST .../buckets/{id}/upgrade` to raise `quota_gb` or change the default storage class.
 
 Step 7: send generated media straight to your bucket
 
@@ -568,7 +506,7 @@ If any id in the list was not registered by your account, the whole request is r
 
 Complete working example
 
-This script runs the full flow: buy a bucket, alias it, set a lifecycle rule, generate an image and a video into it, then list what landed there.
+This script runs the full flow: buy a bucket, alias it, generate an image and a video into it, then list what landed there.
 
 ```python
 """FOTOhub end to end: storage, generation, delivery. Python 3.9+, needs httpx."""
@@ -641,16 +579,6 @@ with httpx.Client(timeout=180) as c:
         c.post(f"{BASE}/v1/storage/s3/buckets/{bucket_id}/aliases",
                headers=H, json={"alias": ALIAS, "public_prefixes": []})
 
-        # 3. Expire scratch files so they stop billing after a week. Note the
-        #    nesting: prefix goes in `filter`, expiry in `expiration`.
-        check(c.put(f"{BASE}/v1/storage/s3/buckets/{bucket_id}/lifecycle", headers=H, json={
-            "rules": [{"id": "expire-tmp",
-                       "status": "Enabled",
-                       "filter": {"prefix": "tmp/"},
-                       "expiration": {"days": 7},
-                       "abort_incomplete_multipart_upload": {"days_after_initiation": 3}}]
-        }))
-
     # 4. Image: synchronous, charged on the response.
     img = check(c.post(f"{BASE}/v1/ai/generate/image", headers=H, json={
         "prompt": "a plain grey ceramic mug on a white table, product photo",
@@ -721,7 +649,7 @@ Handle these five cases and your integration behaves correctly under all normal 
 - `402 insufficient_funds`: you hold some money but not enough for this request. Read `shortfall_usd`, top up, retry. Nothing was charged, and the payload includes `"charged": false` to say so plainly
 - `403 api_access_required`: your balance is exactly zero, which disables API access. Top up. Check for this as well as `402` when detecting a funding problem
 - `403 plan_gate_exceeded`: you reached your bucket count limit. Not a money problem, and topping up will not raise it
-- `429`: you exceeded a rate limit. Video submits allow 5 per minute, video polls 60 per minute, uploads 20 per minute, most other endpoints 60 per minute. Back off and retry
+- `429`: you exceeded a rate limit. Image requests allow 30 per minute, video polls 60 per minute, most other endpoints 60 per minute. Back off and retry
 - `400`: an invalid parameter, for example an unsupported resolution for the chosen model. The message names the accepted values. We reject rather than substitute, because price depends on these values
 
 Also worth knowing: `404` on a bucket or asset id means "not found or not yours", and the two cases are deliberately indistinguishable. `410` on a bucket means it is being decommissioned, in which case reads and downloads still work during the grace period but writes do not.
@@ -729,8 +657,8 @@ Also worth knowing: `404` on a bucket or asset id means "not found or not yours"
 What you are charged for, and what you are not
 
 - Images and videos: charged per generation, at the moment of the request. The exact figure is `cost_usd` on the response, and `billing.balance_usd` shows what remains
-- Storage: charged hourly on the bytes you actually store, plus real request counts, plus tiered egress, plus a small fixed fee per bucket. Old object versions and abandoned multipart parts count as stored bytes
-- Free: uploads, asset registration, listing, polling, balance checks, presigning, bucket configuration, and raising a quota
+- Storage: charged hourly on the bytes you actually store, plus real request counts, plus tiered egress, plus a small fixed fee per bucket. Abandoned multipart parts count as stored bytes
+- Free: uploads, asset registration, listing, polling, balance checks, presigning, and raising a quota
 - Failed generations: not charged. If the failure happens after a charge, the refund is automatic and the response reports `refunded: true`
 - Failed delivery to your bucket: the generation charge is refunded too (through that generation's normal refund), and the file stays at its result URL
 

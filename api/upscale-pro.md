@@ -7,7 +7,7 @@ FOTOhub Upscale Pro 4K is a generative upscaler for images and short video spans
 - **Video**: 2x, 3x or 4x of one span of up to 30 s and 240 frames, output up to 1920 x 1080
 - **Price shown first**: the free `quote` route tells you the applied scale, output size, ETA, billed units and whether your account can run it
 - **Failed means not charged**: every failure, timeout or cancel is refunded once
-- **EU processing**: Upscale Pro jobs are processed in the EU (`processing_region: "eu"`)
+- **Region reported**: every job carries `processing_region`
 :::
 
 ::: warning Plan and availability
@@ -28,7 +28,7 @@ Upscale Pro is part of the **Professional plan and above**. On a lower plan ever
 `POST /v1/video/upscale` with `"quality": "pro"` starts the same video job (see [Video Editing](/api/video-editing#upscale-pro-quality-pro)).
 
 **Base URL:** `https://apis.fotohub.app`
-**Authentication:** `Authorization: Bearer fh_live_your_api_key` (see [Authentication](/api/authentication)). Every route above also accepts a dashboard session.
+**Authentication:** `Authorization: Bearer YOUR_API_KEY` (see [Authentication](/api/authentication)). Every route above also accepts a dashboard session.
 
 ## Pricing
 
@@ -239,7 +239,7 @@ Free. Send the size you are about to upscale; nothing is fetched and nothing is 
   "required_plan": "professional",
   "upgrade_url": "/generate/prices",
   "kind": "video",
-  "price_key": "<key to look up in GET /v1/pricing>",
+  "price_key": "<price key>",
   "processing_region": "eu",
   "limits": {"max_vid_frames": 240, "max_vid_long_side": 1920, "max_vid_short_side": 1080,
              "max_vid_out_px": 2073600, "max_img_out_px": 16777216},

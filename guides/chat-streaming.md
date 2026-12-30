@@ -6,7 +6,7 @@ Use FOTOhub's OpenAI-compatible chat API to build conversational AI applications
 `POST /v1/ai/chat/completions` with `stream: true` returns OpenAI-compatible `chat.completion.chunk` events, then a final usage chunk with `usage` and `cost_usd`, then `data: [DONE]`. The OpenAI SDKs read it directly when pointed at `https://apis.fotohub.app/v1/ai`. See [Chat / LLM](/api/chat-llm#streaming).
 
 For `type`-keyed frames and tool-use events use `POST /v1/ai/agent/stream`, documented in the
-[Streaming Guide](/guides/streaming). The examples on this page use the non-streaming call.
+[Streaming Guide](/guides/streaming). 
 :::
 
 ## Prerequisites
@@ -50,26 +50,23 @@ const response = await client.chat({
 });
 
 console.log(response.choices[0].message.content);
-console.log(`Cost: $${response.billing?.cost_usd ?? 0}`);
+// cost_usd is returned by the API; the 1.10.0 types do not list it.
+console.log(`Cost: $${(response as unknown as { cost_usd?: number }).cost_usd ?? 0}`);
 ```
 :::
 
 ::: tip Billing block is authoritative
 `billing.cost_usd` is authoritative — billing on chat endpoints is metered by token counts charged directly to your prepaid USD wallet.
 
-`usage` is also present in the response, but it is passed straight through from
-the upstream provider and falls back to an empty object `{}` when the provider
-omits it. Read it defensively (`response.get("usage", {}).get("total_tokens")`)
-rather than assuming `total_tokens` exists. For guaranteed token counts use
-`/v1/ai/chat/claude` (per-token billing) or `/v1/ai/agent/stream`.
+`usage` holds the token counts the charge was computed from.
 :::
 
 ---
 
 ## Real-time Responses
 
-For streaming output, use the agent endpoint. It is the only SSE route in the
-API:
+With the Python SDK, pass `stream=True` to `client.chat()` and print each `chunk.delta_content`.
+The agent endpoint streams `type`-keyed frames instead:
 
 ```python
 import json
@@ -77,11 +74,11 @@ import requests
 
 resp = requests.post(
     "https://apis.fotohub.app/v1/ai/agent/stream",
-    headers={"Authorization": "Bearer fh_live_your_api_key",
+    headers={"Authorization": "Bearer YOUR_API_KEY",
              "Content-Type": "application/json"},
     json={
-        "model": "gpt-5.6-terra",   # note: agent model IDs differ from chat IDs
-        "messages": [{"role": "user", "content": "Write a haiku about programming"}],
+        "model": "gpt-5.6-terra",
+        "messages": [{"role": "user", "content": "Write a short poem about programming"}],
     },
     stream=True,
 )
@@ -109,20 +106,7 @@ covered in the [Streaming Guide](/guides/streaming).
 
 ## Available Models
 
-`/v1/ai/chat/completions` bills per token and accepts the five chat models below. Any other ID returns `400`
-with the supported list, except `gpt-4o`, which is redirected and billed as `gpt-5.4`.
-
-| Model | ID | Input / output $ per 1M tokens | Best for |
-|-------|-----|:------------------------------:|----------|
-| GPT-5.6 Sol | `gpt-5.6-sol` | 5.00 / 30.00 | Most capable |
-| GPT-5.6 Terra | `gpt-5.6-terra` | 2.00 / 12.00 | Balanced quality and cost |
-| GPT-5.6 Luna | `gpt-5.6-luna` | 0.20 / 1.20 | Fast, cheapest |
-| GPT-5.4 | `gpt-5.4` | 2.50 / 15.00 | General use |
-| GPT-5.4 mini | `gpt-5.4-mini` | 0.75 / 4.50 | Light general use |
-
-Claude and Nova model IDs are no longer available and return `400` with code `model_not_available`.
-The token-based endpoint (`/v1/ai/chat/claude`) and the agent endpoints accept the same IDs. See the full
-[Chat / LLM API reference](/api/chat-llm) for billing details.
+Use a chat model ID from the [chat models table](/api/chat-llm#chat-models), for example `gpt-5.6-terra` or `gpt-6-luna`. The live list with prices is `GET https://apis.fotohub.app/v1/models`. Retired IDs such as `claude-*` or `nova-*` return `400` with code `model_not_available`. `gpt-4o` is redirected to `gpt-5.4`.
 
 ---
 
@@ -153,7 +137,7 @@ print(response["choices"][0]["message"]["content"])
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `model` | string | required | One of the five IDs above. |
+| `model` | string | required | A [chat model](/api/chat-llm#chat-models) ID. |
 | `messages` | array | required | Conversation history. Empty returns `400`. |
 | `max_tokens` | int | — | Maximum tokens to generate. |
 | `stream` | bool | `false` | `true` returns an SSE stream. |
@@ -236,7 +220,7 @@ export async function POST(req: Request) {
 
 ## Related
 
-- [Streaming Guide](/guides/streaming) — the real SSE endpoint
+- [Streaming Guide](/guides/streaming) — frames of the agent endpoint
 - [Chat / LLM API Reference](/api/chat-llm)
 - [SDK Setup](/guides/sdk-setup)
 - [Token Billing Guide](/guides/token-billing)

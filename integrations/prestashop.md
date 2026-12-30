@@ -4,18 +4,16 @@ Generate AI product images, remove backgrounds, and bulk-process your PrestaShop
 
 ## Installation
 
-1. Download the module from [GitHub](https://github.com/fotohubapp/prestashop-module)
-2. Go to **Modules → Module Manager** in PrestaShop back office
-3. Click **Upload a Module** and select the zip file
-4. Click **Configure** after installation
-
-Or via command line:
+The repository has no release archive. The module is its `fotohubai/` directory:
 
 ```bash
-cd /var/www/prestashop/modules/
-unzip fotohubai.zip
+git clone https://github.com/fotohubapp/prestashop-module.git
+cp -r prestashop-module/fotohubai /var/www/prestashop/modules/
+cd /var/www/prestashop
 php bin/console prestashop:module install fotohubai
 ```
+
+To install from the back office instead, zip the `fotohubai/` directory and use **Modules → Module Manager → Upload a Module**.
 
 ## Configuration
 
@@ -45,16 +43,11 @@ Generate AI images directly from the product edit page:
 
 ### Bulk Catalog Processing
 
-Process multiple products at once:
+The module adds **Bulk Processing**, **Drafts Review**, **Video Generation**, **Creative Tools**, **AI Copywriter** and **Analytics** pages under its FOTOhub AI menu entry. Pick products by category or missing images, choose an operation, and review the results.
 
-1. Go to **Catalog → FOTOhub Bulk** (added by the module)
-2. Filter products by category, manufacturer, or missing images
-3. Select action:
-   - **Generate** — Create new product photos
-   - **Remove Background** — Process existing product images
-   - **Upscale** — Enhance low-resolution images
-4. Click **Start Processing**
-5. Progress bar shows real-time status
+::: warning Text and video features
+The module asks for chat model names (Google Flash aliases and similar) and a video model that are switched off or no longer accepted by the API, so copywriting and video generation with default settings fail with `400`. Image generation and background removal use separate endpoints.
+:::
 
 ### Background Removal
 
@@ -74,17 +67,6 @@ Upscale low-resolution product images:
 3. Click **"Upscale (2x/4x)"**
 4. High-resolution version replaces the original
 
-## Admin Controller
-
-The module adds a dedicated admin page at **Catalog → FOTOhub Bulk** with:
-
-- Product list with image status indicators
-- Batch selection (checkbox per product)
-- Action selector (generate / remove-bg / upscale)
-- Queue progress with thumbnails
-- Prepaid USD wallet balance display
-- Generation history log
-
 ## Hooks
 
 The module uses PrestaShop hooks for seamless integration:
@@ -92,7 +74,7 @@ The module uses PrestaShop hooks for seamless integration:
 | Hook | Purpose |
 |------|---------|
 | `displayAdminProductsExtra` | Adds "Generate with AI" button on product page |
-| `actionAdminProductsControllerSaveAfter` | Optional auto-generation on product save |
+| `actionAdminProductsControllerSaveAfter` | Runs after a product is saved |
 | `displayBackOfficeHeader` | Loads admin CSS/JS assets |
 
 ## Smarty Variables
@@ -102,7 +84,7 @@ In custom templates, access FOTOhub data:
 ```smarty
 {* Check if FOTOhub is configured *}
 {if $fotohub_configured}
-  <p>Wallet balance: ${$fotohub_wallet_balance} USD</p>
+  <p>Balance: {$fotohub_credits}</p>
   <p>Plan: {$fotohub_plan}</p>
 {/if}
 ```
@@ -116,7 +98,7 @@ The module includes `FotoHubApiClient` class for custom development:
 require_once _PS_MODULE_DIR_ . 'fotohubai/classes/FotoHubApiClient.php';
 
 $client = new FotoHubApiClient(
-    Configuration::get('FOTOHUBAI_API_KEY')
+    Module::getInstanceByName('fotohubai')->getDecryptedApiKey()
 );
 
 // Generate an image

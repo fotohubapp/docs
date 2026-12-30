@@ -913,7 +913,7 @@ Send **exactly one** of `masks_url` and `static_mask_url` (both or neither is a 
 
 ### Engines and where they run
 
-The job runs on the **Pro** engine, processed in the EU (`processing_region: "eu"`). When the Pro engine is unavailable, the **Standard** remover may run the job instead, on FOTOhub-operated GPU servers in the United States: the job then says `engine: "standard"`, `fallback: true`, `fallback_reason` and `processing_region: "us"`. If a job charged at the Pro price is finished by the Standard remover, the price difference is refunded and the job shows `fallback_refunded_credits`, `fallback_refunded_usd` and `fallback_note`.
+The job runs on the **Pro** engine (`processing_region: "eu"`). When the Pro engine is unavailable, the **Standard** remover may run the job instead, on FOTOhub-operated GPU servers in the United States: the job then says `engine: "standard"`, `fallback: true`, `fallback_reason` and `processing_region: "us"`. If a job charged at the Pro price is finished by the Standard remover, the price difference is refunded and the job shows `fallback_refunded_credits`, `fallback_refunded_usd` and `fallback_note`.
 
 ### Pricing
 
@@ -1056,17 +1056,17 @@ Refusals before the charge end their message with "Your wallet was not charged f
 
 The editing operations are billed **flat per call** from your prepaid USD wallet: the price depends on the operation, not on the length or resolution of the video. There are no API credits — see [Billing & Pricing](/api/billing).
 
-| Operation | Billing | Description |
+| Operation | USD per call | Description |
 |-----------|---------|-------------|
-| Transcode | flat per call | Container, codec, quality, resolution |
-| Merge | flat per call | Concatenate multiple video clips |
-| Speed | flat per call | Speed change, 0.1x-10x |
-| Stabilize | flat per call | Camera-shake removal |
-| Subtitles | flat per call | Burn in your SRT subtitles |
-| Effects | flat per call | Colour adjustments and looks |
-| Watermark | flat per call | Text watermark |
-| Upscale (`standard`) | flat per call | 2x-4x resampling; `pro` is priced per second, see [Upscale Pro](/api/upscale-pro#pricing) |
-| AI Director | flat per call | Any mode: plan, remix or rendered remix |
+| Transcode | $0.053591 | Container, codec, quality, resolution |
+| Merge | $0.107181 | Concatenate multiple video clips |
+| Speed | $0.107181 | Speed change, 0.1x-10x |
+| Stabilize | $0.160772 | Camera-shake removal |
+| Subtitles | $0.160772 | Burn in your SRT subtitles |
+| Effects | $0.107181 | Colour adjustments and looks |
+| Watermark | $0.107181 | Text watermark |
+| Upscale (`standard`) | $0.214362 | 2x-4x resampling; `pro` is priced per second, see [Upscale Pro](/api/upscale-pro#pricing) |
+| AI Director | $0.267953 | Any mode: plan, remix or rendered remix |
 
 **Billing notes:**
 - The current USD price of each operation is listed by [`GET /v1/pricing`](/api/models#pricing-notes), the source of truth; the amounts in the response examples on this page are illustrative.
@@ -1075,37 +1075,7 @@ The editing operations are billed **flat per call** from your prepaid USD wallet
 
 ## Rate Limits
 
-Rate limits depend on your subscription tier:
-
-### Per-Tier Limits
-
-| Endpoint | Free | Pay-as-you-go | Growth | Business | Enterprise |
-|----------|------|---------------------|-----------------|----------------------|------------|
-| `transcode` | 5/min | 15/min | 40/min | 120/min | Custom |
-| `merge` | 3/min | 10/min | 30/min | 100/min | Custom |
-| `speed` | 5/min | 15/min | 40/min | 120/min | Custom |
-| `stabilize` | 3/min | 10/min | 30/min | 80/min | Custom |
-| `subtitles` | 3/min | 10/min | 30/min | 80/min | Custom |
-| `effects` | 5/min | 15/min | 40/min | 120/min | Custom |
-| `watermark` | 5/min | 15/min | 40/min | 120/min | Custom |
-| `upscale` | 2/min | 5/min | 15/min | 40/min | Custom |
-| `ai-director` | 2/min | 5/min | 15/min | 40/min | Custom |
-
-### Burst Limits
-
-All tiers have a burst limit of 3x the per-minute rate for up to 10 seconds. Example: the Growth tier can burst to 120 req/min on `transcode` for 10s before throttling to 40/min.
-
-### Rate Limit Headers
-
-Every response includes:
-
-```
-X-RateLimit-Limit: 40
-X-RateLimit-Remaining: 38
-X-RateLimit-Reset: 1719936000
-```
-
-Exceeding the limit returns HTTP 429 with a `Retry-After` header (seconds until reset).
+Limits depend on your API tier; see `GET /v1/tiers/current`. A `429` carries `Retry-After`.
 
 ---
 
@@ -1373,15 +1343,3 @@ console.log(`2x version: ${big.output_url}`);
 - Burn in subtitles for accessibility
 - Merge lecture segments with transitions
 - Stabilize presentation recordings
-
----
-
-## Enterprise
-
-For higher limits, SLA guarantees, dedicated processing capacity, and priority queues:
-- Email: sales@fotohub.app
-- Custom rate limits up to 1000 req/min
-- Guaranteed processing times (P95 SLA)
-- Dedicated GPU instances for upscale and AI Director
-- Volume discounts starting at 10,000 operations/month
-- On-premise deployment available

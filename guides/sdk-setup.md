@@ -24,7 +24,7 @@ Source code:
 pip install fotohub
 ```
 
-Dependencies: `httpx` (HTTP client) + `pydantic` (type validation). Python 3.9 or higher required.
+Python 3.9 or higher. The client is built on `httpx`, and methods return plain dictionaries.
 
 ### Configure
 
@@ -57,9 +57,16 @@ For high-throughput applications, use the async client:
 ```python
 from fotohub import AsyncFotoHub
 
-async with AsyncFotoHub(api_key="fh_live_...") as client:
-    result = await client.generate_image(prompt="A sunset")
-    print(result.images[0].url)
+import asyncio
+
+
+async def main():
+    async with AsyncFotoHub(api_key="fh_live_...") as client:
+        result = await client.generate_image("A sunset", model="seedream-5-0-260128")
+        print(result["images"][0])
+
+
+asyncio.run(main())
 ```
 
 ### Verify Installation
@@ -72,8 +79,8 @@ result = client.generate_image(
     prompt="Hello world test",
     model="seedream-5-0-260128"
 )
-print(f"Generated: {result.images[0].url}")
-print(f"USD charged: {result.usd_charged}")
+print(f"Generated: {result['images'][0]}")
+print(f"USD charged: {result['cost_usd']}")
 ```
 
 ---
@@ -132,8 +139,7 @@ const result = await client.generateImage({
   prompt: "Hello world test",
   model: "seedream-5-0-260128",
 });
-console.log(`Generated: ${result.images[0].url}`);
-console.log(`USD charged: ${result.usdCharged}`);
+console.log("Generated:", result.images[0]);
 ```
 
 ---
@@ -178,10 +184,10 @@ except AuthError:
 except RateLimitError as e:
     print(f"Rate limited — retry after {e.retry_after}s")
 except InsufficientFundsError:
-    print("Top up USD wallet balance at fotohub.app/billing")
+    print("Top up the USD wallet at fotohub.app/console/wallet")
 ```
 ```typescript [TypeScript]
-import { FotoHub, RateLimitError, InsufficientFundsError, AuthenticationError } from "fotohub";
+import { FotoHub, RateLimitError, InsufficientCreditsError, AuthenticationError } from "fotohub";
 
 const client = new FotoHub({ apiKey: "..." });
 
@@ -192,8 +198,8 @@ try {
     console.error("Invalid API key");
   } else if (e instanceof RateLimitError) {
     console.error(`Rate limited — retry after ${e.retryAfter}s`);
-  } else if (e instanceof InsufficientFundsError) {
-    console.error("Top up USD wallet balance at fotohub.app/billing");
+  } else if (e instanceof InsufficientCreditsError) {
+    console.error("Top up the USD wallet at fotohub.app/console/wallet");
   }
 }
 ```

@@ -1,118 +1,93 @@
 # OCR & Document Intelligence
 
-::: warning First-party only — not reachable with an `fh_live_*` API key
-All FOTOhub document/OCR routes authenticate with a Supabase **user session
-JWT**, the same token the web app itself uses — not an `fh_live_*` developer
-API key. If you only hold an API key, every endpoint on this page returns
-`401`.
+Read text from images and scans, and work with PDF and office files, with your API key. For turning the text into structured fields see [Document Intelligence](/api/document-intelligence).
 
-This page previously documented `POST /v1/ai/document/ocr`,
-`POST /v1/ai/document/invoice`, `POST /v1/ai/document/redact`,
-`POST /v1/ai/document/pdf-to-images`, `POST /v1/ai/document/batch`, and
-`POST /v1/ai/document/export`. None of those routes exist — they return
-`404`. There is no PII redaction, PDF-to-image conversion, batch OCR, or
-result-export endpoint on the API. Full detail on the three real endpoints
-below — parameters, response shapes, errors — lives on
-[Document Intelligence](/api/document-intelligence); this page is the
-OCR-focused summary of the same three routes.
-:::
-
-**Base URL:** `https://apis.fotohub.app` · **Auth:** `Authorization: Bearer <supabase_user_jwt>`
-**Formats:** PDF, JPEG, PNG, TIFF — max **10 MB** per document
-
----
+**Base URL:** `https://apis.fotohub.app` · **Auth:** `Authorization: Bearer YOUR_API_KEY`
 
 ## OCR — Text Detection
 
-Plain text extraction, no structural analysis.
+| Route | Input | Result |
+|-------|-------|--------|
+| `POST /v1/vision/ocr` | one image URL | lines with boxes and confidence, plus the full text |
+| `POST /v1/ai/analyze/image` with `features: ["ocr"]` | one image URL | text and blocks, together with other [image analysis](/api/image-analysis) if you ask for it |
+| `POST /v1/cpu/ocr` | uploaded images or PDFs, up to 10 pages | job with `ocr.json` and `ocr.txt` |
+| `POST /v1/cpu/pdf/ocr` | one uploaded PDF | a searchable PDF |
 
-```http
-POST /v1/ai/document/detect-text
-```
+Prices are listed by [`GET /v1/pricing`](/api/billing).
 
-**Billing:** $0.0015/page, charged from the USD wallet.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `document` | string | **Yes** | Base64-encoded image/PDF, max 10 MB. |
+### One image
 
 ```bash
-DOC_B64=$(base64 -w 0 receipt.jpg)
-curl -X POST "https://apis.fotohub.app/v1/ai/document/detect-text" \
-  -H "Authorization: Bearer $SUPABASE_USER_JWT" \
+curl -X POST https://apis.fotohub.app/v1/vision/ocr \
+  -H "Authorization: Bearer $FOTOHUB_API_KEY" \
   -H "Content-Type: application/json" \
-  -d "{\"document\": \"$DOC_B64\"}"
+  -d '{"image_url": "https://example.com/receipt.jpg", "mode": "text"}'
 ```
 
-Response: `{ "text": "...", "lines": [{"text": "...", "confidence": 99.8}], "total_lines": 12, "cost_usd": 0.0015, ... }`
+`mode` is `text` (default: lines with boxes in image pixels) or `document` (reading-order text without boxes). The answer has `text`, `blocks`, `count`, `image_size` and `mode`.
 
-See [Document Intelligence → Detect Text](/api/document-intelligence#detect-text-ocr) for the full response shape.
+```python
+import os
+import requests
 
----
+res = requests.post(
+    "https://apis.fotohub.app/v1/ai/analyze/image",
+    headers={"Authorization": f"Bearer {os.environ['FOTOHUB_API_KEY']}"},
+    json={"image_url": "https://example.com/receipt.jpg", "features": ["ocr"]},
+)
+res.raise_for_status()
+print(res.json()["ocr"]["text"])
+```
+
+### Scanned PDFs and several pages
+
+`/v1/cpu/*` tools take files from your FOTOhub storage, not URLs: upload, submit, then poll the job. How uploads, quotes and jobs work is described in [CPU tools](/api/cpu-tools#full-tool-family).
+
+```python
+import os
+import time
+import requests
+
+API = "https://apis.fotohub.app/v1/cpu"
+HEADERS = {"Authorization": f"Bearer {os.environ['FOTOHUB_API_KEY']}"}
+
+data = open("scan.pdf", "rb").read()
+up = requests.post(f"{API}/inputs/upload-url", headers=HEADERS,
+                   json={"name": "scan.pdf", "size": len(data)}).json()
+requests.put(up["upload_url"], data=data, headers={"Content-Type": "application/pdf"}).raise_for_status()
+
+submit = requests.post(f"{API}/ocr", headers=HEADERS, json={
+    "input_refs": [{"bucket": up["bucket"], "path": up["path"], "name": "scan.pdf",
+                    "size": len(data), "content_type": "application/pdf"}],
+})
+submit.raise_for_status()
+job_id = submit.json()["job_id"]  # absent when the answer is {"available": false}: nothing was charged
+
+while True:
+    job = requests.get(f"{API}/jobs/{job_id}", headers=HEADERS).json()
+    if job["status"] in ("succeeded", "failed", "cancelled", "refunded"):
+        break
+    time.sleep(3)
+
+for out in job.get("outputs") or []:
+    if out["name"] == "ocr.txt":
+        print(requests.get(out["url"]).text)
+```
+
+A tool that is not enabled for your account answers `403 feature_disabled` and nothing is charged.
+
+## Working with PDF and office files
+
+| Task | Route |
+|------|-------|
+| Merge, split, compress, convert (Office and PDF) | `POST /v1/documents/merge`, `/split`, `/compress`, `/convert`: see [simple file tools](/api/cpu-tools) |
+| Rotate, protect, watermark, page numbers, redact, sign, compare, forms, repair | `/v1/cpu/pdf/*` |
+| Markdown, text, CSV, EPUB conversions | `POST /v1/cpu/docs/convert` |
 
 ## Invoice & Receipt Extraction
 
-Structured vendor/line-item/total extraction via AWS Textract's
-`AnalyzeExpense`.
-
-```http
-POST /v1/ai/document/analyze-expense
-```
-
-**Billing:** $0.01/page.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `document` | string | **Yes** | Base64-encoded invoice/receipt, max 10 MB. |
-
-```bash
-DOC_B64=$(base64 -w 0 invoice.jpg)
-curl -X POST "https://apis.fotohub.app/v1/ai/document/analyze-expense" \
-  -H "Authorization: Bearer $SUPABASE_USER_JWT" \
-  -H "Content-Type: application/json" \
-  -d "{\"document\": \"$DOC_B64\"}"
-```
-
-See [Document Intelligence → Analyze Expense](/api/document-intelligence#analyze-expense-invoice-receipt-extraction)
-for the full response shape (`summary` fields carry confidence, `line_items`
-fields do not).
-
----
+With an API key, read the text with one of the routes above and let FOTOhub AI turn it into fields: see the [invoice recipe](/recipes/document-intelligence-pipeline).
 
 ## Analyze — Tables & Forms
 
-Table extraction and form key-value pairs.
-
-```http
-POST /v1/ai/document/analyze
-```
-
-**Billing:** flat $0.015/page regardless of which `features` you request.
-
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| `document` | string | **Yes** | — | Base64-encoded document, max 10 MB. |
-| `features` | string[] | No | `["TABLES", "FORMS"]` | `"TABLES"`, `"FORMS"`, `"SIGNATURES"`, `"LAYOUT"`. |
-
-```bash
-DOC_B64=$(base64 -w 0 form.pdf)
-curl -X POST "https://apis.fotohub.app/v1/ai/document/analyze" \
-  -H "Authorization: Bearer $SUPABASE_USER_JWT" \
-  -H "Content-Type: application/json" \
-  -d "{\"document\": \"$DOC_B64\", \"features\": [\"TABLES\", \"FORMS\"]}"
-```
-
-See [Document Intelligence → Analyze Document](/api/document-intelligence#analyze-document-tables-forms)
-for the full response shape — note `tables` is a list of raw `string[][]`
-grids, not objects with page/confidence metadata.
-
----
-
-## Error Responses
-
-| HTTP Status | Description |
-|:---|:---|
-| `400` | Missing `document` field, or document exceeds 10 MB. |
-| `401` | Missing/invalid/expired Supabase user JWT — **not** an `fh_live_*` API key. |
-| `402` | Insufficient wallet balance. Top up at [fotohub.app/console/billing](https://fotohub.app/console/billing). |
-| `502` | Textract failed to process the document; the charge is refunded automatically. |
+Table and form analysis is available only to signed-in users of the web app, not to API keys ([details](/api/document-intelligence#routes-for-signed-in-web-users)).

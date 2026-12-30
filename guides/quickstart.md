@@ -1,8 +1,6 @@
 # Quickstart
 
-From nothing to a generated image in about five minutes. Every request and
-response on this page was executed against production on 2026-09-18 — the costs
-and timings are the ones the platform actually reported, not illustrations.
+From nothing to a generated image in about five minutes.
 
 ## 1. Get a key
 
@@ -30,9 +28,7 @@ curl -s https://apis.fotohub.app/v1/models | head -c 400
 curl -s https://apis.fotohub.app/v1/pricing | head -c 400
 ```
 
-As of this writing the catalogue answers **106 models across 19 providers** —
-56 video, 35 image, 10 audio, 5 text. Filter it with
-`GET /v1/models?category=image`.
+Filter the list with `GET /v1/models?category=image`.
 
 ::: tip Price a run before you make it
 `/v1/pricing` currently reports `"margin": 1.0`, meaning the price you are
@@ -54,7 +50,7 @@ curl -X POST https://apis.fotohub.app/v1/ai/generate/image \
   }'
 ```
 
-This returned `200 OK` after **21.0 seconds** and charged **$0.0315**:
+It answers `200` with the result (balance and ids below are illustrative):
 
 ```json
 {
@@ -100,17 +96,16 @@ This is the single most useful thing to learn about the API, and it is worth
 learning now rather than on your first timeout.
 
 **Synchronous** — the result comes back on the same request. The connection is
-held open for as long as generation takes (21 s above).
+held open for as long as generation takes.
 
 | Endpoint | Returns |
 |---|---|
-| `POST /v1/ai/generate/image` | `images[]` |
-| `POST /v1/ai/generate/music` | audio URL |
-| `POST /v1/ai/generate/sfx` | audio URL |
-| `POST /v1/ai/generate/speech` | audio URL |
+| `POST /v1/ai/generate/image` (for example `seedream-5-0-260128`) | `images[]` |
+| `POST /v1/ai/generate/music` (default model) | `audio_url` |
+| `POST /v1/ai/generate/sfx` | `audio_url` |
+| `POST /v1/ai/generate/speech` | `audio_url` |
 | `POST /v1/ai/chat/completions` | message |
-| `POST /v1/ai/generate/3d` | the finished mesh |
-| `POST /v1/ai/edit/image` | `images[]` |
+| `POST /v1/ai/generate/3d` with `fh-lite-3d` or `fh-text-3d` | the finished mesh |
 
 **Asynchronous** — `202 Accepted` with a `job_id` and a `poll_url`, which you
 poll until `status` is `completed` or `failed`.
@@ -118,32 +113,27 @@ poll until `status` is `completed` or `failed`.
 | Submit | Poll |
 |---|---|
 | `POST /v1/ai/generate/video` | `GET /v1/ai/generate/video/{job_id}` |
-| `POST /v1/ai/generate/image` with `model: ida-q-image` | `GET /v1/ai/generate/image/ida-q/{job_id}` |
+| `POST /v1/ai/generate/image` with `model: ida-q-image-2` | `GET /v1/ai/generate/image/ida-q-image-2/{job_id}` |
 | `POST /v1/ai/tryon` | `GET /v1/ai/tryon/{job_id}` |
 
-::: warning 3D looks async and is not
-`POST /v1/ai/generate/3d` returns the finished model on the same request.
-`GET /v1/ai/generate/3d/{job_id}` exists, but it is **not** a poll — it re-signs
-the expiring download link for an asset that is already finished. A loop written
-against it as a poll never terminates, because the record is `completed` the
-first time you read it.
-:::
+Some other image and music models are queued too (`nano-banana-*`,
+`kling-image-*`, `midjourney-*`, `lyria-3`, and others). They answer `202` the
+same way, so treat a `job_id` in the answer as "poll `poll_url`".
 
 An async submit looks like this:
 
 ```json
 {
-  "model": "ida-q-image",
+  "model": "ida-q-image-2",
   "job_id": "…",
   "status": "queued",
   "estimated_seconds": 25,
-  "poll_url": "https://apis.fotohub.app/v1/ai/generate/image/ida-q/…"
+  "poll_url": "https://apis.fotohub.app/v1/ai/generate/image/ida-q-image-2/…"
 }
 ```
 
-Note that **the charge happens at submit time**, not at completion. If the
-engine then fails the job, the poll that observes the failure issues the refund
-and says so in the response.
+The **charge happens at submit time**, not at completion. If the job then fails,
+the charge is refunded.
 
 ## 5. Install an SDK
 
@@ -163,8 +153,8 @@ npm install -g fotohubapp-cli
 
 :::
 
-The SDK client reads `FOTOHUB_API_KEY` from the environment when you do not
-pass a key explicitly.
+The Python client reads `FOTOHUB_API_KEY` from the environment when you do not
+pass a key. The TypeScript client needs `apiKey`.
 
 ::: code-group
 
@@ -190,23 +180,23 @@ print(client.list_models(category="image"))
 ```typescript [TypeScript]
 import { FotoHub } from "fotohub";
 
-const client = new FotoHub({ apiKey: process.env.FOTOHUB_API_KEY });
+const client = new FotoHub({ apiKey: process.env.FOTOHUB_API_KEY! });
 
 const result = await client.generateImage({
   model: "seedream-5-0-260128",
   prompt: "a single green apple on a white studio backdrop",
-  aspectRatio: "1:1",
+  aspect_ratio: "1:1",
 });
 
-console.log(result.images[0].url);
+const [image] = result.images as unknown as Array<{ url: string }>;
+console.log(image.url);
 ```
 
 :::
 
-For the genuinely async endpoints the Python SDK ships blocking helpers so you
-do not have to write the poll loop yourself: `wait_for_video()` and
-`wait_for_tryon()`. (`wait_for_3d()` also exists, but 3D returns its result
-inline — you do not need it.)
+For video, both SDKs have a method that submits and polls for you:
+`generate_seedance()` in Python, `generateSeedance()` in TypeScript, with any
+current video model. For try-on use `wait_for_tryon()` / `waitForTryOn()`.
 
 ## 6. Handle the errors you will actually hit
 
@@ -216,7 +206,7 @@ inline — you do not need it.)
 | `401` | Key missing, malformed or revoked | Check the `Authorization: Bearer` header |
 | `402` | `insufficient_funds` — the wallet cannot cover the call | Top up in Console → Wallet |
 | `429` | Rate limit | Back off and retry; see [Rate Limits](/api/rate-limits) |
-| `5xx` | Engine failure | The charge is refunded; retry is safe |
+| `5xx` | Engine failure | A failed generation is refunded; retry with the same `X-Idempotency-Key` |
 
 A `402` is returned **before** any GPU is touched, so a wallet that is too thin
 costs you nothing but the round trip.
@@ -225,10 +215,10 @@ costs you nothing but the round trip.
 
 Pick the quickstart for what you are building:
 
-- [Images](/guides/quickstart-image) — 35 models, synchronous, seconds
-- [Video](/guides/quickstart-video) — 56 models, asynchronous, per-second billing
-- [Audio, speech & music](/guides/quickstart-audio) — synchronous, per-minute and per-1K-character billing
-- [3D models](/guides/quickstart-3d) — asynchronous, per-request billing
+- [Images](/guides/quickstart-image)
+- [Video](/guides/quickstart-video) — asynchronous, priced per second
+- [Audio, speech & music](/guides/quickstart-audio)
+- [3D models](/guides/quickstart-3d)
 
 Then: [Authentication](/api/authentication) ·
 [Model catalogue](/api/models) ·
@@ -239,7 +229,7 @@ Then: [Authentication](/api/authentication) ·
 ## Or skip the code entirely
 
 If what you want is an assistant that can do this for you, FOTOhub runs an MCP
-server — 57 of these capabilities as tools, with sign-in instead of an API key.
+server — many of these capabilities as tools, with sign-in instead of an API key.
 
 - [FOTOhub in ChatGPT](/integrations/mcp-chatgpt) — published in the app directory
 - [FOTOhub in Claude](/integrations/mcp-claude) — added as a custom connector

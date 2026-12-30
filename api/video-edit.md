@@ -82,24 +82,28 @@ client.video_edit.edit(session["id"], "A bit less orange", selection=(2.0, 6.0))
 client.video_edit.undo(session["id"])                                              # back one version
 ```
 
-```typescript [TypeScript SDK]
-import { FotoHub } from "fotohub";
+```typescript [TypeScript]
+// npm fotohub 1.10.0 has no helper for this API, so call it with fetch.
+const API = "https://apis.fotohub.app/v1/aiwave/video-edit";
+const H = { Authorization: `Bearer ${process.env.FOTOHUB_API_KEY}`, "Content-Type": "application/json" };
+const call = async (path: string, body?: unknown): Promise<any> =>
+  (await fetch(`${API}${path}`, { method: body ? "POST" : "GET", headers: H, body: body ? JSON.stringify(body) : undefined })).json();
 
-const client = new FotoHub({ apiKey: process.env.FOTOHUB_API_KEY! });
-
-const { session } = (await client.videoEdit.createSession({
-  sourcePath: "videos/<your-user-id>/beach.mp4",
-  durationS: 14.2, width: 1920, height: 1080, fps: 30,
-})) as any;
-
-const { turn } = (await client.videoEdit.edit(session.id, {
-  instruction: "Make the sky a warm sunset",
-  selection: [2.0, 6.0],
-})) as any;
-const done = await client.videoEdit.waitForTurn(turn.turn_id, {
-  onProgress: (v) => console.log(v.stage),
+const { session } = await call("/sessions", {
+  source_path: "videos/<your-user-id>/beach.mp4",
+  clip: { duration_s: 14.2, width: 1920, height: 1080, fps: 30 },
 });
-console.log((done.result as any).url);
+const { turn } = await call(`/sessions/${session.id}/turns`, {
+  instruction: "Make the sky a warm sunset",
+  selection: { start_s: 2.0, end_s: 6.0 },
+  request_id: crypto.randomUUID(),
+});
+let done = turn;
+while (done.status === "queued" || done.status === "running") {
+  await new Promise((r) => setTimeout(r, 10000));
+  done = await call(`/turns/${turn.turn_id}`);
+}
+console.log(done.status, done.result?.url);
 ```
 
 ```bash [curl]
@@ -155,7 +159,7 @@ A succeeded turn's `result` holds `url` (the new version of the clip), `poster_u
 
 ## Where processing happens
 
-The edit itself is carried out by **FOTOhub AI provider partners outside the EU**; your clip's selected range is sent to them for the duration of the turn. Trimming, splicing back into the original and storage run on FOTOhub's EU infrastructure. The statement is returned as `config().residency` and in every quote. Mention this in your own privacy policy if you offer the feature to end users.
+The edit itself is carried out by **FOTOhub AI provider partners**; your clip's selected range is sent to them for the duration of the turn. Trimming, splicing back into the original and storage run on FOTOhub's infrastructure. The statement is returned as `config().residency` and in every quote. Mention this in your own privacy policy if you offer the feature to end users.
 
 ## Errors
 

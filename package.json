@@ -6,8 +6,10 @@
   "scripts": {
     "dev": "vitepress dev",
     "docs:dev": "vitepress dev",
+    "check:mcp": "node scripts/check-mcp.mjs",
+    "test": "node --test scripts/check-mcp.test.mjs scripts/estimate-examples.test.mjs",
     "build": "vitepress build",
-    "docs:build": "vitepress build",
+    "docs:build": "npm run build",
     "preview": "vitepress preview"
   },
   "devDependencies": {

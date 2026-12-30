@@ -1006,44 +1006,6 @@ render = client.render_video_project(project_id, format="mp4", resolution="1080p
 print(render["outputUrl"])
 ```
 
-```typescript [TypeScript]
-import { FotoHub } from "fotohub";
-
-const client = new FotoHub({ apiKey: "fh_live_your_api_key" });
-
-// 1. Create
-const project = await client.createVideoProject({
-  title: "Launch teaser",
-  aspect: "16:9",
-  media: [{ url: "https://example.com/clip.mp4" }],
-});
-console.log(project.editorUrl, project.unplacedMedia);
-
-// 2. Apply operations. Ticks: 6000 per second.
-const clipId = project.digest.clips[0].id;
-const result = await client.applyVideoOps(project.projectId, {
-  ops: [{ op: "trimClip", id: clipId, edge: "start", delta: 6000, ripple: true }],
-  expectedSaveRev: project.saveRev,
-  label: "Trim intro",
-});
-if (result.rolledBack) console.log(result.violations);
-
-// 3. Lint
-console.log(await client.lintVideoProject(project.projectId));
-
-// 4. Capture and wait for the finished job
-const capture = await client.captureVideoProject(project.projectId, { count: 3, wait: true });
-console.log(capture.sheets?.[0].url, capture.frames?.[0]);
-
-// 5. Render (billed per output minute)
-const render = await client.renderVideoProject(project.projectId, {
-  format: "mp4",
-  resolution: "1080p",
-  wait: true,
-});
-console.log(render.outputUrl);
-```
-
 :::
 
 Analysis examples:
@@ -1056,41 +1018,32 @@ job = client.transcribe_video(project_id=project_id, media_id="media-1", languag
 transcript = client.get_video_transcription(job["jobId"])
 ```
 
-```typescript [TypeScript]
-const cuts = await client.detectVideoScenes({ url: "https://example.com/clip.mp4", threshold: 0.4 });
-const job = await client.transcribeVideo({ projectId: project.projectId, mediaId: "media-1", language: "auto" });
-const transcript = await client.getVideoTranscription(job.jobId!);
-```
-
 :::
 
 ## SDKs
 
-| Operation | Python (`pip install fotohub`) | TypeScript (`npm install fotohub`) |
-|-----------|-------------------------------|------------------------------------|
-| Create | `create_video_project` | `createVideoProject` |
-| List / get / delete | `list_video_projects`, `get_video_project`, `delete_video_project` | `listVideoProjects`, `getVideoProject`, `deleteVideoProject` |
-| Apply operations | `apply_video_ops(project_id, ops, dry_run=, expected_save_rev=, label=, note=)` | `applyVideoOps(projectId, { ops, dryRun, expectedSaveRev, label, note })` |
-| Digest / lint | `digest_video_project`, `lint_video_project` | `digestVideoProject`, `lintVideoProject` |
-| Capture | `capture_video_project(project_id, times= / count= / cuts=, width=, sheet=, wait=)` | `captureVideoProject(projectId, { times / count / cuts, width, sheet, wait })` |
-| Render | `render_video_project(project_id, format=, quality=, resolution=, codec=, fps=, bitrate=, time_range=, wait=)` | `renderVideoProject(projectId, { format, quality, resolution, codec, fps, bitrate, range, wait })` |
-| Auto-Edit | `auto_edit_video_project(project_id, style=, mode=, toggles=, language=, aspect=, ai_budget_usd=, auto_apply=, brief=, wait=)`, `apply_video_auto_edit(project_id, job_id, expected_save_rev=)` | `autoEditVideoProject(projectId, { style, mode, toggles, language, aspect, aiBudgetUsd, autoApply, brief, wait })`, `applyVideoAutoEdit(projectId, jobId, { expectedSaveRev })` |
-| Jobs | `get_video_job`, `wait_for_video_job` | `getVideoJob`, `waitForVideoJob` |
-| Catalog | `get_video_ops_catalog` | `getVideoOpsCatalog` |
-| Analysis | `detect_video_scenes`, `detect_video_silence`, `detect_video_beats`, `transcribe_video`, `get_video_transcription` | `detectVideoScenes`, `detectVideoSilence`, `detectVideoBeats`, `transcribeVideo`, `getVideoTranscription` |
+The Python SDK has helpers for this API. The npm package (1.10.0) has none yet: from TypeScript call the REST endpoints above with `fetch`.
 
-The Python `AsyncFotoHub` client has the same methods. The SDKs send an idempotency key for you where it is safe. Python's `render_video_project` defaults `quality` to `high` and `capture_video_project` defaults `width` to 640; the API itself defaults to `standard` quality.
+| Operation | Python (`pip install fotohub`) |
+|-----------|------|
+| Create | `create_video_project` |
+| List / get / delete | `list_video_projects`, `get_video_project`, `delete_video_project` |
+| Apply operations | `apply_video_ops(project_id, ops, dry_run=, expected_save_rev=, label=, note=)` |
+| Digest / lint | `digest_video_project`, `lint_video_project` |
+| Capture | `capture_video_project(project_id, times= / count= / cuts=, width=, sheet=, wait=)` |
+| Render | `render_video_project(project_id, format=, quality=, resolution=, codec=, fps=, bitrate=, time_range=, wait=)` |
+| Auto-Edit | `auto_edit_video_project(project_id, style=, mode=, toggles=, language=, aspect=, ai_budget_usd=, auto_apply=, brief=, wait=)`, `apply_video_auto_edit(project_id, job_id, expected_save_rev=)` |
+| Jobs | `get_video_job`, `wait_for_video_job` |
+| Catalog | `get_video_ops_catalog` |
+| Analysis | `detect_video_scenes`, `detect_video_silence`, `detect_video_beats`, `transcribe_video`, `get_video_transcription` |
 
-With `wait=True` (`wait: true`) capture, render and Auto-Edit return the finished job. A job that ends `failed` or `cancelled` raises an exception:
+The Python `AsyncFotoHub` client has the same methods. The SDK sends an idempotency key for you where it is safe. `render_video_project` defaults `quality` to `high` and `capture_video_project` defaults `width` to 640; the API itself defaults to `standard` quality.
 
-- **Python** raises `VideoJobFailedError` with `job_id`, `reason` and `refunded` attributes; its `code` is the job's `code`, when it has one. Waiting past `max_wait` raises `VideoJobTimeoutError`.
-- **TypeScript** raises `JobFailedError`, whose `code` is the job's `reason` (or `job_failed`) and whose `details.refunded` says whether the charge was returned. Waiting past `maxWaitMs` raises `JobTimeoutError`.
-
-A timeout does not stop the job: keep polling it with `get_video_job` / `getVideoJob`.
+With `wait=True` capture, render and Auto-Edit return the finished job. A job that ends `failed` or `cancelled` raises `VideoJobFailedError` with `job_id`, `reason` and `refunded`; waiting past `max_wait` raises `VideoJobTimeoutError`. A timeout does not stop the job: keep polling it with `get_video_job`.
 
 ## MCP tools
 
-The [FOTOhub MCP server](/api/mcp) exposes the same workflow to AI agents as **13 tools**. Whether they appear is decided per deployment, not per account: they are switched on together with the Video Timeline API, and `video_auto_edit` has a second switch of its own. Without Auto-Edit the server lists 12 tools; with it, 13. Applying a kept draft is a mode of `video_auto_edit` (`apply_job_id`, optional `expected_save_rev`); there is no separate apply tool. If your client shows no `video_*` tools, the deployment you are connected to has not enabled them.
+The [FOTOhub MCP server](/api/mcp) exposes the same workflow to AI agents as `video_*` tools. Whether they appear is decided per deployment, not per account: they are switched on together with the Video Timeline API, and `video_auto_edit` has a second switch of its own. Applying a kept draft is a mode of `video_auto_edit` (`apply_job_id`, optional `expected_save_rev`); there is no separate apply tool. If your client shows no `video_*` tools, the deployment you are connected to has not enabled them.
 
 | Tool | Does |
 |------|------|
@@ -1227,24 +1180,6 @@ print(job["report"])
 
 # Happy with it? Commit the draft.
 client.apply_video_auto_edit(project_id, job["jobId"], expected_save_rev=job["baseSaveRev"])
-```
-
-```typescript [TypeScript]
-import { FotoHub } from "fotohub";
-
-const client = new FotoHub({ apiKey: "fh_live_..." });
-
-const job = await client.autoEditVideoProject(projectId, {
-  style: "podcast",
-  language: "en",
-  aiBudgetUsd: 0,
-  autoApply: false,
-  wait: true,
-});
-console.log(job.report);
-
-// Happy with it? Commit the draft.
-await client.applyVideoAutoEdit(projectId, job.jobId, { expectedSaveRev: job.baseSaveRev });
 ```
 
 ```bash [curl]

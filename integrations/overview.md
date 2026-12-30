@@ -6,16 +6,16 @@ Connect FOTOhub AI to your store or CMS. Generate product photography, remove an
 
 | Platform | Type | Bulk jobs | Draft review | Descriptions | Variants | Status |
 |----------|------|:---------:|:------------:|:------------:|:--------:|--------|
-| [Magento 2](/integrations/magento) | Composer module | yes | yes | yes | yes | Stable |
+| [Magento 2](/integrations/magento) | Magento module | yes | yes | yes | yes | Stable |
 | [WooCommerce](/integrations/woocommerce) | WordPress plugin | yes | yes | yes | yes | Stable |
 | [WordPress](/integrations/wordpress) | Plugin | yes | yes | yes | — | Stable |
 | [PrestaShop](/integrations/prestashop) | PS 8 module | yes | yes | yes | yes | Stable |
-| [Shopify](/integrations/shopify) | TS library + embedded app | yes | yes | yes | yes | Stable |
+| [Shopify](/integrations/shopify) | TypeScript source | yes | yes | yes | yes | Stable |
 | [BigCommerce](/integrations/bigcommerce) | Node app | yes | yes | yes | yes | Stable |
 | [Shoper](/integrations/shoper) | Node app | yes | yes | yes | partial | Stable |
-| [n8n](/integrations/n8n) | Community node | yes | — | yes | — | Stable |
+| [n8n](/integrations/n8n) | HTTP Request node | — | — | yes | — | Manual setup |
 | [MCP](/integrations/mcp) | AI assistants | — | — | yes | — | Stable |
-| [Zapier / Make](/integrations/zapier) | Webhooks | — | — | — | — | Planned |
+| [Zapier / Make](/integrations/zapier) | HTTP steps | — | — | yes | — | Manual setup |
 
 **Also covered without extra work:** Adobe Commerce Cloud uses the same APIs as Magento Open Source, so the Magento module works there. Shopify Plus uses the same Admin API as standard Shopify.
 
@@ -24,7 +24,7 @@ Every integration above is a production-ready **self-hosted** app or plugin that
 
 **Shoper variants** are marked *partial* deliberately: variant option data is read and folded into the generated image's alt text, but Shoper stores images per product rather than per stock row, so a variant does not get its own separate gallery image. Enable it with the variant toggle in the job wizard.
 
-**n8n** covers bulk jobs through its Commerce resource (submit and poll) and generation across image, video, 3D, music, chat, speech and analysis. Draft review lives in the CMS plugins, not in n8n, hence the dash.
+**n8n, Zapier and Make** have no FOTOhub app. You call the API with their generic HTTP steps.
 :::
 
 ## How it works
@@ -42,7 +42,7 @@ Every integration is a thin client over one shared backend, the **Commerce Bridg
 └────────────────────┘        └──────────────────────┘
 ```
 
-That split is why every platform behaves the same way: the same presets, the same USD costs, the same retry semantics. Preset and pricing updates reach every store without a plugin release.
+That split is why every store plugin behaves the same way: the same presets, the same USD costs, the same retry semantics. Preset and pricing updates reach every store without a plugin release.
 
 If you are building your own integration, the bridge is a documented public API — see the [Commerce Bridge reference](/integrations/commerce-bridge).
 
@@ -58,36 +58,11 @@ If you are building your own integration, the bridge is a documented public API 
 
 ## Preset library
 
-Presets compose along orthogonal axes instead of being a flat list of prompts, so you can recombine looks rather than pick one canned result. All 63 presets ship with both English and Polish names.
-
-| Category | Count | Examples |
-|----------|-------|----------|
-| Bundles | 8 | `fashion-studio`, `jewelry-luxury`, `food-appetizing` |
-| Backgrounds | 14 | `pure-white`, `marble-surface`, `linen-fabric` |
-| Scenes | 12 | `kitchen-counter`, `outdoor-nature`, `christmas-seasonal` |
-| Lighting | 8 | `soft-studio-softbox`, `golden-hour`, `dramatic-low-key` |
-| Composition | 9 | `hero-three-quarter`, `top-down-flat-lay`, `ghost-mannequin` |
-| Channels | 6 | `amazon-main`, `allegro-pl`, `instagram-feed` |
-| Tones | 6 | `tone-professional`, `tone-luxury`, `tone-technical` |
-
-Channel presets carry hard constraints, so output is marketplace-compliant by construction: `amazon-main` enforces 1:1 at 1000 px minimum on pure white with no props or text. Full list in the [bridge reference](/integrations/commerce-bridge#preset-library).
+Presets compose along separate axes (bundles, backgrounds, scenes, lighting, composition, channels, tones) instead of being a flat list of prompts. They have English and Polish names. The live list is `GET https://apis.fotohub.app/v1/commerce/presets`; see the [bridge reference](/integrations/commerce-bridge#preset-library).
 
 ## Models
 
-The same catalog is available everywhere:
-
-| Model | Price (USD) | Best for |
-|-------|---------|----------|
-| `seedream-5-0-260128` | $0.0315 | Default. Strong quality at low cost, up to 4K |
-| `dola-seedream-5-0-pro-260628` | $0.0480 | Highest detail and prompt adherence |
-| `gpt-image-2` | $0.0350 | Text rendering in images |
-| `nano-banana-pro` | $0.1340 | Premium photorealism |
-| `nano-banana-fast` | $0.0400 | Fast iteration |
-| `imagen-4-standard` | $0.0400 | Photorealistic product shots |
-| `imagen-4-ultra` | $0.0800 | Native 4K |
-| `imagen-4-fast` | $0.0200 | Budget batches |
-
-See the [models catalog](/api/models) for capabilities and the full platform inventory.
+Image jobs take any public image model ID. The live list with prices is `GET https://apis.fotohub.app/v1/models`; `seedream-5-0-260128` ($0.0315 per image) is the default. Some plugin drop-downs still list switched-off models, which answer `400`; pick one from the live list.
 
 ## Getting started
 
@@ -101,29 +76,16 @@ See the [models catalog](/api/models) for capabilities and the full platform inv
 Presets behave differently across product categories. A ten-product trial costs only a few cents and tells you far more than reading preset names.
 :::
 
-## Roadmap
+## Other platforms
 
-These platforms are researched and planned but **not yet available**:
-
-| Platform | Note |
-|----------|------|
-| BaseLinker | Multichannel hub — reaches Allegro, Amazon, eBay, Empik and others through one integration |
-| Allegro | Direct marketplace integration with per-locale listing translations |
-| Wix Stores | Catalog V3 |
-| Etsy | Requires Etsy commercial API access |
-| IdoSell | Polish platform |
-| Squarespace Commerce | Requires a Commerce Advanced plan |
-| Shopware 6 | DACH market |
-| Zapier / Make | Webhook-driven automation |
-
-Need one of these sooner, or a platform not listed? The [Commerce Bridge API](/integrations/commerce-bridge) is public and documented — you can build against it today, and headless stacks (Saleor, Medusa, Vendure and similar) can register as a `custom` platform.
+There is no plugin for platforms not in the table. The [Commerce Bridge API](/integrations/commerce-bridge) is public, and you can register such a store with `platform: "custom"`.
 
 ## Building your own
 
 - **[Commerce Bridge API](/integrations/commerce-bridge)** — bulk jobs, presets, webhooks
 - **[Python SDK](/sdk/python)** — `pip install fotohub`
 - **[TypeScript SDK](/sdk/typescript)** — `npm install fotohub`
-- **[PHP SDK](/sdk/php)** — `composer require fotohub/fotohub-php`
+- **[PHP SDK](/sdk/php)** — source on GitHub
 - **[REST API](/api/getting-started)** — direct HTTP
 
 All integration source is public at [github.com/fotohubapp](https://github.com/fotohubapp).

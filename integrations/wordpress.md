@@ -21,7 +21,13 @@ Every hook, filter, AJAX action, REST route, option key, table name and menu slu
 
 ## Installation
 
-1. Upload the `fotohub-ai` folder to `wp-content/plugins/`, or install the zip from **Plugins → Add New**.
+The plugin is installed from its GitHub repository, not from the WordPress.org directory:
+
+```bash
+git clone https://github.com/fotohubapp/wordpress-plugin.git wp-content/plugins/fotohub-ai
+```
+
+1. Or download the repository as a ZIP (**Code → Download ZIP**) and upload it under **Plugins → Add New → Upload Plugin**.
 2. Activate the plugin.
 3. Go to **FOTOhub AI → Settings** and paste your API key.
 4. Click **Test Connection** — the plugin calls `GET /v1/billing/balance` and reports your available USD wallet balance.
@@ -31,7 +37,7 @@ Activation (`FotohubAI::activate()`) seeds the default options and creates the t
 ### Get an API key
 
 1. Create an account at [fotohub.app](https://fotohub.app).
-2. Open **Settings → API Keys** in the FOTOhub dashboard.
+2. Open [fotohub.app/console](https://fotohub.app/console).
 3. Create a key (`fh_live_*` — there is no separate test key type) and paste it into the plugin.
 
 The key is encrypted at rest with AES-256-CBC using a SHA-256 key derived from your `AUTH_KEY` salt (`Fotohub_API::store_secret()` / `read_secret()`). It is never printed on a page, never sent to the browser and never written to the usage log.
@@ -70,18 +76,9 @@ The plugin also adds action links on the Plugins screen: **Settings** always, an
 
 `Fotohub_Bridge::get_image_models()` is the single catalog used by the settings dropdown, the wizard and the Gutenberg block.
 
-| Model ID | Label | Cost per image (USD) |
-|----------|-------|-------------------|
-| `seedream-5-0-260128` | SeedDream 5.0 (recommended) | $0.0315 |
-| `dola-seedream-5-0-pro-260628` | SeedDream 5.0 Pro | $0.0480 |
-| `gpt-image-2` | GPT Image 2 | $0.0350 |
-| `nano-banana-pro` | Nano Banana Pro | $0.1340 |
-| `nano-banana-fast` | Nano Banana Fast | $0.0400 |
-| `imagen-4-standard` | Imagen 4 Standard | 3.0 |
-| `imagen-4-ultra` | Imagen 4 Ultra | 5.0 |
-| `imagen-4-fast` | Imagen 4 Fast | 2.0 |
+The plugin ships its own drop-down list with fixed price labels, which can fall behind the API: a switched-off model answers `400`. The live list with prices is `GET https://apis.fotohub.app/v1/models`. The default is `seedream-5-0-260128` ($0.0315 per image).
 
-Billing is metered 100% in USD from your prepaid wallet balance (`wallet.available_usd`) at transparent pass-through provider rates — see [Billing & Pricing](/api/billing).
+Billing is in USD from your prepaid wallet balance, see [Billing & Pricing](/api/billing).
 
 ### Complete option key list
 
@@ -159,6 +156,10 @@ The `bulk_actions-upload` filter adds one bulk action: **Remove Background (FOTO
 | `control-sketch` | Control: Sketch | image, prompt |
 | `control-structure` | Control: Structure | image, prompt |
 | `image-to-video` | Image to Video | image |
+
+::: warning Which of them work
+The API still runs `fast-upscale`, `creative-upscale`, `conservative-upscale` ($0.160772 each) and `remove-background` ($0.107181). The other nine fail and charge nothing: `inpaint`, `outpaint`, `style-transfer`, `control-sketch` and `control-structure` answer `410` (retired), and `erase`, `search-and-replace`, `search-and-recolor` and `image-to-video` answer `400` (unknown tool). For those edits call the REST API; see [Image tools](/api/image-editing#image-studio-stability-ai-tools).
+:::
 
 All thirteen run through a single AJAX action, `fotohub_stability_tool`, handled by `Fotohub_Stability::ajax_process_tool()`. The handler:
 
@@ -278,10 +279,8 @@ For product-driven bulk work use **WooCommerce → FOTOhub Bulk AI** instead, wh
 - A polling cron, `fotohub_video_poll_jobs`, on a custom `every_two_minutes` interval registered through `cron_schedules`.
 - A shortcode, `[fotohub_product_video]`.
 
-Video models offered in the modal (`Fotohub_Video::SUPPORTED_MODELS`): `veo-2`, `veo-3`, `wan`, `kling`, `hailuo`, `seedance`, `sora-2`.
-
-::: warning Model IDs in the video modal are provider shorthands
-`POST /v1/ai/generate/video` accepts fully-qualified model IDs such as `veo-3.1-fast-generate-001`, `wan2.6-t2v`, `seedance-2-0-pro` or `sora-2`. Of the seven shorthands in the modal, only `sora-2` matches a real route entry. Pick your model from the [Video Generation](/api/video-generation) catalog and expect the other six shorthands to be rejected by the API until the modal list is corrected.
+::: warning The video modal does not work with the current API
+The modal's model values (`Fotohub_Video::SUPPORTED_MODELS`) are short names that `POST /v1/ai/generate/video` does not accept. Call the [Video Generation API](/api/video-generation) from your own code instead, for example with `seedance-2-0-mini`.
 :::
 
 ### Shortcode
@@ -476,7 +475,7 @@ if ( ! $api->is_configured() ) {
 }
 
 $result = $api->generate_image( 'flat lay of three linen napkins on oak', array(
-    'model'      => 'imagen-4-standard',
+    'model'      => 'seedream-5-0-260128',
     'width'      => 1024,
     'height'     => 1280,
     'num_images' => 2,
@@ -493,7 +492,9 @@ foreach ( $result['images'] as $image ) {
 
 Useful methods on `Fotohub_API`: `generate_image()`, `edit_image()`, `remove_background()`, `replace_background()`, `upscale_image()`, `enhance_image()`, `clip_tag()`, `analyze_image()`, `generate_alt_text()`, `enhance_prompt()`, `chat()`, `generate_video()`, `generate_music()`, `generate_sfx()`, `generate_speech()`, `transcribe()`, `stability_tool()` and the per-tool wrappers, `get_balance()`, `get_cached_balance()`, `get_pricing()`, `estimate_cost()`, `get_transactions()`, `list_models()`, `get_stability_tools()`, `test_connection()`.
 
-`chat()` accepts four model aliases only — `gemini-flash`, `gemini-pro`, `gpt-4o`, `gpt-5.6-terra` — and silently coerces anything else to `gpt-5.6-terra`, because the endpoint rejects unknown IDs with HTTP 400.
+::: warning Text features
+`chat()` in the plugin sends model names that the chat API no longer accepts, so it answers `400`, and the features built on it (the copywriter) fail. See [Chat](/api/chat-llm) for the current model IDs.
+:::
 
 ## Database tables
 
@@ -576,7 +577,8 @@ Export anything you want to keep — the analytics CSV especially — before uni
 | Scheduler jobs stay `pending` | WP-Cron is disabled (`DISABLE_WP_CRON`). Add a system cron that requests `wp-cron.php`. |
 | Video generation fails with a model error | The modal ships provider shorthands. Use a fully-qualified model ID from the [Video Generation](/api/video-generation) catalog. |
 | Media bulk background removal times out | That bulk action runs inline. Process fewer images per batch. |
-| Stability tool asks for a mask repeatedly | The tool requires one (`erase`, `inpaint`). Paint a mask in the browser before submitting. |
+| Stability tool asks for a mask repeatedly | The tool requires one (`erase`, `inpaint`). Both fail at the API anyway, see [Stability tools](#stability-tools). |
+| Stability tool answers `410` or `Unknown tool` | The tool is retired or was never offered under that ID, see [Stability tools](#stability-tools). Nothing was charged. |
 | "You do not have permission" on a FOTOhub page | Editors have `upload_files` but not `manage_options`. Only the Stability Tools page is available to them. |
 
 ## Planned

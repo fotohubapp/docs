@@ -78,22 +78,14 @@ the shape is the same everywhere: the URL plus a Bearer token.
 VS Code's `.vscode/mcp.json` uses `servers` with `"type": "http"` instead of
 `mcpServers`. Per-IDE files are in the [IDE setup guide](/integrations/mcp-ide-setup).
 
-## Available tools (57)
+## Available tools
 
-The live count is served by `GET https://apis.fotohub.app/mcp/health`, which reads
-the registry rather than a constant — treat it as authoritative over this page.
+These are the core tools. `tools/list` is authoritative for your connection, and
+`GET https://apis.fotohub.app/mcp/health` returns the live count.
 
-The tool registry defines 60 tools. Three are **gated off in production** because
-the service behind them is not deployed, and a registered tool that 403s is worse
-than an absent one: `generate_shorts` (needs `SHORTS_ENGINE_URL`) and the two
-training tools `create_training_job` / `get_training_status` (need
-`TRAINING_ENGINE_URL`). That leaves the 57 below.
-
-Two of those 57 are registered but **inert**: `voice_clone` and `separate_stems`
-appear in `tools/list` and answer successfully, but their implementations return
-a short "not yet available via MCP" message and never call a backend. They are
-marked ⚠️ in the tables. So 55 tools actually do work. Both capabilities exist in
-the FOTOhub dashboard; neither has a billed public endpoint behind it yet.
+`create_training_job`, `get_training_status` and `voice_clone` are not registered
+in production, so you will not see them. Voice cloning is available in the FOTOhub
+dashboard.
 
 ### Image (8)
 
@@ -124,27 +116,29 @@ the FOTOhub dashboard; neither has a billed public endpoint behind it yet.
 | `add_watermark` | Overlay a watermark |
 | `change_video_speed` | Retime a video |
 
-### Video (6)
+### Video (7)
 
 | Tool | Description |
 |------|-------------|
-| `generate_video` | Generate video from text (async — returns `job_id`) |
-| `image_to_video` | Animate a still image |
-| `extend_video` | Extend an existing video |
-| `generate_story` | Multi-scene film with voiceover |
-| `get_job_status` | Poll any async job |
-| `add_subtitles` | Burn subtitles into a video |
+| `generate_video` | Generate video from text (async, check with `get_job_status`) |
+| `image_to_video` | Animate a still image (async, check with `get_job_status`) |
+| `generate_story` | Multi-scene film with voiceover (one long call, no job id) |
+| `generate_shorts` | Cut a long video into short clips (async, check with `get_shorts_job`) |
+| `get_job_status` | Check a video job, or an image that is still rendering |
+| `get_shorts_job` | Check a `generate_shorts` job and list its clips |
+| `add_subtitles` | Burn subtitles you already have (SRT) into a video |
 
-### Audio (6)
+### Audio (7)
 
 | Tool | Description |
 |------|-------------|
 | `text_to_speech` | Speech synthesis, multiple voices and languages |
-| `generate_music` | Music from a description (async) |
+| `generate_music` | Music from a description (synchronous, returns the finished track) |
 | `generate_sfx` | Sound effects |
 | `transcribe_audio` | Speech to text |
-| `voice_clone` ⚠️ | Registered but **disabled** — returns a message pointing at the dashboard. It calls no backend. |
-| `separate_stems` ⚠️ | Registered but **disabled** — returns a message pointing at the dashboard. It calls no backend. |
+| `separate_stems` | Split a track into stems |
+| `master_audio` | Master a finished mix |
+| `get_audio_job` | Check a `separate_stems` or `master_audio` job that was still running |
 
 ### 3D (4)
 
@@ -204,13 +198,21 @@ the FOTOhub dashboard; neither has a billed public endpoint behind it yet.
 
 ## Async Operations
 
-Video generation, music creation, and training are asynchronous. They return a `job_id` — use `get_job_status` to poll for completion:
+Video generation is asynchronous. It returns a job id right away — check it with `get_job_status`:
 
 ```
-1. generate_video(prompt="A sunset over mountains") → job_id: "vid_abc123"
-2. get_job_status(job_id="vid_abc123") → {status: "processing", progress: 45}
-3. get_job_status(job_id="vid_abc123") → {status: "completed", video_url: "https://..."}
+1. generate_video(prompt="A sunset over mountains") → Job ID: vid_abc123 · Status: queued
+2. get_job_status(job_id="vid_abc123")              → Status: processing · Progress: 45%
+3. get_job_status(job_id="vid_abc123")              → Status: completed · Result: https://...
 ```
+
+Music, speech, sound effects and 3D are synchronous: the call itself returns the
+finished file and there is no job id to wait for. A track or a film can take a few
+minutes, so set a long timeout in your client.
+
+`get_job_status` covers video and images only. Other long jobs have their own tool,
+for example `get_shorts_job` for shorts and `get_ugc_job` for UGC ads. The full list
+is in the [protocol reference](/api/mcp#async-operations).
 
 ## Resources
 

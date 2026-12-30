@@ -1,105 +1,58 @@
 # Zapier & Make Integration
 
-::: warning Coming Soon
-The official FOTOhub Zapier integration is in development. In the meantime, use the **Webhooks by Zapier** action to connect directly to the FOTOhub API.
-:::
+There is no FOTOhub app in Zapier or Make. Connect with their generic HTTP steps: **Webhooks by Zapier** in Zapier and the **HTTP** module in Make.
 
-## Using FOTOhub API with Zapier (Today)
+Create an API key at [fotohub.app/console](https://fotohub.app/console).
 
-You can use FOTOhub with Zapier right now via the **Webhooks by Zapier** action.
+## Generate an image in Zapier
 
-### Generate Image on Trigger
-
-1. Create a new Zap with your trigger (e.g., new Shopify product, new Airtable row)
-2. Add action: **Webhooks by Zapier → Custom Request**
-3. Configure:
+Add the action **Webhooks by Zapier → Custom Request**:
 
 | Field | Value |
 |-------|-------|
 | Method | `POST` |
 | URL | `https://apis.fotohub.app/v1/ai/generate/image` |
-| Headers | `Authorization: Bearer fh_live_your_key`<br>`Content-Type: application/json` |
-| Body | `{"prompt": "{{trigger_field}}", "model": "seedream-5-0-260128"}` |
+| Data | `{"model": "seedream-5-0-260128", "prompt": "a ceramic mug on a linen tablecloth"}` |
+| Headers | `Authorization` = `Bearer fh_live_your_api_key`, `Content-Type` = `application/json` |
 
-4. The response contains `images[0]` with the generated URL
+The answer holds `images[0].url` and `cost_usd`. The link is signed and expires, so save the file in the next step. Zapier stops waiting after a while, so prefer fast models.
 
-### Remove Background Automation
+## Remove a background
 
-Trigger: New image uploaded to Google Drive
-
-```json
-{
-  "image_url": "{{google_drive_url}}",
-  "output_format": "png"
-}
-```
-
-POST to: `https://apis.fotohub.app/v1/images/remove-background`
-
-### Video Generation + Webhook
-
-For async operations (video generation), use webhooks:
-
-1. **Step 1:** POST to `/v1/ai/generate/video` → get `job_id`
-2. **Step 2:** Set up a webhook URL in your Zap
-3. **Step 3:** Register the webhook: POST to `/v1/webhooks` with the Zap webhook URL
-4. When the video completes, FOTOhub sends the result to your Zap
-
-## Using with Make (Integromat)
-
-Same approach using Make's **HTTP** module:
-
-1. Add **HTTP → Make a request** module
-2. URL: `https://apis.fotohub.app/v1/ai/generate/image`
-3. Method: POST
-4. Headers: `Authorization: Bearer fh_live_...`
-5. Body: JSON with your prompt
-
-## Planned Official Integration
-
-The upcoming official Zapier app will include:
-
-**Triggers:**
-- Image generation completed
-- Video generation completed
-- Batch job completed
-- Wallet balance low
-
-**Actions:**
-- Generate image
-- Generate video
-- Remove background
-- Upscale image
-- Chat completion
-- Generate speech
-
-**Searches:**
-- Get generation status
-- Get billing balance
-- List models
-
-## n8n Integration
-
-For self-hosted automation, use n8n's HTTP Request node:
+POST to `https://apis.fotohub.app/v1/images/remove-background`:
 
 ```json
-{
-  "method": "POST",
-  "url": "https://apis.fotohub.app/v1/ai/generate/image",
-  "headers": {
-    "Authorization": "Bearer fh_live_your_key",
-    "Content-Type": "application/json"
-  },
-  "body": {
-    "prompt": "={{ $json.description }}",
-    "model": "seedream-5-0-260128"
-  }
-}
+{ "image_url": "https://example.com/product.jpg", "output_format": "png" }
 ```
+
+The result is in `output_url`.
+
+## Video (asynchronous)
+
+1. Custom Request `POST https://apis.fotohub.app/v1/ai/generate/video` with `{"model": "seedance-2-0-mini", "prompt": "..."}`. Keep `job_id`.
+2. **Delay by Zapier**: a few minutes.
+3. Custom Request `GET https://apis.fotohub.app/v1/ai/generate/video/{job_id}`. When `status` is `completed`, use `video_url`.
+
+## Receiving events
+
+Create a **Webhooks by Zapier → Catch Raw Hook** trigger, then register its URL:
+
+```bash
+curl -X POST https://apis.fotohub.app/v1/console/webhooks \
+  -H "Authorization: Bearer $FOTOHUB_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "zapier", "url": "https://hooks.zapier.com/hooks/catch/000000/abcdef/", "events": ["generation.completed", "generation.failed"]}'
+```
+
+The delivery is signed with `X-FotoHub-Signature`. Verify it in a Code step before acting on the data, see [signature verification](/api/webhooks#security-signature-verification).
+
+## Make (Integromat)
+
+Use **HTTP → Make a request** with the same method, URL, headers and JSON body, and set **Parse response** on. For events use **Webhooks → Custom webhook** and register its URL as above.
 
 ## Links
 
 - [API Authentication](/api/authentication)
 - [Image Generation API](/api/image-generation)
 - [Webhooks](/api/webhooks)
-- [API Reference](/api/getting-started)
+- [n8n](/integrations/n8n)

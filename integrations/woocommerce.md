@@ -2,6 +2,10 @@
 
 The WooCommerce side of the FOTOhub AI plugin turns your catalog into batch AI work: pick products with real filters, choose an operation and a preset, see the cost before you commit, and review every result as a draft before it touches the store.
 
+::: warning
+Product texts, alt texts and upscaling through the Commerce Bridge are [not available at the moment](/integrations/commerce-bridge#job-kinds).
+:::
+
 Bulk work does not run in your WordPress process. Batches are submitted to the [FOTOhub commerce bridge](/integrations/commerce-bridge), which paces the work, retries per item and posts signed callbacks back to your site.
 
 | | |
@@ -77,11 +81,11 @@ Nine operations, from `Fotohub_Commerce::get_operations()`. `needs_image` marks 
 | `image_edit` | Edit existing images | yes |
 | `bg_remove` | Remove background | yes |
 | `bg_replace` | Replace background | yes |
-| `upscale` | Upscale images | yes |
-| `recolor` | Recolour product | yes |
-| `description` | Write descriptions | no |
-| `alt_text` | Write image alt text | yes |
-| `complete_listing` | Complete listing | no |
+| `upscale` | Upscale images ([not available at the moment](/integrations/commerce-bridge#job-kinds)) | yes |
+| `recolor` | Recolour product (not available at the moment, items fail without a charge) | yes |
+| `description` | Write descriptions ([not available at the moment](/integrations/commerce-bridge#job-kinds)) | no |
+| `alt_text` | Write image alt text ([not available at the moment](/integrations/commerce-bridge#job-kinds)) | yes |
+| `complete_listing` | Complete listing ([not available at the moment](/integrations/commerce-bridge#job-kinds)) | no |
 
 `Fotohub_Bridge::IMAGE_KINDS` covers the six image kinds; `TEXT_KINDS` covers `description`, `alt_text` and `complete_listing`. `complete_listing` gets both option groups because it produces images and copy in one pass.
 
@@ -89,18 +93,9 @@ A checkbox on this step, **include variations**, is posted as `include_variation
 
 ### Step 3 — Model and style
 
-The image model dropdown is built from `Fotohub_Bridge::get_image_models()` with USD price per image shown in each label. Default: `seedream-5-0-260128`.
+The image model dropdown is built from `Fotohub_Bridge::get_image_models()` with a price per image in each label. Default: `seedream-5-0-260128`.
 
-| Model ID | Label | Cost per image (USD) |
-|----------|-------|-------------------|
-| `seedream-5-0-260128` | SeedDream 5.0 (recommended) | $0.0315 |
-| `dola-seedream-5-0-pro-260628` | SeedDream 5.0 Pro | $0.0480 |
-| `gpt-image-2` | GPT Image 2 | $0.0350 |
-| `nano-banana-pro` | Nano Banana Pro | $0.1340 |
-| `nano-banana-fast` | Nano Banana Fast | $0.0400 |
-| `imagen-4-standard` | Imagen 4 Standard | 3.0 |
-| `imagen-4-ultra` | Imagen 4 Ultra | 5.0 |
-| `imagen-4-fast` | Imagen 4 Fast | 2.0 |
+The drop-down is fixed in the plugin and its price labels can fall behind the API; a switched-off model answers `400`. The live list with prices is `GET https://apis.fotohub.app/v1/models`.
 
 An unrecognised model posted from the browser is discarded and replaced with the default (`read_job_request()`).
 
@@ -118,7 +113,7 @@ Below the model, the preset gallery. Presets come from `GET /v1/commerce/presets
 
 Bundles come first because a bundle already composes a background, a lighting setup, a composition and a prompt template — one click instead of four. Presets outside the known categories are appended rather than dropped.
 
-`Fotohub_Bridge::preset_label()` shows the Polish name on Polish stores when the preset carries a `name_pl`; all 63 seeded presets do. The **Remember as this store's default** checkbox stores the slug in `fotohub_bridge_default_preset` via `ajax_save_default_preset`.
+`Fotohub_Bridge::preset_label()` shows the Polish name on Polish stores when the preset carries a `name_pl`; the system presets do. The **Remember as this store's default** checkbox stores the slug in `fotohub_bridge_default_preset` via `ajax_save_default_preset`.
 
 See [Commerce Bridge](/integrations/commerce-bridge) for the full slug catalog.
 
@@ -210,7 +205,7 @@ The progress view polls `ajax_job_status`, which fetches `GET /v1/commerce/jobs/
 - **Items**: `id`, `external_id`, resolved `product_id` / `variation_id`, `product_title`, `sku`, `status`, `attempts`, `error_message`, `usd_charged`.
 - **`drafted`**: how many completed items were harvested into drafts on this poll.
 
-Job statuses from the bridge: `queued`, `processing`, `completed`, `completed_with_errors`, `failed`, `cancelled`, `awaiting_funds`.
+Job statuses from the bridge: `queued`, `processing`, `completed`, `completed_with_errors`, `failed`, `cancelled`, `awaiting_credits`.
 
 Buttons on the panel:
 
@@ -328,7 +323,7 @@ Events handled:
 | `commerce.item.completed` | Records the item as a pending draft |
 | `commerce.job.completed` | Marks the remembered job state `completed` |
 | `commerce.job.failed` | Marks it `failed` |
-| `commerce.job.awaiting_funds` | Marks it `awaiting_funds` |
+| `commerce.job.awaiting_funds` | Marks it `awaiting_credits` |
 
 Every verified callback, including unknown event names, fires:
 
@@ -505,7 +500,7 @@ The other two tables — `fotohub_usage` and `fotohub_jobs` — are documented o
 
 ## Rate pacing
 
-You do not configure concurrency. The bridge spreads dispatch across at most half of a platform's per-minute ceiling and clamps against a daily cap, so a large batch cannot exhaust your store's API budget or trip a marketplace limit. See [Commerce Bridge](/integrations/commerce-bridge#rate-pacing) for the per-platform budgets.
+You do not configure concurrency. The bridge spreads dispatch across at most half of a platform's per-minute ceiling and clamps against a daily cap, so a large batch cannot exhaust your store's API budget or trip a marketplace limit. See [Commerce Bridge](/integrations/commerce-bridge#rate-budgets) for the per-platform budgets.
 
 ## Requirements
 
@@ -529,7 +524,7 @@ You do not configure concurrency. The bridge spreads dispatch across at most hal
 | Approving a draft did not replace the main image | By design. A product that already has a featured image receives new images into the gallery. |
 | Approved meta title went nowhere visible | Neither Yoast nor Rank Math is active, so the copy is parked in `_fotohub_meta_title`. Activate an SEO plugin and re-approve, or read the meta in your theme. |
 | Variation images all landed on the parent | **Include variations** was not checked, so one item per product was submitted. Re-run with it enabled. |
-| Job sits in `awaiting_funds` | The batch paused mid-run when wallet balance reached $0. Top up; the bridge resumes. |
+| Job sits in `awaiting_credits` | The batch paused mid-run when wallet balance reached $0. Top up; the bridge resumes. |
 | Bulk action queued nothing | No API key stored, or neither Action Scheduler nor `Fotohub_Scheduler` is available. |
 
 ## Planned

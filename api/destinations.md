@@ -17,7 +17,7 @@ in a generation request.
 ## How the pieces fit
 
 1. Create a destination (Console, or the endpoints below from a session).
-   FOTOhub verifies the credentials immediately — see below.
+   FOTOhub tests the credentials immediately — see below.
 2. Bind it to an API key, via the `destination_id` field on
    `POST /v1/auth/keys`, or on an existing key with
    `PATCH /v1/auth/keys/{key_id}`.
@@ -35,7 +35,7 @@ prefixes — are managed through
 |---|---|---|
 | `GET` | `/v1/destinations/presets` | **Public — no auth.** Static provider config for a connect form. |
 | `GET` | `/v1/destinations` | List your destinations, each with the keys pointed at it |
-| `POST` | `/v1/destinations` | Attach a bucket. Returns `201`. |
+| `POST` | `/v1/destinations` | Attach a bucket. Returns `201` with the probe result in `status`. |
 | `PATCH` | `/v1/destinations/{destination_id}` | Rename, re-key, enable/disable |
 | `POST` | `/v1/destinations/{destination_id}/verify` | Re-run the credential probe |
 | `DELETE` | `/v1/destinations/{destination_id}` | Detach. Accepts `?force=true`. |
@@ -58,6 +58,9 @@ Each preset carries `needs_account_id`, `needs_endpoint` and `force_path_style`,
 so a connect form can ask for exactly the fields that provider requires rather
 than showing every field to everyone.
 
+The number of destinations depends on your plan (the free plan allows one; the
+most any plan allows is 10).
+
 ## Creating a destination
 
 ```http
@@ -78,25 +81,27 @@ Content-Type: application/json
 | `accessKeyId` | string | Your access key. |
 | `secretAccessKey` | string | Your secret. |
 
-::: tip The create call proves the bucket works before it returns
-Attaching a destination is not a config write. FOTOhub round-trips a probe
-object against your bucket as part of the create — `PUT`, then `HEAD`, then
-`DELETE` — so a `201` means credentials, permissions, region and endpoint are
-all genuinely correct.
+A destination can also point at a FOTOhub storage bucket you rent: send
+`"kind": "console_bucket"` with `name`, `bucketId` and optionally `pathPrefix`.
+It needs no credentials.
 
-The alternative is worse than it sounds: a destination that merely *looked*
-valid would fail later, silently, on somebody else's generation, long after you
-had stopped watching. `POST /v1/destinations/{destination_id}/verify` re-runs
-the same probe on demand, which is the right thing to call after you rotate the
-bucket's credentials.
+::: warning Read `status` in the create response
+FOTOhub writes, reads and deletes a probe object in your bucket while creating
+the destination. The call returns `201` even when the probe fails: check that
+`status` is `active`, and read `last_error` if it is not. A `failed`
+destination receives nothing. After fixing permissions or rotating credentials,
+run `POST /v1/destinations/{destination_id}/verify`.
 :::
 
 ## Updating
 
 `PATCH /v1/destinations/{destination_id}` accepts `name`, `pathPrefix`,
 `status` (`active` or `disabled`), and a new `accessKeyId` /
-`secretAccessKey` pair. Disabling a destination leaves generations writing to
-FOTOhub storage rather than failing them.
+`secretAccessKey` pair. Disabling a destination does not fail generations; the
+output stays in FOTOhub storage and is not delivered.
+
+Deleting a destination that active keys or output rules still use is refused
+unless you pass `?force=true`.
 
 ## Related
 

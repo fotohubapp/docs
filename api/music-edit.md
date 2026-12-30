@@ -66,19 +66,21 @@ client.music_edit.edit_section(
 )
 ```
 
-```typescript [TypeScript SDK]
-import { FotoHub } from "fotohub";
+```typescript [TypeScript]
+// npm fotohub 1.10.0 has no helper for this API, so call it with fetch.
+const API = "https://apis.fotohub.app/v1/aiwave/music-edit";
+const H = { Authorization: `Bearer ${process.env.FOTOHUB_API_KEY}`, "Content-Type": "application/json" };
+const call = async (path: string, body?: unknown): Promise<any> =>
+  (await fetch(`${API}${path}`, { method: body ? "POST" : "GET", headers: H, body: body ? JSON.stringify(body) : undefined })).json();
 
-const client = new FotoHub({ apiKey: process.env.FOTOHUB_API_KEY! });
-
-const { job } = (await client.musicEdit.editSection({
-  sourcePath: "audio/<your-user-id>/song.flac",
-  sourceDurationS: 184, startS: 62, endS: 84,
+const { job } = await call("/section", {
+  source_path: "audio/<your-user-id>/song.flac",
+  source_duration_s: 184, start_s: 62, end_s: 84,
   instruction: "Make the chorus more energetic, brighter drums",
   lyrics: "We run into the light",
-})) as any;
-const done = await client.musicEdit.waitForJob(job.job_id);
-console.log((done.result as any).url);
+  request_id: crypto.randomUUID(),
+});
+console.log(job.job_id, job.status); // then read the job until it finishes (see Jobs, results and refunds)
 ```
 
 ```bash [curl]
@@ -149,7 +151,7 @@ Every charged call returns `{"job": {...}, "replayed", "eta", "quote", "payment"
 ## Labelling and where processing happens
 
 - **Disclosure.** Everything produced here is AI generated, at least in part. Every result carries `disclosure` (`label`: "Edited with FOTOhub AI", and a note). Keep the label where you publish the audio.
-- **Where it runs.** `config().residency` is authoritative. At the time of writing, music and sound-effect generation run on FOTOhub AI servers in the EU (France) and audio analysis, splicing and mixing in the EU (Poland). For a soundtrack, up to six still frames are described by FOTOhub AI vision to choose the music; the frames are not kept. Because that description step is a vision model, state in your own privacy copy that image analysis may run outside the EU rather than claiming EU-only processing.
+- **Where it runs.** `config().residency` returns the current statement. For a soundtrack, up to six still frames are described by FOTOhub AI vision to choose the music; the frames are not kept. Say in your own privacy copy that media is processed by FOTOhub and its providers.
 
 ## Errors
 
