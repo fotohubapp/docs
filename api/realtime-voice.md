@@ -1,5 +1,9 @@
 # Realtime Voice Integration
 
+::: danger Not available
+Voice sessions are switched off. The two calls that start one (`POST /v1/voice/agents/{agent_id}/sessions` and `POST /v1/voice/sessions`) answer `410` and charge nothing, so the code on this page does not run today. The guide stays here for integrations that already exist. See [Voice Agents](/api/voice-agents) for what still works.
+:::
+
 **FOTOhub Realtime Voice** is a speech-to-speech engine: the caller speaks, the model hears raw audio and answers with raw audio, over one WebSocket. There is no transcribe-then-think-then-synthesize chain to stitch together, and no round trip through your server on the audio path.
 
 This page is the integration guide — the transport, the events, mic capture, playback and tool calls. For the REST surface that creates agents and mints tokens, see **[Voice Agents](/api/voice-agents)**.

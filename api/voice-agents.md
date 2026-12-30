@@ -1,39 +1,18 @@
 # Realtime Voice Agents API
 
-The Realtime Voice Agents API creates conversational AI agents that talk over
-a WebSocket, powered by xAI Grok Voice. Define a
-persona once (instructions, voice, greeting, language, function tools) and
-mint short-lived browser session tokens for it whenever a user starts talking.
+A voice agent is a stored persona: instructions, voice, greeting, language and function tools.
 
-::: tip Powered by xAI Grok Voice
-FOTOhub never exposes the underlying xAI API key to the browser. Every
-session call returns a ~10 minute ephemeral `client_secret` plus the exact
-WebSocket subprotocol array to connect with instead.
+::: danger Voice sessions are not available
+Both session endpoints (`POST /v1/voice/agents/{agent_id}/sessions` and `POST /v1/voice/sessions`) answer `410` and charge nothing. There is no date for their return yet.
+
+Your voice agents are kept. Listing, reading, creating, editing and deleting them works as before.
 :::
 
-## Architecture and Lifecycle
+What you can use today for spoken applications:
 
-```mermaid
-sequenceDiagram
-    participant C as Client (Browser)
-    participant S as FOTOhub API
-    participant W as xAI Realtime WebSocket
-    C->>S: POST /v1/voice/agents/{agent_id}/sessions
-    S-->>C: client_secret, websocket_url, subprotocols
-    C->>W: Connect with subprotocols
-    W-->>C: Session started
-    C->>W: Stream audio (PCM16)
-    W-->>C: Transcript + audio response events
-    C->>W: Close connection
-```
-
-1. **Create an agent** once with `POST /v1/voice/agents` (persona, voice, tools).
-2. **Mint a session** for that agent with `POST /v1/voice/agents/{agent_id}/sessions`
-   whenever a user starts a call. This is the billed step.
-3. **Connect** the browser directly to `websocket_url` using the returned
-   `subprotocols` array — the real xAI credential never touches the client.
-4. For a persona computed per-call instead of stored, use
-   `POST /v1/voice/sessions` and skip step 1.
+- [Transcription](/api/music-audio): speech to text
+- [Chat](/api/chat-llm): the answer
+- [Speech](/api/music-audio): text back to speech
 
 ---
 
@@ -45,8 +24,8 @@ sequenceDiagram
 GET /v1/voice/voices
 ```
 
-Returns all realtime voices available to voice agents (26 multilingual xAI
-Grok Voice presets).
+Returns all realtime voices available to voice agents (26 multilingual
+presets).
 
 #### Response
 
@@ -266,7 +245,7 @@ await fetch("https://apis.fotohub.app/v1/voice/agents/5b1a...", {
     Authorization: "Bearer fh_live_your_api_key",
     "Content-Type": "application/json",
   },
-  body: JSON.stringify({ greeting: "Thanks for calling FOTOhub support.", isActive: true }),
+  body: JSON.stringify({ greeting: "Thanks for calling FOTOhub support.", is_active: true }),
 });
 ```
 
@@ -293,107 +272,21 @@ curl -X DELETE "https://apis.fotohub.app/v1/voice/agents/5b1a..." \
 
 ## Sessions
 
-Sessions mint the browser's realtime credential. Nothing about a session is
-persisted or queryable afterwards — there is no list-sessions or
-transcript-lookup endpoint. Capture the transcript client-side from the
-WebSocket's own transcript events if you need one.
-
-Both session endpoints are **billed** and require a write-scoped API key.
-Check the current USD rate for `voice_realtime_session` with
-[`GET /v1/pricing`](/api/getting-started#pricing) before relying on a fixed
-number — the response's `usd_charged` / `balance_usd` fields always report
-what was actually charged.
-
-### Create Session for a Stored Agent
-
 ```http
 POST /v1/voice/agents/{agent_id}/sessions
-```
-
-Fails with `400` if the agent is `is_active: false`, and `503` if realtime
-voice is not configured on the server. Billing is refunded automatically if
-the upstream provider fails to issue a credential.
-
-#### Response — `201 Created`
-
-```json
-{
-  "client_secret": "sk_live_ephemeral...",
-  "expires_at": "2026-09-18T10:10:00Z",
-  "model": "fotohub-realtime-voice",
-  "websocket_url": "wss://api.x.ai/v1/realtime?model=grok-voice-latest",
-  "subprotocols": ["realtime", "openai-insecure-api-key.sk_live_ephemeral..."],
-  "session": {
-    "voice": "eve",
-    "instructions": "You are a calm, concise customer support agent...",
-    "greeting": "Hi, how can I help you today?",
-    "language": "en",
-    "tools": [],
-    "temperature": null
-  },
-  "agent_id": "5b1a...",
-  "usd_charged": 0.267953,
-  "balance_usd": 12.40
-}
-```
-
-::: code-group
-
-```bash [cURL]
-curl -X POST "https://apis.fotohub.app/v1/voice/agents/5b1a.../sessions" \
-  -H "Authorization: Bearer fh_live_your_api_key"
-```
-
-```python [Python]
-resp = requests.post(
-    "https://apis.fotohub.app/v1/voice/agents/5b1a.../sessions",
-    headers={"Authorization": "Bearer fh_live_your_api_key"},
-)
-session = resp.json()
-print(session["websocket_url"], session["subprotocols"])
-```
-
-```typescript [TypeScript]
-const resp = await fetch(
-  "https://apis.fotohub.app/v1/voice/agents/5b1a.../sessions",
-  { method: "POST", headers: { Authorization: "Bearer fh_live_your_api_key" } },
-);
-const session = await resp.json();
-const ws = new WebSocket(session.websocket_url, session.subprotocols);
-```
-
-:::
-
-### Create Ad-hoc Session
-
-```http
 POST /v1/voice/sessions
 ```
 
-Same billing and response shape as above, but nothing is stored — use this
-when the persona is computed per call instead of reused.
+Not available. Both answer `410` before anything is checked or charged:
 
-#### Body Parameters
-
-| Parameter | Type | Required | Default | Description |
-|-----------|------|----------|---------|-------------|
-| `instructions` | string | No | `""` | System prompt, max 8000 characters. |
-| `voice` | string | No | `eve` | One of the ids from `GET /v1/voice/voices`. |
-| `greeting` | string | No | `null` | Opening line, max 500 characters. |
-| `language` | string | No | `pl` | 2-8 character language hint. |
-| `tools` | array | No | `[]` | Function tools, same shape as agent creation. |
-| `temperature` | number | No | `null` | `0.0`-`2.0`. |
-
-```bash [cURL]
-curl -X POST "https://apis.fotohub.app/v1/voice/sessions" \
-  -H "Authorization: Bearer fh_live_your_api_key" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "instructions": "You are a friendly Polish-language tour guide.",
-    "voice": "luna",
-    "language": "pl"
-  }'
+```json
+{
+  "detail": "Voice sessions are not available in the API at the moment. Nothing was charged. Your voice agents are kept and can still be read and edited.",
+  "code": "voice_sessions_unavailable"
+}
 ```
+
+Do not retry a `410`.
 
 ---
 
@@ -401,10 +294,8 @@ curl -X POST "https://apis.fotohub.app/v1/voice/sessions" \
 
 | HTTP Code | Meaning |
 |-----------|---------|
-| 400 | Invalid parameter, or agent is `is_active: false` |
+| 400 | Invalid parameter |
 | 401 | Missing or invalid API key |
-| 402 | Insufficient wallet balance for the session |
-| 403 | Read-only key used on a write endpoint (create/update/delete/session) |
+| 403 | Read-only key used on a write endpoint (create, update, delete) |
 | 404 | Agent not found, or not owned by the caller |
-| 502 | Voice provider (xAI) unreachable or rejected the request |
-| 503 | Realtime voice is not configured on the server |
+| 410 | Voice sessions are not available; nothing was charged |

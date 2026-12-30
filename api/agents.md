@@ -466,5 +466,5 @@ Nodes that generate media or call a language model are charged; logic and HTTP n
 ## Related APIs
 
 - [Agent Nodes Reference](/api/agent-nodes)
-- [Voice Agents](/api/voice-agents): spoken conversational agents, a separate product from these workflows.
+- [Voice Agents](/api/voice-agents): stored voice personas, a separate product from these workflows. Voice sessions are not available at the moment.
 - [Realtime Voice](/api/realtime-voice)

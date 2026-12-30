@@ -10,7 +10,7 @@ Voice comparison, deepfake detection, voice forensics and emotion-vector speech 
 |---|---|
 | Speech from text with a ready-made voice | [`POST /v1/ai/generate/speech`](/api/music-audio#text-to-speech) |
 | A translated voice track for a video | [`POST /v1/audio/dub`](/api/music-audio#stems-mastering-and-dubbing) with `builtin_voice` |
-| A spoken conversation | [Voice Agents](/api/voice-agents) and [Realtime Voice](/api/realtime-voice) |
+| A spoken conversation | Not available at the moment, see [Voice Agents](/api/voice-agents) |
 
 ## Example
 

@@ -36,6 +36,11 @@ Track new models, features, and improvements to the FOTOhub API.
 
 ## December 2026
 
+### Voice sessions are not available <Badge type="warning" text="REMOVED" />
+
+- **`POST /v1/voice/sessions` and `POST /v1/voice/agents/{agent_id}/sessions`** answer `410` with the code `voice_sessions_unavailable` and charge nothing.
+- **[Voice agents](/api/voice-agents) are kept:** listing, reading, creating, editing and deleting them works as before.
+
 ### More calls can be repeated safely <Badge type="info" text="UPDATED" />
 
 - **`X-Idempotency-Key` now also works on** `/v1/vision/*`, `/v1/upscale/*`, `/stability/*`, `/v1/embeddings`, `/v1/search/web`, `/v1/ai/tts/*` and `/v1/storage/s3/buy`. A repeat with the same key gets the first answer and is not charged again. Without the header nothing changes.
