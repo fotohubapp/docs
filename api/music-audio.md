@@ -235,10 +235,14 @@ Per 1000 characters, proportional above the first 1000, which are always charged
 | `grok` | $0.015 | 5000 |
 | `ida-voice` | $0.03 | 1200 |
 | `azure-voice` | $0.03 (HD voices, the default) or $0.015 (standard voices) | 3000 |
-| `elevenlabs` (= `elevenlabs-multilingual-v2`), `elevenlabs-v3`, `elevenlabs-v4` | $0.120083 | |
-| `elevenlabs-flash-v2.5`, `elevenlabs-v4-turbo` | $0.060783 | |
-| `minimax-speech-2.8-hd` | $0.120083 | |
-| `minimax-speech-2.8-turbo` | $0.072643 | |
+| `elevenlabs` (= `elevenlabs-multilingual-v2`), `elevenlabs-v3`, `elevenlabs-v4` | $0.120083 | 3000 |
+| `elevenlabs-flash-v2.5`, `elevenlabs-v4-turbo` | $0.060783 | 3000 |
+| `minimax-speech-2.8-hd` | $0.120083 | 3000 |
+| `minimax-speech-2.8-turbo` | $0.072643 | 3000 |
+
+A longer ElevenLabs or MiniMax text is spoken in parts, cut after a sentence, and comes back as one recording with one charge. If any part fails, nothing is charged. Allow up to 100 seconds for the answer. A Chinese, Japanese, Korean or Thai character counts as three towards the 3000; the price is per character as written.
+
+When the recording fails, `detail` says why: `422` the provider's content filter refused the text, `503` the provider is busy or the model is unavailable, `424` anything else on the provider's side. None of them is charged.
 
 Two older names still work: `google` runs `grok`, and `ida-voice-pro` runs `ida-voice`. The answer then carries the engine that ran in `model` and your value in `requested_model`. An unknown value is a `400` with `code: model_not_found`.
 

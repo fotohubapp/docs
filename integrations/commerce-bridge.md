@@ -181,7 +181,7 @@ Other connection operations:
 | Endpoint | Description |
 |----------|-------------|
 | `GET /v1/commerce/connections` | List your connections. `callback_secret` is `null` here. |
-| `DELETE /v1/commerce/connections/{id}` | Disconnect a store. Running jobs are not cancelled automatically. |
+| `DELETE /v1/commerce/connections/{id}` | Disconnect a store. Items not started yet fail without a charge. A running Product Shot batch is cancelled; its finished images are still delivered to the job. |
 
 ## Estimate cost
 
@@ -653,8 +653,9 @@ the job ends as `completed_with_errors`. The `commerce.item.completed` event car
 item is the sum of everything it cost. Before the first purchase the wallet is checked for the whole item, so an item
 that your balance cannot cover is not started.
 
-If no answer comes back from an operation that may already have been charged, the item is closed with a message that says
-so and is not sent again by itself. Check your [usage](/api/billing) before you retry it.
+You do not pay for what never reached you. If an alt text cannot be written, the image analysis made for it is given back.
+If no answer comes back from an operation, the item is closed and not sent again by itself; when it was charged, that comes
+back too, at once or within 6 hours. `error_message` says which, and `cost_usd` is what the item cost after it.
 
 ## Preset library
 

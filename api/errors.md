@@ -63,7 +63,7 @@ The API uses standard HTTP status codes to indicate the outcome of a request. Co
 | 409 | Conflict | Resource already exists (e.g., duplicate project name), or `price_changed`: the price you confirmed with `quote_credits` is no longer the price. Nothing was charged. See [Price changed (409)](#price-changed-409). | No (re-quote first) |
 | 413 | Payload Too Large | Request body or uploaded file exceeds the maximum allowed size. | No |
 | 422 | Unprocessable Entity | Valid JSON but semantically invalid (e.g., negative duration). | No |
-| 424 | Failed Dependency | The upstream model provider failed after the request was accepted. The charge is reversed; `detail` is a string that ends with `Your wallet was not charged for this request.` when the refund went through. A `424` whose `detail` contains `PRICING_NOT_CONFIGURED` is a model with no configured price — see [Pricing not configured](#pricing-not-configured-424-503). | Yes |
+| 424 | Failed Dependency | The upstream model provider failed after the request was accepted, or answered with nothing in it. The charge is reversed; `detail` is a string that ends with `Your wallet was not charged for this request.` when the refund went through. A `424` whose `detail` contains `PRICING_NOT_CONFIGURED` is a model with no configured price — see [Pricing not configured](#pricing-not-configured-424-503). | Yes |
 | 429 | Too Many Requests | Rate limit exceeded. Check Retry-After header. | Yes |
 | 500 | Internal Server Error | Unexpected server-side failure. Please report with request_id. | Yes |
 | 502 | Bad Gateway | Upstream AI provider timed out or returned invalid response. | Yes |

@@ -18,6 +18,21 @@ Track new models, features, and improvements to the FOTOhub API.
 - **A listing that cannot be finished** delivers the parts that were made, and `retry-failed` makes only the missing one. See [items delivered in part](/integrations/commerce-bridge#items-delivered-in-part).
 - **`recolor`** is refused when the job is submitted (`422 kind_unavailable`). Use [`POST /v1/images/instruct-edit`](/api/image-editing#instruction-edit-extend-and-variations) with `preset: "recolor"`.
 
+### ElevenLabs speech up to 3000 characters <Badge type="info" text="UPDATED" />
+
+- **[Speech](/api/music-audio#pricing) with an ElevenLabs or MiniMax model** takes 3000 characters per request; a Chinese, Japanese, Korean or Thai character counts as three towards this limit, not in the price. Texts above roughly 600 characters used to fail with ElevenLabs v4. Prices have not changed.
+- **A failed recording says why:** `422` the text was refused by the provider's content filter, `503` the provider is busy or the model is unavailable, `424` the provider failed. As before, a failure is not charged.
+
+### Store jobs always finish <Badge type="info" text="UPDATED" />
+
+An item that was interrupted on our side is taken up again by itself, without a second charge. Product Shot jobs are brought up to date every 30 seconds until their last image is delivered or refunded.
+
+### Empty answers cost nothing <Badge type="info" text="UPDATED" />
+
+- **Chat:** a completion without text and without a tool call has `cost_usd: 0`, streamed or not. This covers the first ten such answers of an account in a day (UTC), together with recordings without a word in them; further ones are charged as usual.
+- **Images, edits, image analysis, better prompts, 3D, speech, dubbing and transcription:** when the model returns nothing, the answer is a [`424`](/api/errors) and your wallet is not charged. A recording without a word in it counts as nothing too.
+- **Store jobs:** an order whose result never reached the store is [given back](/integrations/commerce-bridge#items-delivered-in-part).
+
 ### One price in every list <Badge type="info" text="UPDATED" />
 
 `GET /v1/models`, `GET /v1/billing/pricing` and `POST /v1/billing/estimate` now show the price that is charged, the same as `GET /v1/pricing`. No charge has changed.
