@@ -6,6 +6,11 @@ Track new models, features, and improvements to the FOTOhub API.
 
 ## December 2026
 
+### Calls interrupted by a restart <Badge type="info" text="UPDATED" />
+
+- **A call our service was restarted in the middle of** no longer keeps its `X-Idempotency-Key` "in progress" for a day. A repeat gets `409` `order_outcome_unknown`: check your results first. If the result is not there, order it again with a new key; the old one stays taken for its 24 hours, so that no automatic retry pays twice. See [Idempotency Keys](/api/errors#idempotency-keys).
+- **A failed sound, speech or music call that left nothing behind** says so with `X-Order-Outcome: failed` and can be repeated right away.
+
 ### Seedance with a source video <Badge type="info" text="UPDATED" />
 
 - **Price:** on every Seedance 2.0, 2.5 and 2.6 model the seconds of the clips in `reference_videos` count as well as the seconds of the result, together at least 5/3 of the result. A 5-second render at 720p on `seedance-2-0-pro` from a 5-second source costs $0.93267. See [the example](/api/video-generation#extend-an-existing-video).

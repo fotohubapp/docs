@@ -582,6 +582,7 @@ you need it.
 |--------|--------|-----|
 | `400`, `401`, `402`, `403`, `404`, `422` | No | Fix the request, the key or the wallet first. |
 | `409` with `Retry-After` | Yes | Your first call with that idempotency key is still running. Wait, resend with the same key. |
+| `409` `order_outcome_unknown` | After checking | The service was restarted while it worked on your call. Look at your results and your usage first; see [Idempotency Keys](#idempotency-keys). |
 | `429` | Yes | Wait for `Retry-After`. |
 | `500` `charged_result_unavailable` | Yes | Same `X-Idempotency-Key` only. |
 | `500`, `502`, `503`, `504`, timeout | Yes | Exponential backoff, same `X-Idempotency-Key`. |
@@ -719,13 +720,41 @@ arguments: asking twice means you want two generations.
 |-----------|--------|---------------|
 | First request with this key | normal response | The operation ran and was charged once. |
 | Repeat, first one finished | original response + `Idempotent-Replay: true` | Replayed from cache. Nothing was charged again. |
+| Our billing system did not answer | `503` `charge_not_sent` + `Retry-After` | Nothing was charged. Repeat the request with the same key. |
 | Repeat, first one still running | `409` + `Retry-After` | Your original call is in flight. Retry shortly to collect its result; the operation is charged once. |
+| Repeat, the service was restarted during the first one, or the answer to its charge was lost | `409` `order_outcome_unknown`, no `Retry-After` | Nobody can say whether the first call was carried out. Check your results and your usage. If the result is not there, order it again with a new key. The key of the first call stays taken for its 24 hours, so no automatic retry can place it a second time; see below. |
 | Same key, different body | `422` | Use a new key for a new request. |
 | First attempt failed (4xx/5xx) | the error | Nothing is cached, so the same key can be retried freely. |
 | First attempt charged, then failed | `500` `charged_result_unavailable` | The operation was paid for. The same key replays this answer without a second charge; a new key would be charged again. See [Service availability and charged results](#service-availability-and-charged-results). |
 
 The `Idempotent-Replay: true` response header is how you tell a replay from a
 fresh, separately charged execution without comparing bodies.
+
+The body of `order_outcome_unknown` carries the code in both places where our error
+responses keep it:
+
+```json
+{
+  "detail": { "code": "order_outcome_unknown", "message": "The server stopped while …" },
+  "error": { "code": "order_outcome_unknown", "message": "The server stopped while …" }
+}
+```
+
+It is an answer, not a request to wait, so do not put it into an automatic retry loop. A
+restart that leaves a call behind is rare: running calls are finished before the service stops.
+
+The call is never carried out again under this key, so one key cannot pay twice. To order
+again, use a new key. When both objects also carry a `request_id`, the first call may have been
+charged: if you find neither a result nor a refund, send that `request_id` to support.
+
+### Failed calls that are safe to repeat
+
+A failed `/v1/ai/generate/sfx`, `/v1/ai/generate/speech` or `/v1/ai/generate/music` call may
+carry the response header `X-Order-Outcome: failed`. It means that nothing of the call was left
+behind: no charge stands and no work is waiting anywhere. You can place it again right away,
+with the same key or a new one. While a charge of the failed call has not come back yet, the
+header is missing and the same key returns the same answer. Without the header, treat a `502`
+or `504` as described above. The header is sent only for calls with an `X-Idempotency-Key`.
 
 ## Request ID for Support
 

@@ -1006,6 +1006,7 @@ Each call is retried up to `max_retries` times (default 3) with exponential back
 | 500, 502, 503, 504 | Yes, except 503 `PRICING_NOT_CONFIGURED` / `MODEL_DISABLED` |
 | Connection errors and timeouts | Yes |
 | 409 `idempotency-in-progress` | Yes: your own earlier attempt is still running; the SDK waits for its result |
+| 409 `order_outcome_unknown` | No: our service was restarted during the call and nobody knows whether it was carried out; check your results first |
 | Any other 4xx | No |
 | `upscale_pro.image` / `upscale_pro.video` after a 5xx or a read timeout | No (no idempotency key on those routes) |
 
