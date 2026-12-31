@@ -593,8 +593,8 @@ Methods: `quote(kind, *, width, height, scale, fps, seconds)`,
 `video(video_url, *, scale, start_seconds, max_seconds, quote_credits, client_ref)`,
 `jobs(*, active, kind, limit)`, `job(job_id)`, `cancel(job_id)`,
 `wait_for_job(job_id, *, poll_interval=5.0, timeout=1800.0, on_progress)`.
-The start routes take no idempotency key, so the SDK does not repeat `image` / `video` after a
-5xx or a read timeout: check `jobs(active=True)` before starting again. See
+After a 5xx or a read timeout, version 1.14.3 and older do not repeat `image` / `video`: check
+`jobs(active=True)` before starting again. Newer versions repeat them with the same key. See
 [Upscale Pro](/api/upscale-pro).
 
 ## Chat
@@ -1008,7 +1008,7 @@ Each call is retried up to `max_retries` times (default 3) with exponential back
 | 409 `idempotency-in-progress` | Yes: your own earlier attempt is still running; the SDK waits for its result |
 | 409 `order_outcome_unknown` | No: our service was restarted during the call and nobody knows whether it was carried out; check your results first |
 | Any other 4xx | No |
-| `upscale_pro.image` / `upscale_pro.video` after a 5xx or a read timeout | No (no idempotency key on those routes) |
+| `upscale_pro.image` / `upscale_pro.video` after a 5xx or a read timeout | Yes in versions after 1.14.3, no in older ones |
 
 `FotoHub(max_retries=0)` turns retries off.
 

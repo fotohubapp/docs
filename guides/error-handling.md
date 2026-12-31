@@ -317,8 +317,8 @@ curl -X POST https://apis.fotohub.app/v1/ai/generate/image \
 ```
 
 A replayed response carries `Idempotent-Replay: true`. While the first call is still running you get
-`409` with `Retry-After`; the same key with a different body is `422`. Chat and text-to-speech are not
-covered. Details: [Idempotency Keys](/api/errors#idempotency-keys).
+`409` with `Retry-After`; the same key with a different body is `422`. It works on every call that is
+charged when you send it, speech included; chat is not covered. Details: [Idempotency Keys](/api/errors#idempotency-keys).
 
 ## Logging Best Practices
 

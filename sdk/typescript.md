@@ -351,7 +351,7 @@ try {
 ## Retries and idempotency
 
 The client retries `408`, `429`, `5xx`, timeouts and network errors up to `maxRetries` times with
-1s, 2s, 4s, 8s backoff. On guarded generation endpoints it sends one `X-Idempotency-Key` per call,
+1s, 2s, 4s, 8s backoff. On calls that cost money it sends one `X-Idempotency-Key` per call,
 reused across those retries, so a retried call is charged once. No method lets you set the key
 yourself; to make a call safe across process restarts, send the header with `fetch`.
 
