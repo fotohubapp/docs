@@ -6,6 +6,12 @@ Track new models, features, and improvements to the FOTOhub API.
 
 ## December 2026
 
+### Object tracking checks the order before the charge <Badge type="info" text="UPDATED" />
+
+- **`POST /v1/vision/track` follows what one description names.** Send one text in `prompts` and place one order for each further object: of several texts only the last one was followed. More than one, or an empty one, is now a `422`, and nothing is charged.
+- **An order that cannot work is refused with a sentence**, and your wallet is not charged: `422` when the file cannot be read as a video, when `start_frame` lies after the end of the video, or, for `POST /v1/vision/remove-object`, when the masks cannot be read or their number differs from the number of frames.
+- **`503` with `Retry-After`** means that there is no room for the order at the moment. Send it again after that many seconds; it was not charged.
+
 ### Calls interrupted by a restart <Badge type="info" text="UPDATED" />
 
 - **A call our service was restarted in the middle of** no longer keeps its `X-Idempotency-Key` "in progress" for a day. A repeat gets `409` `order_outcome_unknown`: check your results first. If the result is not there, order it again with a new key; the old one stays taken for its 24 hours, so that no automatic retry pays twice. See [Idempotency Keys](/api/errors#idempotency-keys).
