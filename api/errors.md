@@ -583,6 +583,7 @@ you need it.
 | `400`, `401`, `402`, `403`, `404`, `422` | No | Fix the request, the key or the wallet first. |
 | `409` with `Retry-After` | Yes | Your first call with that idempotency key is still running. Wait, resend with the same key. |
 | `409` `order_outcome_unknown` | After checking | The service was restarted while it worked on your call. Look at your results and your usage first; see [Idempotency Keys](#idempotency-keys). |
+| `410` `answer_not_kept` | No | The first call with this key ran and its answer is gone. Order again with a new key. |
 | `429` | Yes | Wait for `Retry-After`. |
 | `500` `charged_result_unavailable` | Yes | Same `X-Idempotency-Key` only. |
 | `500`, `502`, `503`, `504`, timeout | Yes | Exponential backoff, same `X-Idempotency-Key`. |
@@ -706,12 +707,19 @@ arguments: asking twice means you want two generations.
   [producer models](/api/models#producer-models) are the exception: their keys are scoped to your account, so a
   repeat from another key of the same account is also charged once.
 - Only applicable to mutating operations (POST, PUT, PATCH). GET requests are naturally idempotent.
-- Applies to the generation and media endpoints (`/v1/ai/*`, `/v1/images/*`,
-  `/v1/video/*`, `/v1/shorts/*`, `/v1/story/*`, `/v1/generate/*`, `/v1/voice/*`) —
-  the calls that spend money. Streaming endpoints are excluded, because a
-  buffered stream could not be replayed and would have to be held back in full
-  before the first byte reached you: `/v1/ai/chat/*`, `/v1/ai/agent/stream`,
-  `/v1/ai/gabriel/*`, `/v1/ai/tts/*` and `/v1/story/generate`.
+- Applies to the calls that spend money: `/v1/ai/*`, `/v1/images/*`,
+  `/v1/video/*`, `/v1/shorts/*`, `/v1/story/*`, `/v1/generate/*`, `/v1/audio/*`,
+  `/v1/voice/*`, `/v1/vision/*`, `/v1/upscale/*`, `/stability/*`,
+  `/v1/embeddings`, `/v1/search/web` and `/v1/storage/s3/buy`. Streaming
+  endpoints are excluded, because a buffered stream could not be replayed and
+  would have to be held back in full before the first byte reached you:
+  `/v1/ai/chat/*`, `/v1/ai/agent/stream`, `/v1/ai/gabriel/*` and
+  `/v1/story/generate`.
+- Speech from `/v1/ai/tts/*` is replayed as the same recording, with the same
+  cost headers.
+- A repeated `/v1/storage/s3/buy` names the bucket you bought, but not its
+  secret access key: that is shown once and stored nowhere. Create a new one
+  with `POST /v1/storage/s3/buckets/{bucket_id}/regenerate-keys`.
 :::
 
 ### Responses
@@ -723,6 +731,7 @@ arguments: asking twice means you want two generations.
 | Our billing system did not answer | `503` `charge_not_sent` + `Retry-After` | Nothing was charged, neither plan credits nor your wallet. Repeat the request with the same key. |
 | Repeat, first one still running | `409` + `Retry-After` | Your original call is in flight. Retry shortly to collect its result; the operation is charged once. |
 | Repeat, the service was restarted during the first one, or the answer to its charge was lost | `409` `order_outcome_unknown`, no `Retry-After` | Nobody can say whether the first call was carried out. Check your results and your usage. If the result is not there, order it again with a new key. The key of the first call stays taken for its 24 hours, so no automatic retry can place it a second time; see below. |
+| Repeat, first one finished, its answer is no longer kept | `410` `answer_not_kept` | The operation ran and is not run again under this key. Rare: it can happen to very large answers. To order again, use a new key. |
 | Same key, different body | `422` | Use a new key for a new request. |
 | First attempt failed (4xx/5xx) | the error | Nothing is cached, so the same key can be retried freely. |
 | First attempt charged, then failed | `500` `charged_result_unavailable` | The operation was paid for. The same key replays this answer without a second charge; a new key would be charged again. See [Service availability and charged results](#service-availability-and-charged-results). |

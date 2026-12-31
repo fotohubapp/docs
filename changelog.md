@@ -6,6 +6,12 @@ Track new models, features, and improvements to the FOTOhub API.
 
 ## December 2026
 
+### More calls can be repeated safely <Badge type="info" text="UPDATED" />
+
+- **`X-Idempotency-Key` now also works on** `/v1/vision/*`, `/v1/upscale/*`, `/stability/*`, `/v1/embeddings`, `/v1/search/web`, `/v1/ai/tts/*` and `/v1/storage/s3/buy`. A repeat with the same key gets the first answer and is not charged again. Without the header nothing changes.
+- **Speech from `/v1/ai/tts/*` is replayed** as the same recording.
+- **Large answers are replayed too.** When one can no longer be kept, the repeat gets `410` `answer_not_kept` instead of `409`. See [Idempotency Keys](/api/errors#idempotency-keys).
+
 ### Object tracking checks the order before the charge <Badge type="info" text="UPDATED" />
 
 - **`POST /v1/vision/track` follows what one description names.** Send one text in `prompts` and place one order for each further object: of several texts only the last one was followed. More than one, or an empty one, is now a `422`, and nothing is charged.
