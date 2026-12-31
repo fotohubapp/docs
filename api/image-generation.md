@@ -119,7 +119,7 @@ console.log(image.url);
 | `cost_usd` | What the wallet paid, after any refund for images that were not delivered |
 | `billing.cost_breakdown` | Price legs, on the Seedream models |
 | `usage` | Timing and rendered size, on the Seedream models |
-| `refunded_usd` | Only when fewer images came back than you asked for |
+| `refunded_usd`, `refunded_credits` | Only when fewer images came back than you asked for: what went back to your wallet, and to your plan credits |
 | `delivery` | Only when you sent `output` |
 
 Image objects carry other internal fields; rely on `id` and `url`. Asynchronous models (below) return plain

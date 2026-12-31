@@ -720,7 +720,7 @@ arguments: asking twice means you want two generations.
 |-----------|--------|---------------|
 | First request with this key | normal response | The operation ran and was charged once. |
 | Repeat, first one finished | original response + `Idempotent-Replay: true` | Replayed from cache. Nothing was charged again. |
-| Our billing system did not answer | `503` `charge_not_sent` + `Retry-After` | Nothing was charged. Repeat the request with the same key. |
+| Our billing system did not answer | `503` `charge_not_sent` + `Retry-After` | Nothing was charged, neither plan credits nor your wallet. Repeat the request with the same key. |
 | Repeat, first one still running | `409` + `Retry-After` | Your original call is in flight. Retry shortly to collect its result; the operation is charged once. |
 | Repeat, the service was restarted during the first one, or the answer to its charge was lost | `409` `order_outcome_unknown`, no `Retry-After` | Nobody can say whether the first call was carried out. Check your results and your usage. If the result is not there, order it again with a new key. The key of the first call stays taken for its 24 hours, so no automatic retry can place it a second time; see below. |
 | Same key, different body | `422` | Use a new key for a new request. |
@@ -745,7 +745,9 @@ restart that leaves a call behind is rare: running calls are finished before the
 
 The call is never carried out again under this key, so one key cannot pay twice. To order
 again, use a new key. When both objects also carry a `request_id`, the first call may have been
-charged: if you find neither a result nor a refund, send that `request_id` to support.
+charged. Plan credits taken for a call without a result come back by themselves as soon as our
+billing system answers, usually within minutes. If a charge to your wallet has neither a result
+nor a refund, send that `request_id` to support.
 
 ### Failed calls that are safe to repeat
 
