@@ -129,16 +129,15 @@ and `GET /v1/shorts/clips/events` is a Server-Sent Events stream. Also:
 `GET /compute/v1/catalog` lists the rentable instance types with hourly and
 spot rates; `/compute/v1/instances` provisions and manages them.
 
-The AWS infrastructure sub-routes are mounted **twice**, so both of these work
-and mean the same thing:
+Alarms answer at two addresses that mean the same thing:
 
 ```
 /compute/v1/alarms
 /compute/v1/aws/alarms
 ```
 
-Available there: `vpcs`, `subnets`, `security-groups`, `load-balancers`,
-`target-groups` (plus `/register` and `/deregister`), `auto-scaling` and `alarms`.
+The other infrastructure sub-routes (`vpcs`, `subnets`, `security-groups`, `load-balancers`, `target-groups`, `auto-scaling`) are
+switched off since 1 January 2027 and answer `403`.
 
 VPC peering and AWS PrivateLink are **not** offered — there is no route for
 either.

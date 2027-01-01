@@ -1,12 +1,11 @@
 # Load Balancing & Auto Scaling
 
-The Compute API exposes a subset of AWS load balancing and Auto Scaling. Read the limits first.
-
-::: warning What is missing
-- There is **no call to create a listener**. A load balancer created here has a DNS name but does not forward traffic. For working load balancing, run a reverse proxy (nginx, Caddy, HAProxy) on one of your instances.
-- Machines started by an Auto Scaling group are not listed by `GET /instances` and cannot be managed with the instance calls.
-- Alarms do not trigger scaling.
+::: warning Switched off since 1 January 2027
+The calls for load balancers, target groups, Auto Scaling groups, security groups, VPCs and subnets are switched off. They answer `403`
+with `This part of the Compute API is switched off.` Instances, disks, snapshots, DNS and alarms work as before.
 :::
+
+Balance and scale with your own instances instead, as shown below.
 
 ## Reverse Proxy on an Instance
 
@@ -68,20 +67,3 @@ curl -H "$AUTH" $API/alarms
 ```
 
 An alarm only has a state. Poll `GET /alarms` and act on it yourself.
-
-## Load Balancer, Target Group and Auto Scaling Calls
-
-| Method | Path | Body |
-|--------|------|------|
-| GET | `/subnets` | - |
-| POST | `/load-balancers` | `{name, subnets: [at least two], security_groups?, type?, scheme?}` |
-| GET / DELETE | `/load-balancers` | delete with `{"arn": "..."}` |
-| POST | `/target-groups` | `{name, vpc_id, protocol?, port?, target_type?, health_check_path?, health_check_interval?}` |
-| POST | `/target-groups/register` | `{target_group_arn, instance_ids, port?}`; `instance_ids` are the EC2 ids (`ec2_instance_id`) |
-| POST | `/target-groups/deregister` | `{target_group_arn, instance_ids}` |
-| GET / DELETE | `/target-groups` | delete with `{"arn": "..."}` |
-| POST | `/auto-scaling` | `{name, availability_zones: [...], min_size, max_size, desired, instance_type + ami_id` or `launch_template_id, target_group_arns?}` |
-| GET | `/auto-scaling` | - |
-| PUT / DELETE | `/auto-scaling/{name}` | `{min_size?, max_size?, desired?}` |
-
-At most 5 load balancers and 5 Auto Scaling groups per user, group size at most 20. Always send `name` (and `availability_zones` for a group).

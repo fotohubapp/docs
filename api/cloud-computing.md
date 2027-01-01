@@ -325,7 +325,7 @@ Detaching keeps the disk, and this API has no call to delete or re-attach a deta
 
 ### 10. Infrastructure (AWS Sub-routes)
 
-Load balancers (`/load-balancers`), target groups (`/target-groups`, `/target-groups/register`, `/target-groups/deregister`), Auto Scaling groups (`/auto-scaling`) and `/subnets` are described in [Load Balancing & Auto Scaling](/compute/load-balancing-autoscaling), including what they cannot do yet.
+The calls for load balancers, target groups, Auto Scaling groups, security groups, VPCs and subnets are switched off since 1 January 2027 and answer `403`. How to balance and scale with your own instances: [Load Balancing & Auto Scaling](/compute/load-balancing-autoscaling).
 
 ### 11. DNS
 

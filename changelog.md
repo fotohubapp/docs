@@ -4,6 +4,12 @@ Track new models, features, and improvements to the FOTOhub API.
 
 ---
 
+## January 2027
+
+### Load balancer and Auto Scaling calls are switched off <Badge type="warning" text="CHANGED" />
+
+- **`/compute/v1/load-balancers`, `/target-groups`, `/auto-scaling`, `/security-groups`, `/vpcs` and `/subnets`** answer `403`. Instances, disks, snapshots, DNS and alarms work as before. [Balance and scale with your own instances](/compute/load-balancing-autoscaling).
+
 ## December 2026
 
 ### More calls can be repeated safely <Badge type="info" text="UPDATED" />

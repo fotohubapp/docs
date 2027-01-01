@@ -60,4 +60,4 @@ Grow the volume with `PUT /instances/{id}/volumes/{volume_id}` (`{"size_gb": 200
 
 ## My load balancer does not answer
 
-There is no call to create a listener, so it cannot forward traffic. See [Load balancing](/compute/load-balancing-autoscaling).
+The load balancer calls are switched off since 1 January 2027. Run a reverse proxy on an instance: [Load balancing](/compute/load-balancing-autoscaling).
