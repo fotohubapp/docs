@@ -6,6 +6,11 @@ Track new models, features, and improvements to the FOTOhub API.
 
 ## January 2027
 
+### Try-on with fewer images than ordered <Badge type="info" text="UPDATED" />
+
+- **The price of a missing image comes back by itself.** A try-on with `num_images` of 2 to 4 that completes with fewer images gives back the price of the missing ones, to your wallet or your plan credits.
+- **`GET /v1/ai/tryon/{job_id}` says so** with `num_images_requested`, `num_images`, `refunded_usd`, `refunded_credits` and `refund_pending`. The fields are there only when an image is missing. See [Fewer images than ordered](/api/tryon#fewer-images-than-ordered).
+
 ### Deleting photos, buckets and albums: `409` while a client order is open <Badge type="info" text="UPDATED" />
 
 - **`DELETE /v1/photos/{id}`, `/v1/buckets/{id}` and `/v1/albums/{id}` answer `409`** while a client order is open; photos and buckets also while an album with them is for sale. Nothing is deleted, and `message` says what to do first.

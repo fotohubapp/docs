@@ -3394,7 +3394,65 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object"
+         "type": "object",
+         "properties": {
+          "job_id": {
+           "type": "string"
+          },
+          "status": {
+           "type": "string",
+           "enum": [
+            "queued",
+            "processing",
+            "completed",
+            "failed"
+           ]
+          },
+          "progress": {
+           "type": "integer"
+          },
+          "estimated_seconds": {
+           "type": "integer"
+          },
+          "images": {
+           "type": "array",
+           "items": {
+            "type": "string",
+            "format": "uri"
+           }
+          },
+          "error": {
+           "type": "string"
+          },
+          "num_images_requested": {
+           "type": "integer",
+           "description": "How many images were ordered. Only when fewer came."
+          },
+          "num_images": {
+           "type": "integer",
+           "description": "How many images came. Only when fewer came than were ordered."
+          },
+          "refunded_usd": {
+           "type": "number",
+           "description": "What is back in the wallet for the missing images."
+          },
+          "refunded_credits": {
+           "type": "number",
+           "description": "What is back in plan credits for the missing images."
+          },
+          "refund_pending": {
+           "type": "boolean",
+           "description": "true while a part of the price of the missing images is not back yet."
+          },
+          "metadata": {
+           "type": "object",
+           "properties": {
+            "model": {
+             "type": "string"
+            }
+           }
+          }
+         }
         }
        }
       }

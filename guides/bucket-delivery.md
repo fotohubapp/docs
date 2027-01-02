@@ -511,6 +511,10 @@ Transient errors are retried — up to 4 attempts in total, after about 2, 8 and
   `GET /v1/ai/generate/image/ida-q/{job_id}` or `.../ida-q-image-2/{job_id}`,
   which is not refunded automatically yet. Contact support with the
   `delivery.id` and the charge is refunded manually.
+- **A try-on that brought fewer images than ordered** has the price of the missing
+  ones back already, so a failed delivery gives back the rest. Together it is the
+  whole price, and `refunded` is `true`. When a part is still open, `refunded` is
+  `false` and `error` says what came back and what happens with the rest.
 - **The file is not lost.** It stays available at the generation's result URL
   (`images[]`, `video_url`, `audio_url`) until normal retention expires, and
   `GET /v1/deliveries/{id}` hands out fresh `result_urls`. Download it from there

@@ -207,6 +207,35 @@ The job must belong to the account that submitted it. Anything else — a wrong 
 }
 ```
 
+### Fewer images than ordered
+
+With `num_images` of 2 or more, an image can be missing, for example because a safety filter blocked it. The job still completes with the images that are there, and the price of the missing ones comes back by itself, to where it was taken from: your wallet, your plan credits, or both. The answer says so:
+
+```json
+{
+  "job_id": "7c1e9f42-3a5b-4d8e-9f01-2b3c4d5e6f70",
+  "status": "completed",
+  "progress": 100,
+  "estimated_seconds": 8,
+  "images": ["https://s1.fotohub.app/...", "https://s1.fotohub.app/...", "https://s1.fotohub.app/..."],
+  "num_images_requested": 4,
+  "num_images": 3,
+  "refunded_usd": 0.064309
+}
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `num_images_requested` | integer | How many images you ordered. Only when fewer came |
+| `num_images` | integer | How many came. Only when fewer came |
+| `refunded_usd` | number | What is back in your wallet for the missing ones |
+| `refunded_credits` | number | What is back in your plan credits for the missing ones |
+| `refund_pending` | boolean | `true` while a part of it is not back yet. Left out otherwise |
+
+These fields are left out when every image came. When only `num_images_requested` and `num_images` are there, the amount could not be read at that moment: poll again.
+
+An outfit is always one image, so its half refund is not shown here. See [If the second pass fails](#if-the-second-pass-fails).
+
 ### Response — failed
 
 ```json
@@ -273,7 +302,7 @@ A single garment field dresses one garment. To put on a top **and** a bottom, se
 | A request with `num_images: 4` | 0.257236 |
 | Outfit (top and bottom) | 0.128617 |
 
-Charged from your wallet at submit. A job that fails is refunded. See [Billing](/api/billing).
+Charged from your wallet at submit. A job that fails is refunded, and so is every image that is missing from a completed job ([Fewer images than ordered](#fewer-images-than-ordered)). See [Billing](/api/billing).
 
 ---
 
