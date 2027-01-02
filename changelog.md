@@ -6,6 +6,14 @@ Track new models, features, and improvements to the FOTOhub API.
 
 ## January 2027
 
+### Shorts: steps work on a job, clearer charges and refunds <Badge type="warning" text="CHANGED" />
+
+- **Pipeline steps name a job.** `POST /v1/shorts/ingest` takes `video_url` and returns a `job_id`; `transcribe`, `detect-scenes`, `generate-clips`, `captions`, `reframe` and `render` take that `job_id`. [Pipeline REST API](/api/shorts-clips#pipeline-rest-api).
+- **YouTube links are refused** with `400` and nothing is charged. Send a direct https link to the file.
+- **A failed job is refunded automatically, once**, usually within about 10 minutes. `GET /v1/shorts/clips/{job_id}` and `GET /v1/shorts/jobs/{job_id}` show it in `billing`.
+- **Cancelling** a job that has delivered no clip refunds it within about 6 hours; with a clip delivered it stays paid for. A finished job answers `409`. [What was charged](/api/shorts-clips#what-was-charged-and-what-came-back).
+- **MCP `cancel_shorts_job`**: `refund` is now the text `only_if_no_clip_was_rendered` instead of `false`.
+
 ### Store events, signed storage headers, `refunded` on video jobs <Badge type="info" text="UPDATED" />
 
 - **Store events are sent to public `https` addresses only.** `POST /v1/commerce/connections` with another `callback_url` connects the store without it and says so in `notice`. See [Webhooks](/integrations/commerce-bridge#webhooks).

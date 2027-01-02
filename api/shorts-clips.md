@@ -128,7 +128,7 @@ When account credits paid part or all of the job, `billing` also has `charged_cr
 
 ### 3. Webhook Delivery & Signature Verification
 
-Events: `shorts.job.started`, `shorts.clip.rendered`, `shorts.job.completed`, `shorts.job.failed`. `GET /v1/shorts/clips/events` returns the payload shapes and retry rules. With a `webhook_secret`, the header `X-FotoHub-Signature` carries the HMAC-SHA256 of the raw body; check the exact format with `webhook-test`.
+Events: `shorts.job.started`, `shorts.clip.rendered`, `shorts.job.completed`, `shorts.job.failed`. `GET /v1/shorts/clips/events` returns the event list, the signature header and the retry rules. With a `webhook_secret`, the header `X-FotoHub-Signature` carries the HMAC-SHA256 of the raw body; check the exact format with `webhook-test`.
 
 ---
 
