@@ -120,7 +120,7 @@ Five base64 tools are `POST /stability/{tool_id}`: `fast-upscale`,
 ## Shorts — `/v1/shorts/*`
 
 `POST /v1/shorts/clips` starts a job, `GET /v1/shorts/clips/{job_id}` polls it,
-and `GET /v1/shorts/clips/events` is a Server-Sent Events stream. Also:
+and `GET /v1/shorts/clips/events` returns the webhook event catalogue. Also:
 `agent`, `captions`, `detect-scenes`, `generate-clips`, `ingest`, `reframe`,
 `transcribe`, and `POST /v1/shorts/clips/{job_id}/cancel`.
 

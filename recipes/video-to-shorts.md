@@ -31,7 +31,7 @@ print(state["status"], len(state.get("clips", [])))
 
 ## Modular Step-by-Step Pipeline REST API (`/v1/shorts/*`)
 
-Each step takes a `video_url`, is synchronous and is billed on its own.
+`ingest` takes a `video_url` and returns a `job_id`; the later steps name that job. Each step is billed on its own. Bodies: [Pipeline REST API](/api/shorts-clips#pipeline-rest-api).
 
 | Step | Endpoint | USD |
 |------|----------|----:|
@@ -47,7 +47,7 @@ Each step takes a `video_url`, is synchronous and is billed on its own.
 curl -X POST https://apis.fotohub.app/v1/shorts/reframe \
   -H "Authorization: Bearer $FOTOHUB_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"video_url": "https://example.com/clip.mp4", "target_ratio": "9:16"}'
+  -d '{"job_id": "JOB_ID", "clip_ids": ["CLIP_ID"], "target_ratio": "9:16"}'
 ```
 
 ---
@@ -61,5 +61,5 @@ There is no streaming progress endpoint and no export or publishing endpoint: do
 ## Cost and tips
 
 - One job costs $0.803859, however many clips it yields. A failed job is refunded.
-- If a YouTube link cannot be downloaded, upload the file and pass its URL.
+- YouTube links are refused without a charge. Download the video yourself and send a direct https link to the file.
 - Prices: [`GET /v1/pricing`](/api/billing). Full parameter table: [Shorts & Clips API](/api/shorts-clips).
