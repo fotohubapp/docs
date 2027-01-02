@@ -6,6 +6,12 @@ Track new models, features, and improvements to the FOTOhub API.
 
 ## January 2027
 
+### Store events, signed storage headers, `refunded` on video jobs <Badge type="info" text="UPDATED" />
+
+- **Store events are sent to public `https` addresses only.** `POST /v1/commerce/connections` with another `callback_url` connects the store without it and says so in `notice`. See [Webhooks](/integrations/commerce-bridge#webhooks).
+- **Storage: a header that tells the storage what to do** (`x-amz-copy-source`, `x-amz-acl` and the like) must be part of the signature. Without it, the request gets `403` `AccessDenied`, and the message names the header.
+- **`GET /v1/ai/generate/video/{job_id}`**: once the charge of a failed video is back, every later poll says `"refunded": true` too.
+
 ### Load balancer and Auto Scaling calls are switched off <Badge type="warning" text="CHANGED" />
 
 - **`/compute/v1/load-balancers`, `/target-groups`, `/auto-scaling`, `/security-groups`, `/vpcs` and `/subnets`** answer `403`. Instances, disks, snapshots, DNS and alarms work as before. [Balance and scale with your own instances](/compute/load-balancing-autoscaling).
