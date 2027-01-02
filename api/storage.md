@@ -30,7 +30,7 @@ Lightweight bucket management backed by Supabase Storage. Auth via API key.
 | POST | `/v1/buckets` | Create bucket |
 | GET | `/v1/buckets/:id` | Get bucket |
 | PATCH | `/v1/buckets/:id` | Update bucket |
-| DELETE | `/v1/buckets/:id` | Delete bucket + files |
+| DELETE | `/v1/buckets/:id` | Delete bucket + files. Can answer [`409` or `503`](#deleting-photos-buckets-and-albums) |
 
 ### Create Bucket
 
@@ -80,6 +80,40 @@ with a `400`): it records where the bytes already live, and relabelling it
 would not move a single one. `GET /v1/buckets` and `GET /v1/buckets/:id`
 both echo the stored value.
 :::
+
+### Deleting photos, buckets and albums
+
+Before anything is deleted, `DELETE /v1/photos/:id`, `DELETE /v1/buckets/:id` and
+`DELETE /v1/albums/:id` check client orders; for photos and buckets, sales too.
+While something holds the item, the answer is `409` and nothing is deleted:
+
+```json
+{
+  "detail": {
+    "error": "open_order",
+    "message": "A client has ordered this photo and the order is still open. Mark the order as completed or cancelled first (“Sales Center” page, tab “Orders”), then delete the photo.",
+    "photos": ["3f0c1c1e-6f0b-4a53-9a53-0d5f6b0f8f11"],
+    "albums": ["9b2f6f0a-1f0e-4c3a-8a0e-5f2f7f1f2a10"],
+    "orders": ["c1d7a7a2-52a4-4b0c-9a55-7f6f3c1b9e02"]
+  }
+}
+```
+
+| Status | `detail.error` | Meaning | What to do |
+|--------|----------------|---------|------------|
+| 409 | `open_order` | A client has an open order with this photo, in this album, or with a photo of this bucket. | Mark the order as completed or cancelled in the Sales Center, then delete. |
+| 409 | `for_sale` | The photo, or a photo of this bucket, is in an album that is for sale. | Take it out of the album or end the sale. |
+| 409 | `shared_album` | You added the photo to another person's album, where it has been ordered or is for sale. Carries `photos` only. | Take it out of that album. |
+| 409 | `album_has_sales` | A payment or an offer names this album. | It cannot be deleted. Make it private instead. |
+| 503 | `not_deleted` | Photos and buckets: the check could not be made. Nothing was deleted. | Send the same request again in a few minutes. |
+| 503 | none, `detail` is text | Albums: the service did not answer. | Send the same request again. A `404` then means that the album is gone. |
+
+`photos`, `albums` and `orders` list what is held and by which albums and orders; an
+empty list is left out. `message` is in English, or in Polish or German when
+`Accept-Language` starts with `pl` or `de`, so branch on `error`. A `409` stays until
+the order is closed or the sale ends: retrying alone does not help.
+
+Deleting an album does not delete its photos.
 
 ### What storage costs
 

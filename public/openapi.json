@@ -7623,8 +7623,14 @@
      "401": {
       "$ref": "#/components/responses/Unauthorized"
      },
+     "409": {
+      "description": "The bucket is held by an open client order or a sale (`open_order`, `for_sale`, `shared_album`). Nothing was deleted."
+     },
      "429": {
       "$ref": "#/components/responses/RateLimited"
+     },
+     "503": {
+      "description": "`not_deleted`: the check could not be made. Nothing was deleted. Send the request again."
      }
     }
    }
@@ -20921,8 +20927,14 @@
      "401": {
       "$ref": "#/components/responses/Unauthorized"
      },
+     "409": {
+      "description": "The photo is held by an open client order or a sale (`open_order`, `for_sale`, `shared_album`). Nothing was deleted."
+     },
      "429": {
       "$ref": "#/components/responses/RateLimited"
+     },
+     "503": {
+      "description": "`not_deleted`: the check could not be made. Nothing was deleted. Send the request again."
      }
     }
    }

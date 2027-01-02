@@ -6,6 +6,11 @@ Track new models, features, and improvements to the FOTOhub API.
 
 ## January 2027
 
+### Deleting photos, buckets and albums: `409` while a client order is open <Badge type="info" text="UPDATED" />
+
+- **`DELETE /v1/photos/{id}`, `/v1/buckets/{id}` and `/v1/albums/{id}` answer `409`** while a client order is open; photos and buckets also while an album with them is for sale. Nothing is deleted, and `message` says what to do first.
+- **`503` `not_deleted`** for a photo or a bucket means the check could not be made and nothing was deleted. Send the request again. See [Deleting photos, buckets and albums](/api/storage#deleting-photos-buckets-and-albums).
+
 ### Shorts: steps work on a job, clearer charges and refunds <Badge type="warning" text="CHANGED" />
 
 - **Pipeline steps name a job.** `POST /v1/shorts/ingest` takes `video_url` and returns a `job_id`; `transcribe`, `detect-scenes`, `generate-clips`, `captions`, `reframe` and `render` take that `job_id`. [Pipeline REST API](/api/shorts-clips#pipeline-rest-api).
