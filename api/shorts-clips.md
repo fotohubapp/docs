@@ -105,7 +105,11 @@ The answer has `operation`, `job_id`, `status`, `cost_usd`, `billing` and the jo
 
 ### What was charged and what came back
 
-A job that fails is refunded to the wallet automatically, once, usually within about 10 minutes. A job that stops moving without an answer is refunded after 6 hours. `GET /v1/shorts/clips/{job_id}` and `GET /v1/shorts/jobs/{job_id}` show the state:
+A job that fails is refunded automatically, once, usually within about 10 minutes, to where the payment came from: the wallet, account credits, or both. A job that stops moving without an answer is refunded after 6 hours.
+
+Cancelling: once a job has delivered at least one clip, or has finished, it stays paid for. A job cancelled before that is refunded within about 6 hours. Deleting clips afterwards does not change this.
+
+ `GET /v1/shorts/clips/{job_id}` and `GET /v1/shorts/jobs/{job_id}` show the state:
 
 ```json
 "billing": {"charged_usd": 0.803859, "refunded_usd": 0.803859, "state": "refunded", "currency": "USD"}
@@ -114,11 +118,13 @@ A job that fails is refunded to the wallet automatically, once, usually within a
 | `state` | Meaning |
 |---------|---------|
 | `charged` | The charge stands: the job is running or finished. |
-| `refund_pending` | The job failed and the money is on its way back. |
+| `refund_pending` | The job failed, or was cancelled before any clip, and the refund is on its way. |
 | `refunded` | Everything charged for this job came back. |
 | `partly_refunded` | Several paid runs on one job, and some of them were given back. |
 
-`billing` is `null` when no wallet charge is recorded for the job, or when it cannot be read just now.
+When account credits paid part or all of the job, `billing` also has `charged_credits` and `refunded_credits`.
+
+`billing` is `null` when no charge is recorded for the job, or when it cannot be read just now.
 
 ### 3. Webhook Delivery & Signature Verification
 

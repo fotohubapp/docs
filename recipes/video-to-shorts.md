@@ -60,6 +60,6 @@ There is no streaming progress endpoint and no export or publishing endpoint: do
 
 ## Cost and tips
 
-- One job costs $0.803859, however many clips it yields. A failed job is refunded.
+- One job costs $0.803859, however many clips it yields. A failed job is refunded; a cancelled one only if it had delivered no clip.
 - YouTube links are refused without a charge. Download the video yourself and send a direct https link to the file.
 - Prices: [`GET /v1/pricing`](/api/billing). Full parameter table: [Shorts & Clips API](/api/shorts-clips).
