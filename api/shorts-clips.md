@@ -51,7 +51,7 @@ The job downloads the source, transcribes it, finds and scores the moments, refr
 | `webhook_url`, `webhook_secret`, `webhook_events` | | — | Callback; the secret (8-256 characters) signs it. |
 | `reference` | string | — | Your own id, echoed back. |
 
-YouTube currently blocks downloads from our servers. A YouTube link is answered with `400` and nothing is charged: download the video yourself and send a direct https link to the file. There is no file upload call for API keys.
+YouTube currently blocks downloads from our servers. A YouTube link is answered with `400` and nothing is charged: download the video yourself and send a direct https link to the file. The Shorts API has no upload call of its own: a file kept in an S3 bucket can be sent as a signed GET link that stays valid while the job downloads it.
 
 ::: code-group
 
