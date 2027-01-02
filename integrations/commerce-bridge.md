@@ -58,7 +58,7 @@ POST /v1/commerce/connections
 | `platform` | string | yes | — | `magento`, `woocommerce`, `wordpress`, `shopify`, `prestashop`, `shoper`, `bigcommerce`, `custom`, and others |
 | `store_url` | string | yes | — | Your storefront URL, max 500 chars |
 | `store_name` | string | yes | — | Display name, max 200 chars |
-| `callback_url` | string | no | `null` | HTTPS endpoint for job events |
+| `callback_url` | string | no | `null` | Public HTTPS endpoint for job events |
 | `settings` | object | no | `{}` | Free-form plugin settings (default preset, locale, brand kit) |
 
 ::: code-group
@@ -172,9 +172,12 @@ Response:
   "store_name": "Example Store",
   "callback_url": "https://shop.example.com/fotohub/callback",
   "created_at": "2026-07-27T09:14:02Z",
-  "callback_secret": "b7c1...redacted"
+  "callback_secret": "b7c1...redacted",
+  "notice": null
 }
 ```
+
+`notice` is `null` when everything is set up as you asked. If `callback_url` is not a public `https` address, the store is connected without it: `callback_url` comes back as `null`, `notice` says so in one sentence, and you read the results by [polling the job](#track-progress).
 
 Other connection operations:
 
@@ -703,7 +706,7 @@ You can also save your own preset with `POST /v1/commerce/presets`; custom prese
 
 ## Webhooks
 
-Set `callback_url` on the connection and the bridge posts events as work completes, so you do not have to poll.
+Set `callback_url` on the connection and the bridge posts events as work completes, so you do not have to poll. Events are sent to public `https` addresses only. The address is checked again before every event, and redirects are not followed.
 
 | Event | When |
 |-------|------|
