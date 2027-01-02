@@ -183,7 +183,7 @@ The wallet is charged when the job is submitted and refunded automatically if no
 
 - **Refused before the provider is called** (empty wallet `402`, unknown model, bad parameter): nothing is taken.
 - **Rejected at submit**: the charge is reversed first and the message says no charge was made.
-- **Failed after submit**: the next poll shows `"status": "failed"` and `"refunded": true`.
+- **Failed after submit**: the next poll shows `"status": "failed"` and `"refunded": true`, and so does every later one. `"refunded": false` means the charge is not back yet: poll again, and contact support if it stays `false`.
 
 If a refund could not be completed, the message says your wallet was charged and to contact support, so never infer a refund from the status code alone.
 
