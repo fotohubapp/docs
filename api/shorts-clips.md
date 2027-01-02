@@ -29,7 +29,7 @@ The job downloads the source, transcribes it, finds and scores the moments, refr
 | `POST` | `/v1/shorts/clips` | Submit a job (`202`) | $0.803859 |
 | `GET` | `/v1/shorts/clips` | Your jobs, newest first (`limit`, `offset`, `status`) | Free |
 | `GET` | `/v1/shorts/clips/{job_id}` | Status, progress and clips | Free |
-| `POST` | `/v1/shorts/clips/{job_id}/cancel` | Stop a job; rendered clips stay | Free |
+| `POST` | `/v1/shorts/clips/{job_id}/cancel` | Stop a running job. Rendered clips stay and the job is then paid for; with none rendered it is refunded within about 6 hours. `409` for a finished job | Free |
 | `GET` | `/v1/shorts/clips/events` | Webhook event catalogue | Free |
 | `POST` | `/v1/shorts/clips/webhook-test` | Send a test payload to your endpoint | Free |
 | `GET` | `/v1/shorts/clips/webhook-deliveries` | Recent delivery attempts | Free |
