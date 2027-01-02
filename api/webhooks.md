@@ -71,8 +71,8 @@ Catalog version `2026-12-19` :
 | `story.generate.started` | story | Story generation started. |
 | `story.completed` | story | Story generation finished. |
 | `shorts.clips.generated` | shorts | Shorts clips were generated. |
-| `shorts.render.completed` | shorts | Not sent at present: poll `GET /v1/shorts/jobs/{job_id}`. |
-| `shorts.agent.completed` | shorts | Not sent at present: poll `GET /v1/shorts/jobs/{job_id}`. |
+| `shorts.render.completed` | shorts | A Shorts render finished. Sent within about ten minutes of the end. |
+| `shorts.agent.completed` | shorts | A Shorts agent run finished. Sent within about ten minutes of the end. |
 | `shorts.job.started` | shorts | A Shorts clipping job started. |
 | `shorts.job.completed` | shorts | A Shorts clipping job finished. |
 | `shorts.job.failed` | shorts | A Shorts clipping job failed. |
