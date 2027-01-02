@@ -109,7 +109,7 @@ A job that fails is refunded automatically, once, usually within about 10 minute
 
 Cancelling: once a job has delivered at least one clip, or has finished, it stays paid for. A job cancelled before that is refunded within about 6 hours. Deleting clips afterwards does not change this.
 
- `GET /v1/shorts/clips/{job_id}` and `GET /v1/shorts/jobs/{job_id}` show the state:
+`GET /v1/shorts/clips/{job_id}` and `GET /v1/shorts/jobs/{job_id}` show the state:
 
 ```json
 "billing": {"charged_usd": 0.803859, "refunded_usd": 0.803859, "state": "refunded", "currency": "USD"}
